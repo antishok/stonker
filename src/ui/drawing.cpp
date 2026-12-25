@@ -196,10 +196,10 @@ void StonkerWindow::ticket() {
         for (const auto &item : e.portfolio)
             if (item.second.closed == closed && prefs.advanced.showPosition(closed))
                 holdings.push_back(item.first);
-    for (bool done : {false, true})
-        for (int j = int(e.rows.size()) - 1; j >= 0; --j)
-            if (e.rows[j].done == done && prefs.advanced.showOrder(done, e.rows[j].symbol, e.symbol))
-                list.push_back(j);
+    for (int j = 0; j < int(e.rows.size()); ++j)
+        if (prefs.advanced.showOrder(e.rows[j].done, e.rows[j].symbol, e.symbol))
+            list.push_back(j);
+    sortOrderList(list, e.rows);
     int rows = l.rows(), rh = l.rowH(), pw = l.portfolioW(), ox = l.ordersX(), ow = l.ordersW();
     int working = count_if(e.rows.begin(), e.rows.end(), [](const Row &r) { return !r.done; });
     auto heading = [&](int x, int w, string title, int count, int &current, int prev) {

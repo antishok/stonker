@@ -66,7 +66,7 @@ struct Controller {
         stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.8 execution=";
+        string line = "activation version=0.14.9 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
         line += " route=" + route + " tick=" + fmt(market().tick, 6) +

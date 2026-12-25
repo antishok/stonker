@@ -1,6 +1,12 @@
-# stonker 0.14.8 | Windows x64
+# stonker 0.14.9 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account with a manual ticket and a separate automation ticker. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.9
+
+After reconnecting, stonker requests execution reports for the account to restore fill quantities and average prices for completed orders. Working orders stay at the top. Restored history shows the newest completion first, using execution time when completion time is missing. Order IDs break ties where available.
+
+The figures can update as execution reports arrive. If IBKR omits an average from both the summary and the matching execution reports, stonker leaves it unavailable. Replayed history does not add trades to automation P&L.
 
 ## Changes in 0.14.8
 

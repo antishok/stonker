@@ -24,7 +24,25 @@ struct Row {
     double qty = NAN, filled = 0, left = NAN, limit = NAN, avg = NAN, base = NAN;
     bool done = false;
     string held, reported, source;
+    bool restored = false, inferredQty = false;
+    uint64_t completedAt = 0, lastExecution = 0;
+    int executionOrder = -1;
+    uint64_t historyTime() const { return completedAt ? completedAt : lastExecution; }
 };
+// TWS times can have a space, two spaces or a dash after the date, plus a zone suffix.
+inline uint64_t orderTime(const string &text) {
+    uint64_t result = 0;
+    int digits = 0;
+    for (char c : text) {
+        if (c >= '0' && c <= '9') {
+            result = result * 10 + (c - '0');
+            if (++digits == 14)
+                return result;
+        } else if (c != ' ' && c != '-' && c != ':')
+            break;
+    }
+    return digits == 12 ? result * 100 : 0;
+}
 // Price diagnostics only. Never include order, account or session credentials.
 struct QuoteReport {
     uint64_t started = 0, attemptStart = 0, lastHistory = 0;
@@ -188,7 +206,8 @@ struct Engine : Market {
             return;
         r.reported = line;
         stonkerLog.add(line + " via=" + kind);
-        actionEvent(r, kind);
+        if (kind != "executionHistory")
+            actionEvent(r, kind);
     }
 
     // Automation and recording share one Last request per contract.
@@ -243,7 +262,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.14.8 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.14.9 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -348,6 +367,56 @@ struct Engine : Market {
     uint64_t watchAfter = 0;
     map<int, double> pos;
     vector<Row> rows;
+    int executionRequest = 0;
+    // Request executions after completedOrderEnd so their target rows already exist.
+    // Replay enriches historical rows only, never working orders or automation accounting.
+    void restoreExecution(wire::Msg &m) {
+        wire::Msg x(m.t(3)), contract(m.t(2));
+        if (x.t(4) != account || contract.t(3) != "STK" || contract.t(10) != "USD")
+            return;
+        string perm = x.ints[9] ? to_string(x.ints[9]) : "";
+        int oid = x.ints.count(1) ? x.n(1) : -1;
+        auto time = orderTime(x.t(3));
+        if (time && today.size() == 8 && to_string(time / 1000000) != today)
+            return;
+        Row *row = nullptr;
+        for (auto &candidate : rows) {
+            if (!candidate.restored || !candidate.done || candidate.symbol != contract.t(2) ||
+                (candidate.con && contract.n(1) && candidate.con != contract.n(1)))
+                continue;
+            if (!perm.empty() && !candidate.perm.empty()) {
+                if (candidate.perm != perm)
+                    continue;
+            } else if (oid <= 0 || candidate.id != oid || candidate.client != x.n(10))
+                continue;
+            if (row)
+                return; // Ambiguous identity.
+            row = &candidate;
+        }
+        if (!row)
+            return;
+        auto &r = *row;
+        string side = x.t(6);
+        if (side == "BOT") side = "BUY";
+        if (side == "SLD") side = "SELL";
+        if (!side.empty() && side != r.side)
+            return;
+        double filled = decimal(x.t(12));
+        if (!(filled > 0) || filled < r.filled || (!r.inferredQty && r.qty > 0 && filled > r.qty))
+            return;
+        if (!perm.empty()) r.perm = perm;
+        if (oid > 0) r.executionOrder = oid;
+        r.lastExecution = max(r.lastExecution, time);
+        double average = x.real(13);
+        if (!(average > 0) && decimal(x.t(7)) == filled)
+            average = x.real(8);
+        if (average > 0 || filled > r.filled)
+            r.avg = average > 0 ? average : NAN;
+        r.filled = filled;
+        if (r.status == "Filled" && r.inferredQty)
+            r.qty = filled;
+        reportOrder(r, "executionHistory");
+    }
     void send(int id, string data = "") { transmit(wire::frame(id, data)); }
     void start() { send(71, wire::i(1, client)); }
     bool ready() const { return synced && positions && orders && history && next >= 0; }
@@ -675,6 +744,16 @@ struct Engine : Market {
             return;
         }
         Msg m(data);
+        if (executionRequest && m.n(1) == executionRequest) {
+            if (id == 11) {
+                restoreExecution(m);
+                return;
+            }
+            if (id == 55) {
+                stonkerLog.add("Execution history complete");
+                return;
+            }
+        }
         if (historyReply && historyReply(id, m.n(1), data))
             return;
         if (capture)
@@ -770,8 +849,14 @@ struct Engine : Market {
             positions = true;
         if (id == 53)
             orders = true;
-        if (id == 102)
+        if (id == 102 && !history) {
             history = true;
+            if (any_of(rows.begin(), rows.end(), [](const Row &r) { return r.restored; })) {
+                executionRequest = ++seq;
+                send(7, i(1, executionRequest) + s(2, s(2, account) + s(5, "STK")));
+                stonkerLog.add("Requested execution history for completed orders");
+            }
+        }
         if (!was && ready()) {
             stonkerLog.add(string("Sync complete ") + (paper() ? "PAPER" : "LIVE"));
             notice = "Connected. Enter a symbol and press Enter.";
@@ -964,25 +1049,39 @@ struct Engine : Market {
             if (oid >= next && next >= 0)
                 next = oid + 1;
             r->client = owner;
-            r->perm = perm;
+            if (!perm.empty())
+                r->perm = perm;
             r->symbol = c.t(2);
             r->con = c.n(1);
             r->side = o.t(5);
             r->route = c.t(8);
             r->status = state.t(1);
+            if (r->status.empty())
+                r->status = state.t(30);
+            if (done && !history && !isfinite(r->base))
+                r->restored = true;
             r->limit = o.real(9);
             r->qty = decimal(o.t(6), r->qty);
+            if (!(r->qty > 0) && done)
+                r->qty = decimal(state.t(32), r->qty);
             r->filled = max(r->filled, decimal(o.t(115), 0));
-            if (r->status == "Filled" && isfinite(r->qty))
-                r->filled = r->qty;
+            if (done && r->status == "Filled" && !(r->qty > 0)) {
+                r->inferredQty = true;
+                if (r->filled > 0)
+                    r->qty = r->filled;
+            }
+            if (r->status == "Filled" && r->qty > 0)
+                r->filled = max(r->filled, r->qty);
             r->done =
                 done || r->status == "Filled" || r->status == "Cancelled" || r->status == "ApiCancelled";
             r->left = r->done ? 0 : r->qty - r->filled;
-            r->avg = state.real(31, r->avg);
+            if (state.real(31) > 0)
+                r->avg = state.real(31);
             automationFill(*r, r->filled, state.real(31));
-            r->stamp = stamp;
-            if (r->status.empty())
-                r->status = state.t(30);
+            if (!stamp.empty()) {
+                r->stamp = stamp;
+                r->completedAt = orderTime(stamp);
+            }
             if (r->status != "PreSubmitted")
                 r->held.clear();
             reportOrder(*r, done ? "completedOrder" : "openOrder");

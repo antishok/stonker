@@ -1,6 +1,23 @@
 #pragma once
 #include "trading/engine.hpp"
 
+// Sort display indices only. Trading and Cancel keep their original row identities.
+inline void sortOrderList(vector<int> &list, const vector<Row> &rows) {
+    stable_sort(list.begin(), list.end(), [&](int i, int j) {
+        const Row &a = rows[i], &b = rows[j];
+        if (a.done != b.done) return !a.done;
+        if (!a.done) return i > j;
+        if (a.restored != b.restored) return !a.restored;
+        if (!a.restored) return i > j;
+        if (a.historyTime() != b.historyTime()) return a.historyTime() > b.historyTime();
+        int aid = a.executionOrder > 0 ? a.executionOrder : a.id;
+        int bid = b.executionOrder > 0 ? b.executionOrder : b.id;
+        if (aid != bid) return aid > bid;
+        if (a.perm.size() != b.perm.size()) return a.perm.size() > b.perm.size();
+        return a.perm > b.perm;
+    });
+}
+
 inline bool showOrderCancel(const Row &r) {
     return !r.done && r.client == Engine::client && r.id >= 0;
 }
