@@ -1,0 +1,11 @@
+/build/
+/stonker.exe
+/stonker.pdb
+/Pulse.ini
+/stonker.log*
+/Recordings/
+/*.ini
+/*.risk
+/*.log*
+/*.zip
+/SHA256SUMS.txt
