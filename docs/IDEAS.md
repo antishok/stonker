@@ -69,3 +69,17 @@ Across 853 simulated entries in the main comparison, risk determined the order s
 | $100 | 1,242 | 885 |
 
 At $100, doubling the other caps to 4,000 shares and $6,000 left the median fill at 885. The worst single simulated trade went from −$76.70 at $50 to −$153.39 at $100. The budget estimates loss at the planned exit. A worse fill can exceed it. Prioritize the sizing explanation over a multiplier.
+
+### Entry filters — 26 December 2026
+
+Keep the reference settings below. These 0.14.16 comparisons use the ten recordings and 42 paired timings per recording described above. Each row changes one **Automation → Filters** control unless indicated. The reference combined mean net was $1,172.69.
+
+| Control and reference value | Alternative combined net | Interpretation |
+|---|---|---|
+| Room to HOD (R, 0 off) — off | 0.1R $628.92, 0.25R $602.95, 0.5R $536.86, 1R $277.16 | Even 0.1R cut SVRE from $570.65 to $92.40. At 0.25R the total excluding SVRE and TRUG also fell, from $275.78 to $184.33. |
+| Room to half dollar (c, 0 off) — off | 1¢ $1,173.16, 2¢ $1,164.75, 3¢ $1,098.05, 5¢ $1,094.43, 10¢ $1,117.33 | The 1¢ gain was only $0.47. It helped DDC and hurt EZGO and TRUG. At 300 ms and 1¢ slippage per side it gained $4.50 over the matched stressed baseline. Retest on fresh symbols. |
+| MACD above zero — off | On $1,161.01 | Only EZGO changed. The zero check can exclude early recoveries while MACD is still negative. |
+| MACD above signal — on | Off $1,071.82, zero check alone $1,060.14 | Removing the signal check added losing trades on HIHO and PMAX. The worst single replay fell from −$125.23 to −$241.81. |
+| Above session VWAP and Above EMA 9 — both on | Either off or both off $1,172.69 | All 853 simulated fills matched the reference trade for trade. The sample provides no evidence either way. Test pullbacks reclaiming these levels from below. |
+
+MACD uses the 12- and 26-period EMAs of completed minute closes. Its signal is the nine-period EMA of MACD. A positive histogram means MACD exceeds the signal, even when both are negative. The HOD room check applies below the high known at the start of the entry candle. The half-dollar test measures from the buy limit to the next $0.50 increment above the last trade, including whole dollars.
