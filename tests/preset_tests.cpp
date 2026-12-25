@@ -180,6 +180,13 @@ int main() {
     assert(cancelMatching(e, false) == 1 && ids[0] == 1);
     ids.clear();
     assert(cancelMatching(e, true) == 2 && ids[0] == 1 && ids[1] == 2);
+    e.automation.active = true;
+    e.pinned.con = 45;
+    e.pinned.symbol = "ABC";
+    ids.clear();
+    assert(cancelMatching(e, true) == 1 && ids.front() == 1);
+    e.automation.active = false;
+    e.pinned = Market{};
     for (int w = MinW; w <= 3840; w += 3)
         for (int h = MinH; h <= 2160; h += 5) {
             Layout l{w, h};

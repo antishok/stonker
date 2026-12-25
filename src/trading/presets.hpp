@@ -137,7 +137,7 @@ inline bool unchangedLegacy(const array<Preset, N> &saved) {
 inline int cancelMatching(Engine &e, bool all) {
     int count = 0;
     for (auto &r : e.rows)
-        if (!r.done && r.id >= 0 && r.client == Engine::client &&
+        if (!r.done && r.id >= 0 && r.client == Engine::client && !e.managedRow(r) &&
             (all || r.con == e.con || r.symbol == e.symbol)) {
             e.cancel(r);
             count++;

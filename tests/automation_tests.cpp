@@ -74,6 +74,61 @@ struct Run {
     }
 };
 int main() {
+    // Switching tickets must not change the controller's subscription or order target.
+    for (bool shadow : {true, false}) {
+        Run r(shadow);
+        auto &e = r.e;
+        auto &c = r.c;
+        auto resolve = [&](string name, int key) {
+            r.in(10, i(1, e.lookup) + s(2, stock(name, "SMART", key)) +
+                         s(3, s(2, "0.01") + s(4, "SMART")));
+            r.in(52, i(1, e.lookup));
+            assert(e.subscribed && e.con == key);
+        };
+        int trades = c.ticks;
+        e.load("XYZ");
+        assert(e.pinned.feed == 100 && !e.subscribed);
+        r.buy();
+        if (!shadow) {
+            assert(e.rows.back().con == 51 && e.rows.back().symbol == "ABC");
+            int n = e.rows.back().qty;
+            r.status(17, "Filled", n, 4.94);
+            r.pos(n);
+            c.step(1030, utc);
+            assert(c.d.stats().qty == n);
+        }
+        resolve("XYZ", 88);
+        r.in(58, i(1, e.feed) + i(2, 1));
+        r.in(1, i(1, e.feed) + i(2, 1) + d(3, 1.1), 1040);
+        r.in(1, i(1, e.feed) + i(2, 2) + d(3, 1.2), 1040);
+        c.step(1050, utc);
+        assert(c.d.exposed && !c.closing && e.bid == 1.1 && e.autoMarket().bid == 4.93);
+        e.armed = true;
+        e.place(e.plan(0, "1", false, "0", "SMART", 1050), "SMART");
+        assert(e.rows.back().con == 88 && e.rows.back().source == "manual");
+        e.load("UNKNOWN");
+        r.in(52, i(1, e.lookup));
+        assert(!e.subscribed && e.pinned.con == 51);
+        r.in(1, i(1, 100) + i(2, 1) + d(3, 4.82), 1100);
+        c.step(1100, utc);
+        if (!shadow) {
+            auto sale = e.rows.back();
+            assert(sale.con == 51 && sale.side == "SELL" && sale.limit > 4.7);
+            r.status(sale.id, "Filled", sale.qty, 4.82);
+            r.pos(0);
+            c.step(1200, utc);
+        }
+        assert(c.d.active && !c.d.exposed && c.d.stats().trades == 1);
+        e.load("ABC");
+        resolve("ABC", 51);
+        assert(e.feed == 100 && !e.pinned.con && e.bid == 4.82 && c.ticks == trades);
+        size_t orders = e.rows.size();
+        e.place(Ticket{"BUY", "", 1, 4.94}, "SMART");
+        assert(e.rows.size() == orders);
+        e.load("XYZ");
+        c.disarm(1300);
+        assert(!c.d.active && !e.pinned.con && r.sent.back() == 2);
+    }
     {
         SessionStats st;
         assert(!isfinite(st.sessionReturn(0)));

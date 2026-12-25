@@ -181,10 +181,15 @@ template <class Platform> class Trader {
             state.notice = "Load the ticker with Enter and wait for it to resolve.";
             return;
         }
-        if (bot.d.active) {
+        if (bot.d.active && p.kind == CancelStonker) {
+            bot.disarm(now);
+            cancelMatching(state, true);
+            return;
+        }
+        if (state.managedContract(state.con)) {
             if (p.kind == ExitAll)
                 bot.disarm(now, true);
-            else if (p.kind == CancelTicker || p.kind == CancelStonker)
+            else if (p.kind == CancelTicker)
                 bot.disarm(now);
             else
                 state.notice = "Automation owns this ticker. Use Auto / Exit or Take over.";
@@ -225,7 +230,7 @@ template <class Platform> class Trader {
             state.notice = "Close ignored. Check arming and retry.";
             return;
         }
-        if (bot.d.active && c.contract == state.con) {
+        if (state.managedContract(c.contract)) {
             bot.disarm(now, true);
             return;
         }
@@ -267,7 +272,7 @@ template <class Platform> class Trader {
         // Settings belong to the process, including across a failed startup connection.
         if (c.op != Op::Bindings && c.session != session)
             return;
-        if (bot.d.active && (c.op == Op::Close || c.op == Op::Load || c.op == Op::Cancel)) {
+        if (bot.d.active && c.op == Op::Close) {
             state.notice = "Stop automation or take over first.";
             return;
         }
@@ -417,7 +422,10 @@ template <class Platform> class Trader {
         case Op::Cancel:
             for (auto &r : state.rows)
                 if (r.id == c.order && r.client == Engine::client && !r.done) {
-                    state.cancel(r);
+                    if (state.managedRow(r))
+                        state.notice = "Use Auto / Exit or Take over.";
+                    else
+                        state.cancel(r);
                     break;
                 }
             break;
@@ -484,8 +492,7 @@ template <class Platform> class Trader {
                     auto now = io.now();
                     if (!bot.d.exposed && !state.broker.fresh(now))
                         bot.trouble = "IBKR clock stale. Retry after sync.";
-                    bot.step(now, state.broker.seconds(now),
-                             !channel.quitting && channel.selection.load() == state.selection);
+                    bot.step(now, state.broker.seconds(now), !channel.quitting);
                     dirty = true;
                 }
                 if (!bot.d.active) {
@@ -513,7 +520,7 @@ template <class Platform> class Trader {
                     reason = reason.substr(0, reason.find("  /"));
                 stonkerLog.add("Worker stopped: " + reason);
                 bool exposed = bot.d.exposed && !bot.d.shadow;
-                string name = state.symbol;
+                string name = state.autoMarket().symbol;
                 download.cancel("Disconnected. Download incomplete.");
                 recorder.stop("disconnect", false);
                 io.stop(ex.what());

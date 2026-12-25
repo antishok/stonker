@@ -1,6 +1,10 @@
-# stonker 0.14.5 | Windows x64
+# stonker 0.14.6 | Windows x64
 
-A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+A native Win32 C++17 ticket for one IBKR account with a manual ticket and a separate automation ticker. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.6
+
+The main ticker can change during automation. The Auto button shows the automated symbol when it differs. Quotes, orders, stops and P&L stay with the original symbol. Switching back reuses its feed.
 
 ## Changes in 0.14.5
 
@@ -20,7 +24,7 @@ The recorder and automation windows now stack independently. Closing either hide
 
 ## Ticker entry in 0.13.11
 
-Start typing in the main window or Automation Monitor to replace the shared ticker. Press Enter to load it or Esc to cancel. While automation runs the selection is locked. Loading a ticker keeps the current arming state and clears any manual limit price.
+Start typing in the main window or Automation Monitor to replace the shared ticker. Press Enter to load it or Esc to cancel. While automation runs, edit the main ticker independently. The monitor follows the main ticker again when automation ends. Loading a ticker keeps the current arming state and clears any manual limit price.
 
 ## Automation in 0.13.10
 
@@ -207,9 +211,9 @@ USD quantity is floor(amount / limit), excluding fees. For a sell this is a sizi
 
 ## Build from a Windows terminal
 
-Download the Windows x86_64 archive of Zig 0.14.5 from https://ziglang.org/download/ and extract it. In PowerShell, from this folder, adjust the Zig path as needed. Close stonker before rebuilding.
+Download the Windows x86_64 archive of Zig 0.14.6 from https://ziglang.org/download/ and extract it. In PowerShell, from this folder, adjust the Zig path as needed. Close stonker before rebuilding.
 
-    $env:Path = "C:\tools\zig-x86_64-windows-0.14.5;" + $env:Path
+    $env:Path = "C:\tools\zig-x86_64-windows-0.14.6;" + $env:Path
     zig version
     .\build.cmd
 

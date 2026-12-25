@@ -1,4 +1,4 @@
-# stonker 0.14.5 · Pullback automation
+# stonker 0.14.6 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -22,7 +22,7 @@ Stop buying suppresses further entries and cancels any remaining buy while manag
 
 ## Changing the ticker
 
-Click the ticker on Monitor or start typing a letter with the monitor focused. Enter loads the ticker in both windows and clears any manual ticket price. Esc, leaving the window or the configured idle timeout cancels an unfinished edit. Wait for the new ticker to load, then click **Start**. While automation is active the ticker stays locked.
+Click the ticker on Monitor or start typing a letter with the monitor focused. Enter loads the ticker in both windows and clears any manual ticket price. Esc, leaving the window or the configured idle timeout cancels an unfinished edit. Wait for the new ticker to load, then click **Start**. While automation is active only the monitor ticker stays fixed. Change the main ticker to view or trade another stock. Returning to the automated stock shares its existing quote feed. After automation ends the monitor follows the main ticket again. Shadow applies only to automation. Manual orders still go to the connected account.
 
 ## Reading the monitor
 
@@ -91,12 +91,12 @@ The first target uses average fill minus the original stop as 1R. The target sal
 
 - Entry timeout requests cancellation once. No blind entry retry. stonker reconciles cumulative fills, terminal status and account position before a replacement exit. A cancel notice alone does not prove cancellation. If a stop triggers during an unfinished buy or trim, stonker waits for cancellation and reconciliation. Protection can be delayed during that wait.
 - A trim or full exit has up to four submissions per phase. Replacement requires a terminal prior order and matched shares. Rejected exits, missing cancellation confirmations and mismatches need review in TWS. Other orders in the same stock can block management. Avoid changing the position in another client during automation.
-- F5 controls manual actions. While automation owns the ticker, manual Buy and Sell are blocked, a manual Exit requests managed exit, and cancel shortcuts stop buying. Use the automation window for control. Take over before manually cancelling a working exit. Manual shortcuts can resume after automation finishes if F5 is still armed.
+- F5 controls manual actions. On the automated ticker, manual Buy and Sell are blocked, a manual Exit requests managed exit, and cancel shortcuts stop buying. Use the automation window for control. Take over before manually cancelling a working exit. Manual shortcuts can resume after automation finishes if F5 is still armed.
 - **If stonker stops, the connection drops or quotes go stale, local protection can stop.** Check TWS immediately. Reconcile positions and all working orders. stonker does not reconnect and resume a trade automatically. An alarm may be accompanied by a sound and taskbar flash. A stale bid or halt can suspend a triggered sell until the feed recovers.
 - Keep stonker.ini and stonker-ACCOUNT.risk beside the executable in a writable directory. Before submission stonker reserves planned risk. A pending reservation blocks further broker automation on this account after a crash or takeover. After verifying the account in TWS, start again with a flat symbol and use **Acknowledge** on the unresolved-trade message. The reservation remains charged for the day. Actual manual recovery P&L is not imported. Shadow accounting is in memory.
 
 ## Verification and extension
 
-Run tests/run.cmd with Zig 0.14.5. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
+Run tests/run.cmd with Zig 0.14.6. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
 
 The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. A future replay adapter can drive Strategy directly or feed simulated events and clocks to Controller with an in-memory transport.

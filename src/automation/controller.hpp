@@ -47,6 +47,7 @@ struct Ledger {
 };
 struct Controller {
     Engine &e;
+    const Market &market() const { return e.autoMarket(); }
     Display &d;
     explicit Controller(Engine &engine) : e(engine), d(e.automation) {}
     Strategy s;
@@ -62,13 +63,13 @@ struct Controller {
            reserved = 0;
     string trouble, warningText, exitReason, stopKind;
     void audit(const string &message) const {
-        stonkerLog.add("Automation " + e.symbol + " " + message);
+        stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.5 execution=";
+        string line = "activation version=0.14.6 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
-        line += " route=" + route + " tick=" + fmt(e.tick, 6) +
+        line += " route=" + route + " tick=" + fmt(market().tick, 6) +
                 " candleSeconds=" + to_string(s.cfg.seconds()) + " dailyLossUsed=" + fmt(ledger.lost, 6);
         for (int i = 0; i < tabs[4]; ++i) {
             const auto &f = fields[i];
@@ -100,25 +101,24 @@ struct Controller {
         audit(string("entry source=") + (forced ? "BuyNow" : "breakout") +
               " trigger=" + fmt(p.trigger, 6) + " buyLimit=" + fmt(p.limit, 6) +
               " pullbackLow=" + fmt(p.low, 6) + " initialStop=" + fmt(p.stop, 6) +
-              " bid=" + fmt(e.bid, 6) + " ask=" + fmt(e.ask, 6) +
+              " bid=" + fmt(market().bid, 6) + " ask=" + fmt(market().ask, 6) +
               " riskBudget=" + fmt(v[krisk], 6) + " dailyRemaining=" + fmt(v[kloss] - ledger.lost, 6) +
               " effectiveBudget=" + fmt(p.budget, 6) + " exitAllowance=" + fmt(p.exitAllowance, 8) +
-              " riskPerShare=" + fmt(p.perShare, 8) + " byRisk=" + fmt(p.byRisk, 0) +
-              " byValue=" + fmt(p.byValue, 0) + " byShares=" + fmt(v[kshares], 0) +
-              " chosen=" + to_string(p.qty) + " limitedBy=" + limits +
-              " plannedRisk=" + fmt(p.qty * p.perShare, 8));
+              " riskPerShare=" + fmt(p.perShare, 8) + " byRisk=" + fmt(p.byRisk, 0) + " byValue=" +
+              fmt(p.byValue, 0) + " byShares=" + fmt(v[kshares], 0) + " chosen=" + to_string(p.qty) +
+              " limitedBy=" + limits + " plannedRisk=" + fmt(p.qty * p.perShare, 8));
     }
     void closeFor(const string &why) {
         if (!closing) {
             exitReason = why;
-            audit("exitTriggered reason=" + why + " stop=" + fmt(stop, 6) + " bid=" + fmt(e.bid, 6));
+            audit("exitTriggered reason=" + why + " stop=" + fmt(stop, 6) +
+                  " bid=" + fmt(market().bid, 6));
         }
         closing = true;
     }
     void logSale(int count, double limit) const {
-        audit("exit reason=" + (closing ? exitReason : "first-target") +
-              " shares=" + to_string(count) + " bid=" + fmt(e.bid, 6) +
-              " stop=" + fmt(stop, 6) + " target=" + fmt(target, 6) +
+        audit("exit reason=" + (closing ? exitReason : "first-target") + " shares=" + to_string(count) +
+              " bid=" + fmt(market().bid, 6) + " stop=" + fmt(stop, 6) + " target=" + fmt(target, 6) +
               (d.shadow ? " simulatedFill=" : " sellLimit=") + fmt(limit, 6));
     }
     map<Stamp, Bar> coarse, small;
@@ -136,7 +136,7 @@ struct Controller {
             return;
         lastReason = x;
         d.haltAlert = false;
-        stonkerLog.add("Automation " + e.symbol + " " + d.status);
+        stonkerLog.add("Automation " + market().symbol + " " + d.status);
         time_t now = logTime();
         tm t{};
 #ifdef _WIN32
@@ -146,7 +146,7 @@ struct Controller {
 #endif
         char stamp[16];
         strftime(stamp, sizeof stamp, "%H:%M:%S ", &t);
-        d.log.append(stamp + e.symbol + "  " + d.status);
+        d.log.append(stamp + market().symbol + "  " + d.status);
     }
     void alarm(string reason) {
         d.alarm = true;
@@ -165,12 +165,13 @@ struct Controller {
         if (ticks && e.ready())
             e.releaseLast(ticks);
         ticks = 0;
+        e.releasePinned();
     }
     bool clean() const {
         for (auto &r : e.rows)
-            if ((r.con == e.con || r.symbol == e.symbol) && (!r.done || isfinite(r.base)))
+            if ((r.con == market().con || r.symbol == market().symbol) && (!r.done || isfinite(r.base)))
                 return false;
-        return e.holding() == 0;
+        return e.holdingFor(market().con) == 0;
     }
     void start(Config cfg, string venue, uint64_t now, Stamp utc) {
         if (d.active)
@@ -184,12 +185,12 @@ struct Controller {
         lastReason.clear();
         d.shadow = !cfg.v[kmode];
         d.stopAfterTrade = cfg.stopAfterTrade;
-        if (!cfg.valid() || !e.allowArm() || !e.liveBook() || !e.con || !clean() ||
-            !contains(e.venues, venue) || venue.find(',') != string::npos) {
+        if (!cfg.valid() || !e.canAutomate() || !market().liveBook() || !market().con || !clean() ||
+            !contains(market().venues, venue) || venue.find(',') != string::npos) {
             alarm("Need live book, flat position, valid route and no pending orders");
             return;
         }
-        if (e.halts.get(e.con).active()) {
+        if (e.halts.get(market().con).active()) {
             alarm("Trading halted - monitoring unavailable");
             d.haltAlert = true;
             return;
@@ -199,7 +200,7 @@ struct Controller {
             alarm("Outside 04:00-20:00 ET");
             return;
         }
-        if (!e.canLast(e.con, now)) {
+        if (!e.canLast(market().con, now)) {
             alarm("Tick pacing - retry after 16 seconds");
             return;
         }
@@ -243,8 +244,8 @@ struct Controller {
         log(string(d.shadow ? "Shadow" : e.live ? "Live" : "Paper") + " - loading candles and trades");
         using namespace wire;
 
-        auto contract = wire::s(2, stock(e.symbol, "SMART", e.con));
-        ticks = e.acquireLast(e.con, e.symbol, now);
+        auto contract = wire::s(2, stock(market().symbol, "SMART", market().con));
+        ticks = e.acquireLast(market().con, market().symbol, now);
         hist = ++e.seq;
         fine = ++e.seq;
 
@@ -256,7 +257,8 @@ struct Controller {
         history(fine, "5 secs", "3600 S");
     }
     bool fresh(uint64_t now) const {
-        return e.liveBook() && now - e.bt <= s.cfg.v[kage] && now - e.at <= s.cfg.v[kage];
+        return market().liveBook() && now - market().bt <= s.cfg.v[kage] &&
+               now - market().at <= s.cfg.v[kage];
     }
     void observe(int id, const string &data, uint64_t now, Stamp utc) {
         if (!d.active)
@@ -269,7 +271,7 @@ struct Controller {
             if (code == 2104 || code == 2106 || code == 2158 || code == 2107 || code == 2108 ||
                 code == 2188)
                 return;
-            if (req == hist || req == fine || req == ticks || req == e.feed ||
+            if (req == hist || req == fine || req == ticks || req == market().feed ||
                 (order >= 0 && req == order) || req <= 0) {
                 warningText = "IB " + to_string(code) + " " + m.t(4);
                 if (order >= 0 && req == order &&
@@ -277,13 +279,13 @@ struct Controller {
                     d.alarm = true;
                 warning = now;
                 log(warningText);
-                if (req == ticks || req == e.feed || req == hist || req == fine || req <= 0)
+                if (req == ticks || req == market().feed || req == hist || req == fine || req <= 0)
                     trouble = warningText;
             }
         }
 
-        if (id == 1 && req == e.feed && m.n(2) == 1 && m.real(3) > 0 && stop > 0 && m.real(3) <= stop &&
-            e.type == 1 && d.exposed)
+        if (id == 1 && req == market().feed && m.n(2) == 1 && m.real(3) > 0 && stop > 0 &&
+            m.real(3) <= stop && market().type == 1 && d.exposed)
             closeFor(stopKind + "-stop-bid");
         if ((req == hist || req == fine) && !warm) {
             if (id == 17)
@@ -326,7 +328,7 @@ struct Controller {
         wire::Msg x(m.t(3)), attr(x.t(2));
         Stamp t = x.ints[1];
         double px = x.real(3), v = decimal(x.t(4));
-        if (e.halts.get(e.con).active())
+        if (e.halts.get(market().con).active())
             return;
         if (attr.n(1) || attr.n(2) || !(px > 0 && v > 0) || t > utc + 1 || t < utc - 2 || t < session ||
             t >= session + 57600 || t < s.latest)
@@ -357,10 +359,11 @@ struct Controller {
             candidate.reason = "Waiting for next candle";
             return;
         }
-        candidate = s.evaluate(e.bid, e.ask, e.tick, s.cfg.v[kloss] - ledger.lost, prior);
+        candidate =
+            s.evaluate(market().bid, market().ask, market().tick, s.cfg.v[kloss] - ledger.lost, prior);
         if (candidate.trigger && px + 1e-8 >= candidate.trigger) {
             signal = (signal || old < candidate.trigger - 1e-8) && candidate.reason.empty() &&
-                     fresh(now) && !e.halts.get(e.con).active();
+                     fresh(now) && !e.halts.get(market().con).active();
             if (!signal) {
                 s.missed = barTime;
                 if (candidate.reason.empty())
@@ -376,7 +379,7 @@ struct Controller {
         sent = now;
         cancelling = false;
         ended = 0;
-        e.placeOn(e, Ticket{buy ? "BUY" : "SELL", "", count, px}, route, true);
+        e.placeManaged(Ticket{buy ? "BUY" : "SELL", "", count, px}, route);
         if (e.next == order) {
             order = -1;
             failed = true;
@@ -416,8 +419,8 @@ struct Controller {
     }
     void complete(uint64_t now, Stamp utc) {
         if (!d.shadow && !ledger.save(false, ledger.lost - reserved + max(0., loss))) {
-            alarm("Risk file error - reconcile in TWS");
-            d.active = false;
+            d.alarm = true;
+            end("Risk file error - reconcile in TWS");
             return;
         }
         if (d.shadow)
@@ -441,8 +444,8 @@ struct Controller {
         }
         string result = "Closed / gross P&L $" + fmt(-loss);
         if (d.stopAfterTrade || failed || !trouble.empty() || d.alarm || d.stats().incomplete ||
-            !clean() || e.halts.get(e.con).active() || utc < session || utc >= session + 57600 - 15 ||
-            ledger.lost >= s.cfg.v[kloss]) {
+            !clean() || e.halts.get(market().con).active() || utc < session ||
+            utc >= session + 57600 - 15 || ledger.lost >= s.cfg.v[kloss]) {
             end(result + (ledger.lost >= s.cfg.v[kloss] ? " / daily loss cap reached" : " / stopped"));
             return;
         }
@@ -495,7 +498,7 @@ struct Controller {
         Row *active = nullptr;
         for (int oid : orders) {
             auto r = e.find(oid, Engine::client, "");
-            if (!r || r->con != e.con || r->side != (oid == orders.front() ? "BUY" : "SELL") ||
+            if (!r || r->con != market().con || r->side != (oid == orders.front() ? "BUY" : "SELL") ||
                 !isfinite(r->qty) || !isfinite(r->filled) || r->filled < 0 || r->filled > r->qty ||
                 trunc(r->filled) != r->filled) {
                 alarm("Unexpected order - check TWS");
@@ -520,8 +523,8 @@ struct Controller {
             qty -= sells;
             loss = avg * sells - proceeds;
         }
-        if (active && !active->done && active->side == "BUY" && buys > 0 && e.liveBook() &&
-            e.bid >= target)
+        if (active && !active->done && active->side == "BUY" && buys > 0 && market().liveBook() &&
+            market().bid >= target)
             cancel(now);
         if (active && !active->done && active->side == "BUY" && lastTrade &&
             now - lastTrade > s.cfg.v[kage])
@@ -549,11 +552,11 @@ struct Controller {
         if (active && (active->status == "Cancelled" || active->status == "ApiCancelled") &&
             now - ended < 300)
             return false;
-        if (qty < 0 || qty != e.holding() || !cleanOrders()) {
+        if (qty < 0 || qty != e.holdingFor(market().con) || !cleanOrders()) {
             // A completed sell may arrive one network batch ahead of the
             // portfolio update. Stay exposed and block entries until both agree.
-            bool awaitingFlat = !qty && active && active->side == "SELL" &&
-                                active->status == "Filled" && e.holding() > 0;
+            bool awaitingFlat = !qty && active && active->side == "SELL" && active->status == "Filled" &&
+                                e.holdingFor(market().con) > 0;
             if ((closing && !awaitingFlat) || now - ended > 2000)
                 alarm("Position mismatch - check TWS now");
             return false;
@@ -567,7 +570,7 @@ struct Controller {
     }
     bool cleanOrders() const {
         for (auto &r : e.rows)
-            if ((r.con == e.con || r.symbol == e.symbol) && (!r.done || isfinite(r.base)))
+            if ((r.con == market().con || r.symbol == market().symbol) && (!r.done || isfinite(r.base)))
                 return false;
         return true;
     }
@@ -575,17 +578,17 @@ struct Controller {
         if (!d.active)
             return;
         auto &v = s.cfg.v;
-        bool halt = e.halts.get(e.con).active();
+        bool halt = e.halts.get(market().con).active();
         if (warm) {
             d.metrics = "HOD " + price(s.high) + "    VWAP " + price(s.vw()) + "    EMA9 " +
                         price(s.ema) + "    MACD " + fmt(s.macd, 4) + "    Hist " +
                         fmt(s.macd - s.signal, 4);
-            d.filters = "Spread " + fmt(100 * (e.ask - e.bid) / e.bid) + "%    Pullback " +
-                        to_string(candidate.count) + " bars    Retracement " + fmt(candidate.depth, 1) +
-                        "%    Loss used $" + fmt(ledger.lost - reserved);
+            d.filters = "Spread " + fmt(100 * (market().ask - market().bid) / market().bid) +
+                        "%    Pullback " + to_string(candidate.count) + " bars    Retracement " +
+                        fmt(candidate.depth, 1) + "%    Loss used $" + fmt(ledger.lost - reserved);
         }
         if (!d.exposed) {
-            if (!permitted || !clean() || !e.allowArm() || !e.liveBook() || !trouble.empty() ||
+            if (!permitted || !clean() || !e.canAutomate() || !market().liveBook() || !trouble.empty() ||
                 utc < session || utc >= session + 57600 - 15 || halt) {
                 end(halt              ? "Trading halted - monitoring stopped"
                     : trouble.empty() ? "Monitoring stopped - check feed, session or position"
@@ -616,8 +619,10 @@ struct Controller {
                 signal = manual = false;
                 d.plan.clear();
                 string missing;
-                if (now - e.bt > v[kage]) missing += " bid";
-                if (now - e.at > v[kage]) missing += " ask";
+                if (now - market().bt > v[kage])
+                    missing += " bid";
+                if (now - market().at > v[kage])
+                    missing += " ask";
                 if (now - lastTrade > v[kage] || utc - s.latest > 2 || utc < s.latest - 1)
                     missing += " trade";
                 d.feed = "Entry paused - waiting for fresh" + missing;
@@ -632,7 +637,8 @@ struct Controller {
             bool forced = manual;
             if (manual) {
                 manual = false;
-                candidate = s.evaluate(e.bid, e.ask, e.tick, v[kloss] - ledger.lost, prior, true);
+                candidate = s.evaluate(market().bid, market().ask, market().tick, v[kloss] - ledger.lost,
+                                       prior, true);
                 signal = candidate.reason.empty();
             }
             auto &p = candidate;
@@ -647,8 +653,8 @@ struct Controller {
                 return;
             }
             signal = false;
-            if (e.ask > p.limit + 1e-8 || e.bid <= p.stop ||
-                100 * (e.ask - e.bid) / e.bid > v[kspread] || !p.qty) {
+            if (market().ask > p.limit + 1e-8 || market().bid <= p.stop ||
+                100 * (market().ask - market().bid) / market().bid > v[kspread] || !p.qty) {
                 log("Break skipped - book moved");
                 return;
             }
@@ -673,8 +679,8 @@ struct Controller {
             d.plan.clear();
             d.watch.clear();
             if (d.shadow) {
-                position(p.qty, e.ask, now);
-                d.stats().fill(true, p.qty, e.ask, e.symbol, localStamp(logTime()));
+                position(p.qty, market().ask, now);
+                d.stats().fill(true, p.qty, market().ask, market().symbol, localStamp(logTime()));
                 d.position = "Simulated long   " + to_string(qty) + " shares @ " + price(avg);
                 log("SIM BUY " + to_string(qty) + " @ " + price(avg));
             } else
@@ -694,7 +700,7 @@ struct Controller {
             if (current && current->side == "BUY")
                 cancel(now);
         }
-        if (e.liveBook() && now - e.bt <= v[kage] && e.bid <= stop)
+        if (market().liveBook() && now - market().bt <= v[kage] && market().bid <= stop)
             closeFor(stopKind + "-stop-bid");
         if (first &&
             ((v[kmaxTime] && now - first >= 1000 * v[kmaxTime]) ||
@@ -708,12 +714,12 @@ struct Controller {
         bool settled = reconcile(now, utc);
         if (!d.active || !d.exposed)
             return;
-        d.position = string(d.shadow ? "SIM   " : "") + to_string(qty) + " shares    Avg " + price(avg) + "    Stop " + price(stop) +
-                     "    Target " + price(target) + "    " +
-                     fmt(risk > 0 ? (e.bid - avg) / risk : NAN) + " R";
+        d.position = string(d.shadow ? "SIM   " : "") + to_string(qty) + " shares    Avg " + price(avg) +
+                     "    Stop " + price(stop) + "    Target " + price(target) + "    " +
+                     fmt(risk > 0 ? (market().bid - avg) / risk : NAN) + " R";
         if (!settled)
             return;
-        if (!e.liveBook() || now - e.bt > v[kage] || halt) {
+        if (!market().liveBook() || now - market().bt > v[kage] || halt) {
             alarm(halt ? "Local stop suspended - trading halted. Check TWS"
                        : "Local stop suspended - stale book. Check TWS");
             d.haltAlert = halt;
@@ -723,7 +729,7 @@ struct Controller {
             d.alarm = false;
             log("Live bid restored");
         }
-        peak = max(peak, e.bid);
+        peak = max(peak, market().bid);
         if (v[kcross] && s.prev >= 0 && s.macd < s.signal)
             closeFor("macd-cross");
         int trim = max(1, int(floor(initial * v[ktrim] / 100)));
@@ -742,9 +748,9 @@ struct Controller {
             if (previous != stop)
                 audit("stopChanged reason=" + stopKind + " stop=" + fmt(stop, 6));
         }
-        if (e.bid <= stop)
+        if (market().bid <= stop)
             closeFor(stopKind + "-stop-bid");
-        if (!closing && (trimmed || e.bid < target)) {
+        if (!closing && (trimmed || market().bid < target)) {
             if (!d.alarm && (!warning || now - warning > 3000))
                 log(trimmed ? "Managing remainder" : "Local stop active");
             return;
@@ -757,20 +763,20 @@ struct Controller {
         }
         int count = closing ? qty : min(qty, trim - initial + qty);
         if (d.shadow) {
-            logSale(count, e.bid);
-            d.stats().fill(false, count, e.bid, e.symbol, localStamp(logTime()));
-            loss += (avg - e.bid) * count;
+            logSale(count, market().bid);
+            d.stats().fill(false, count, market().bid, market().symbol, localStamp(logTime()));
+            loss += (avg - market().bid) * count;
             qty -= count;
-            log("SIM SELL " + to_string(count) + " @ " + price(e.bid) +
-                " / " + to_string(qty) + " left");
+            log("SIM SELL " + to_string(count) + " @ " + price(market().bid) + " / " + to_string(qty) +
+                " left");
             d.position = qty ? "Simulated long   " + to_string(qty) + " shares" : "Simulation flat";
             if (!qty)
                 complete(now, utc);
             return;
         }
         bool pct = s.cfg.percent[kslip];
-        auto ticket = e.plan(1, to_string(count), false, pct ? "0" : fmt(v[kslip], 4), route, now,
-                             0, {}, pct ? v[kslip] : 0);
+        auto ticket = e.planFor(market(), 1, to_string(count), false, pct ? "0" : fmt(v[kslip], 4),
+                                route, 0, {}, pct ? v[kslip] : 0);
         if (!ticket.error.empty()) {
             alarm(ticket.error);
             return;

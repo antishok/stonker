@@ -49,6 +49,8 @@ void StonkerWindow::refresh() {
                    snapshot->state.automation.exposed != e.automation.exposed;
     bool recordingError = snapshot->recordingInfo.alarm && !view.recordingInfo.alarm;
     view = std::move(*snapshot);
+    if (changed)
+        syncAutoTicker();
     if (recordingError)
         FlashWindow(win, TRUE);
     if (alert && !e.automation.haltAlert) {
@@ -464,7 +466,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     wchar_t exe[32768]{};
     if (GetModuleFileNameW(nullptr, exe, 32768))
         stonkerLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
-    stonkerLog.add("stonker 0.14.5 started");
+    stonkerLog.add("stonker 0.14.6 started");
     try {
         service.start();
     } catch (...) {
@@ -491,7 +493,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     RECT r{0, 0, W, H};
     AdjustWindowRect(&r, style, FALSE);
     HWND h =
-        CreateWindowA(wc.lpszClassName, "stonker 0.14.5   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowA(wc.lpszClassName, "stonker 0.14.6   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
                       r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
     if (!h) {
         service.shutdown();
@@ -557,7 +559,8 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
                             GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0;
             bool editing = main ? focused != win : focused == autoTicker;
             if (startsTicker(unsigned(msg.wParam), modified, editing,
-                             settings || e.automation.active || service.channel.automating)) {
+                             settings ||
+                                 (!main && (e.automation.active || service.channel.automating)))) {
                 HWND target = main ? ed[0] : autoTicker;
                 if (main)
                     focus(0);

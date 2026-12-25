@@ -142,6 +142,15 @@ struct Engine : Market {
     HaltMonitor halts;
     static constexpr int client = 37;
     autom::Display automation;
+    // The ticket and controller share one subscription until the ticket moves away.
+    Market pinned;
+    const Market &autoMarket() const { return pinned.con ? pinned : static_cast<const Market &>(*this); }
+    bool managedContract(int key) const {
+        return automation.active && key > 0 && autoMarket().con == key;
+    }
+    bool managedRow(const Row &r) const {
+        return managedContract(r.con) || (automation.active && r.symbol == autoMarket().symbol);
+    }
     function<void(int, const string &, uint64_t)> observe;
     function<bool(int, int, const string &)> historyReply;
     function<void(string)> transmit;
@@ -155,7 +164,7 @@ struct Engine : Market {
     void automationFill(Row &r, double cumulative, double average) {
         if (!automation.active || !automation.exposed || automation.shadow ||
             automation.firstOrder < 0 || r.id < automation.firstOrder || r.source != "automation" ||
-            r.client != client || r.con != con ||
+            r.client != client || r.con != autoMarket().con ||
             !(cumulative > r.counted && cumulative <= r.qty && cumulative <= 1000000) ||
             trunc(cumulative) != cumulative || !(average > 0 && isfinite(average)))
             return;
@@ -234,7 +243,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.14.5 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.14.6 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -343,11 +352,13 @@ struct Engine : Market {
     void start() { send(71, wire::i(1, client)); }
     bool ready() const { return synced && positions && orders && history && next >= 0; }
     bool paper() const { return synced && !live && account.rfind("DU", 0) == 0; }
-    bool allowArm() const {
-        return ready() && subscribed &&
-               (paper() || (live && type == 1 && expected == account && account.rfind("U", 0) == 0));
+    bool allowArm() const { return subscribed && canArmMarket(*this); }
+    bool canArmMarket(const Market &m) const {
+        return ready() &&
+               (paper() || (live && m.type == 1 && expected == account && account.rfind("U", 0) == 0));
     }
 
+    bool canAutomate() const { return (pinned.con || subscribed) && canArmMarket(autoMarket()); }
     bool delayedPaper() const { return type == 3 && paper(); }
     void sync() {
         using namespace wire;
@@ -377,9 +388,26 @@ struct Engine : Market {
                 "Live feed for " + symbol + (armed ? ". Armed." : ". Review size and arm to trade.");
         }
     }
+    void releasePinned() {
+        if (!pinned.con)
+            return;
+        auto it = portfolio.find(pinned.con);
+        if (it != portfolio.end() && !it->second.closed && it->second.stockUSD && it->second.feed <= 0) {
+            auto &p = it->second;
+            static_cast<Market &>(p) = pinned;
+            p.qualified = true;
+            p.request = 0;
+        } else {
+            halts.forget(*this, pinned.feed);
+            send(2, wire::i(1, pinned.feed));
+        }
+        pinned = Market{};
+    }
     void load(string sym) {
         using namespace wire;
-        if (subscribed) {
+        if (subscribed && automation.active && !pinned.con) {
+            pinned = static_cast<const Market &>(*this);
+        } else if (subscribed) {
             auto held = portfolio.find(con);
             if (halts.get(con).active() && held != portfolio.end() && !held->second.closed &&
                 held->second.stockUSD && held->second.feed <= 0) {
@@ -398,6 +426,7 @@ struct Engine : Market {
         symbol = sym;
         quotes = QuoteReport{};
         con = matches = type = 0;
+        tick = 0;
         venues = "";
         feed = -1;
         clearPrices();
@@ -407,25 +436,32 @@ struct Engine : Market {
         send(9, i(1, lookup) + s(2, stock(symbol, "SMART")));
         notice = "Looking up " + symbol + "...";
     }
-    double holding() const { return !positions || !con ? NAN : pos.count(con) ? pos.at(con) : 0; }
+    double holdingFor(int key) const {
+        return !positions || !key ? NAN : pos.count(key) ? pos.at(key) : 0;
+    }
+    double holding() const { return holdingFor(con); }
     Ticket plan(int action, string amount, bool dollars, string cents, string route, uint64_t /*now*/,
                 int basis = 0, const string &limit = {}, double exitPercent = 0) const {
+        return planFor(*this, action, amount, dollars, cents, route, basis, limit, exitPercent);
+    }
+    Ticket planFor(const Market &m, int action, string amount, bool dollars, string cents, string route,
+                   int basis, const string &limit, double exitPercent) const {
         Ticket t;
         auto fail = [&](string msg) {
             t.error = msg;
             return t;
         };
-        if (!ready() || !subscribed)
+        if (!ready() || (!subscribed && &m != &pinned))
             return fail("Connect and load one US stock first.");
-        if (!contains(venues, route) || route.find(',') != string::npos)
-            return fail(route + " unavailable for " + symbol + ". Check Settings and preset route.");
-        double h = holding();
+        if (!contains(m.venues, route) || route.find(',') != string::npos)
+            return fail(route + " unavailable for " + m.symbol + ". Check Settings and preset route.");
+        double h = holdingFor(m.con);
         if (!isfinite(h))
             return fail("Position unknown.");
         for (auto &r : rows)
-            if (r.con == con || r.symbol == symbol) {
+            if (r.con == m.con || r.symbol == m.symbol) {
                 if (!r.done)
-                    return fail("Working order on " + symbol + ". Cancel or wait for it.");
+                    return fail("Working order on " + m.symbol + ". Cancel or wait for it.");
                 if (isfinite(r.base))
                     return fail("Waiting for position update. Reconnect if needed.");
             }
@@ -435,15 +471,15 @@ struct Engine : Market {
         t.side = buy ? "BUY" : "SELL";
         t.manual = !limit.empty();
         if (!(t.manual && paper())) {
-            if (delayedPaper()) {
-                if (!book())
+            if (m.type == 3 && paper()) {
+                if (!m.book())
                     return fail("Paper order needs a delayed bid and ask.");
-            } else if (paper() && type != 1)
+            } else if (paper() && m.type != 1)
                 return fail("Paper order needs live or delayed bid and ask. No order queued.");
-            else if (!liveBook())
-                return fail(type != 1   ? "Live data required. Order ignored."
-                            : bid > ask ? "Bid exceeds ask. Order ignored."
-                                        : "Waiting for both bid and ask. Order ignored.");
+            else if (!m.liveBook())
+                return fail(m.type != 1     ? "Live data required. Order ignored."
+                            : m.bid > m.ask ? "Bid exceeds ask. Order ignored."
+                                            : "Waiting for both bid and ask. Order ignored.");
         }
         if (t.manual) {
             double raw = decimal(limit);
@@ -451,7 +487,7 @@ struct Engine : Market {
             if (!(raw > 0 && raw < 1e7) || limit.back() == '.' ||
                 (dot != string::npos && limit.size() - dot > 5))
                 return fail("Enter a positive limit in USD or clear for Auto.");
-            double step = max(tick, raw >= 1 ? .01 : .0001);
+            double step = max(m.tick, raw >= 1 ? .01 : .0001);
             if (!(step > 0 && abs(raw - round(raw / step) * step) < 1e-8))
                 return fail("Limit must match the price increment of " + fmt(step, 4) + ".");
             t.px = raw;
@@ -459,13 +495,13 @@ struct Engine : Market {
             double buffer = decimal(cents);
             if (!(buffer >= 0 && buffer <= 10000))
                 return fail("Enter buffer in cents (0 to 10000).");
-            double ref = basis == 1   ? (bid + ask) / 2
-                         : basis == 2 ? (buy ? bid : ask)
-                                      : (buy ? ask : bid);
+            double ref = basis == 1   ? (m.bid + m.ask) / 2
+                         : basis == 2 ? (buy ? m.bid : m.ask)
+                                      : (buy ? m.ask : m.bid);
             double raw = ref + (buy ? buffer : -buffer) / 100;
             if (exitPercent > 0 && !buy)
                 raw = ref - ref * (exitPercent / 100);
-            double step = max(tick, raw >= 1 ? .01 : .0001);
+            double step = max(m.tick, raw >= 1 ? .01 : .0001);
             if (!(raw > 0 && raw < 1e7 && step > 0))
                 return fail("Invalid limit price.");
             // Round toward the quote so the buffer is a hard bound.
@@ -488,10 +524,22 @@ struct Engine : Market {
         return t;
     }
     void place(Ticket t, string route) { placeOn(*this, t, route); }
-    void placeOn(const Engine &target, Ticket t, string route, bool managed = false) {
-        if ((!armed && !managed) || !t.error.empty() || !allowArm() || !target.allowArm() ||
-            target.account != account || target.live != live || !t.qty || !(t.px > 0 && t.px < 1e7) ||
-            (!(paper() && t.manual) && (!target.book() || (target.type != 1 && !target.delayedPaper()))))
+    void placeOn(const Engine &target, Ticket t, string route) {
+        if (!armed || managedContract(target.con) || !allowArm() || !target.allowArm() ||
+            target.account != account || target.live != live)
+            return;
+        submitOn(target, t, route, false);
+    }
+    void placeManaged(Ticket t, string route) { submitOn(autoMarket(), t, route, true); }
+
+  private:
+    void submitOn(const Market &target, Ticket t, string route, bool managed) {
+        if (managed && (!managedContract(target.con) || target.feed != autoMarket().feed ||
+                        !canArmMarket(target) || !target.liveBook()))
+            return;
+        if (!t.error.empty() || !t.qty || !(t.px > 0 && t.px < 1e7) ||
+            (!(paper() && t.manual) &&
+             (!target.book() || (target.type != 1 && !(target.type == 3 && paper())))))
             return;
         if (next >= 90000000)
             throw runtime_error("Order ID range exhausted.");
@@ -503,7 +551,7 @@ struct Engine : Market {
         r.side = t.side;
         r.qty = r.left = t.qty;
         r.limit = t.px;
-        r.base = target.holding();
+        r.base = holdingFor(target.con);
         r.status = "Sending";
         r.source = managed ? "automation" : "manual";
         r.route = route;
@@ -517,6 +565,8 @@ struct Engine : Market {
         notice = "Sent " + r.side + " " + to_string(t.qty) + " " + r.symbol + " @ " + price(t.px) +
                  " via " + route;
     }
+
+  public:
     void cancel(Row &r) {
         if (!synced || r.done || r.client != client || r.id < 0)
             return;
@@ -552,7 +602,8 @@ struct Engine : Market {
                 watchAfter = now + 300;
                 return true;
             }
-            if (!p.stockUSD || pos.at(id) == 0 || id == con || p.request != -1 || p.feed > 0)
+            if (!p.stockUSD || pos.at(id) == 0 || id == con || managedContract(id) || p.request != -1 ||
+                p.feed > 0)
                 continue;
             p.request = ++seq;
             send(9, i(1, p.request) + s(2, stock(p.symbol, "SMART", id)));
@@ -634,6 +685,20 @@ struct Engine : Market {
             observe(id, data, now);
         bool was = ready();
         int req = m.n(1);
+        if (pinned.con && req == pinned.feed) {
+            if (id == 1) {
+                pinned.applyTick(m.n(2), m.real(3), now);
+                return;
+            }
+            if (id == 2) {
+                pinned.applySize(m, now);
+                return;
+            }
+            if (id == 58) {
+                pinned.setType(m.n(2));
+                return;
+            }
+        }
         if ((id == 10 || id == 52 || id == 1 || id == 58 || id == 95) &&
             positionMessage(id, req, m, now))
             return;
@@ -669,7 +734,9 @@ struct Engine : Market {
                     portfolio.erase(key);
                 } else {
                     if (qty == 0) {
-                        double px = key == con && subscribed ? last : p.last;
+                        double px = key == con && subscribed ? last
+                                    : managedContract(key)   ? autoMarket().last
+                                                             : p.last;
                         if (isfinite(px))
                             p.savedLast = px;
                         if (p.feed > 0) {
@@ -749,6 +816,13 @@ struct Engine : Market {
             subscribed = true;
             quotes.started = now;
             quotes.initialFarm = marketFarmSeen;
+            if (pinned.con == con) {
+                static_cast<Market &>(*this) = std::move(pinned);
+                pinned = Market{};
+                quotes.attemptStart = now;
+                notice = "Sharing automation feed for " + symbol;
+                return;
+            }
             requestStream(now);
             notice = "Waiting for quotes on " + symbol;
         }
@@ -807,6 +881,10 @@ struct Engine : Market {
                                (req == feed && subscribed ? " " + symbol : ""));
             if (req > 0 && (code == 354 || code == 10089 || code == 10168 || code == 10186 ||
                             code == 10197 || code == 300 || code == 101)) {
+                if (req == pinned.feed) {
+                    pinned.clearPrices();
+                    pinned.type = 0;
+                }
                 if (req == feed) {
                     stonkerLog.add("Reset feed on IB " + to_string(code) + " " + streamInfo());
                     quotes.firstBook = false;

@@ -61,7 +61,8 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
             auto &d = e.automation;
             if (x < 180 && y >= 60 && y < 96)
                 return d.active
-                           ? "Stop automation before changing the ticker."
+                           ? "Automation stays on this ticker. You can change the main ticker "
+                             "independently."
                            : "Type a ticker and press Enter to load it in both windows. Esc cancels.";
             if (y >= 110 && y < 143)
                 return d.status;

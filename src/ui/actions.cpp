@@ -417,9 +417,9 @@ void StonkerWindow::loadTicker(const string &sym, bool fromAuto) {
         return;
     }
     startup.cancel();
-    if (settings || e.automation.active || service.channel.automating) {
+    if (settings || (fromAuto && (e.automation.active || service.channel.automating))) {
         revertTicker();
-        note = "Ticker locked while automation or settings are active.";
+        note = "Close Settings or change the ticker in the main window.";
         return;
     }
     ++service.channel.selection;

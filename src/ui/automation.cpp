@@ -108,7 +108,7 @@ void StonkerWindow::syncAutoTicker() {
     if (!autoTicker || autoEditing)
         return;
     syncingAutoTicker = true;
-    SetWindowTextA(autoTicker, lastTicker.c_str());
+    SetWindowTextA(autoTicker, (e.automation.active ? e.autoMarket().symbol : lastTicker).c_str());
     syncingAutoTicker = false;
     InvalidateRect(autoWin, nullptr, FALSE);
 }
@@ -357,14 +357,15 @@ void StonkerWindow::paintAuto() {
         label(28, 207, autoWidth - 56, 24, d.feed.empty() ? d.plan : d.feed, gold, 0);
         label(28, 235, autoWidth - 56, 24, d.watch.empty() ? d.position : d.watch, mint, 1);
         const auto &st = d.sessions[autoMode()];
+        const auto &market = e.autoMarket();
         bool pending = d.active && d.exposed && !d.shadow &&
                        any_of(e.rows.begin(), e.rows.end(), [&](const Row &r) {
-                           return r.source == "automation" && r.id >= d.firstOrder && r.con == e.con &&
-                                  r.filled > r.counted;
+                           return r.source == "automation" && r.id >= d.firstOrder &&
+                                  r.con == market.con && r.filled > r.counted;
                        });
-        bool stale = st.qty && (!e.liveBook() || e.halts.get(e.con).active() ||
-                                GetTickCount64() - e.bt > autoConfig.v[kage]);
-        double open = st.qty ? (e.bid - st.avg) * st.qty : 0;
+        bool stale = st.qty && (!market.liveBook() || e.halts.get(market.con).active() ||
+                                GetTickCount64() - market.bt > autoConfig.v[kage]);
+        double open = st.qty ? (market.bid - st.avg) * st.qty : 0;
         bool unknown = pending || st.incomplete;
         box(16, 275, autoWidth - 32, 108, panel, 10);
         int col = (autoWidth - 52) / 4;

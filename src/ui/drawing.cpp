@@ -253,7 +253,9 @@ void StonkerWindow::ticket() {
         int id = holdings[positionPage * pr + a], y = top + a * ph;
         const auto &p = e.portfolio.at(id);
         double qty = e.pos.at(id);
-        double px = id == e.con && e.subscribed ? e.last : p.last;
+        double px = id == e.con && e.subscribed ? e.last
+                    : e.managedContract(id)     ? e.autoMarket().last
+                                                : p.last;
         bool cached = !isfinite(px) && isfinite(p.savedLast);
         if (cached)
             px = p.savedLast;
@@ -382,9 +384,10 @@ void StonkerWindow::paint() {
     const bool keyReport = !settings && note.empty() && !e.keyReport.empty() &&
                            e.keyRevision == service.channel.revision.load() &&
                            GetTickCount64() - e.keyTime < 3500 && e.notice.rfind("IB ", 0) != 0;
-    const bool autoReport = !settings && note.empty() && (e.automation.active || e.automation.alarm);
+    const bool autoReport =
+        !settings && note.empty() && ((e.automation.active && !e.pinned.con) || e.automation.alarm);
     if (autoReport)
-        status = e.automation.status;
+        status = (e.pinned.con ? e.pinned.symbol + "  " : "") + e.automation.status;
     else if (keyReport)
         status = e.keyReport;
 
@@ -443,7 +446,11 @@ void StonkerWindow::paint() {
                field, 0);
         auto &a = e.automation;
         button(81, W - 275, H - 35, 125, 30,
-               a.alarm                    ? "AUTO !"
+               a.active && e.pinned.con   ? (a.alarm    ? "AUTO ! "
+                                             : a.shadow ? "SHADOW "
+                                                        : "AUTO ") +
+                                                e.pinned.symbol
+               : a.alarm                  ? "AUTO !"
                : a.active                 ? (a.shadow ? "SHADOW" : "AUTO ON")
                : shortcuts[1].size() <= 3 ? "Auto  /  " + shortcuts[1]
                                           : "Auto",
