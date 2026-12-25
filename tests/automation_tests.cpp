@@ -74,6 +74,57 @@ struct Run {
 };
 int main() {
     {
+        Run r(true);
+        auto size = [&](int field, string amount, int feed = 100) {
+            r.e.receive(2, i(1, feed) + i(2, field) + s(3, amount), 4000);
+        };
+        assert(!r.c.fresh(4000));
+        for (int field : {5, 8, 69, 70})
+            size(field, "100");
+        for (auto amount : {"0", "-1", "", "nan", "bad"}) {
+            size(0, amount);
+            size(3, amount);
+        }
+        size(0, "120", 101);
+        r.e.receive(2, i(1, 100) + s(3, "123"), 4000);
+        assert(r.e.bt == 1000 && r.e.at == 1000);
+        size(0, "300");
+        assert(r.e.bt == 4000 && r.e.at == 1000 && !r.c.fresh(4000));
+        size(3, "50");
+        assert(r.c.fresh(4000) && !r.c.fresh(6501));
+        assert(abs(r.e.bid - 4.93) < 1e-8 && abs(r.e.ask - 4.94) < 1e-8);
+        r.e.clearPrices();
+        size(0, "300");
+        size(3, "100");
+        assert(!r.e.book() && !r.e.bt && !r.e.at);
+        for (int type : {0, 2, 3, 4}) {
+            r.e.setType(type);
+            r.book(4.93);
+            size(0, "200");
+            size(3, "200");
+            assert(r.e.bt == 1000 && r.e.at == 1000);
+        }
+    }
+    {
+        Run r(true);
+        r.history();
+        r.tick(4.9);
+        r.in(2, i(1, 100) + i(2, 0) + s(3, "300"), 4000);
+        r.in(2, i(1, 100) + i(2, 3) + s(3, "200"), 4000);
+        r.c.step(4001, utc + 3);
+        assert(r.c.d.feed == "Entry paused - waiting for fresh trade");
+    }
+    {
+        Run r(true);
+        r.buy();
+        r.in(2, i(1, 100) + i(2, 0) + s(3, "100"), 4000);
+        r.c.step(4001, utc + 3);
+        assert(!r.c.d.alarm && r.c.d.exposed && !r.c.fresh(4001));
+        r.in(2, i(1, 100) + i(2, 3) + s(3, "100"), 6600);
+        r.c.step(6601, utc + 6);
+        assert(r.c.d.alarm && r.c.d.status.find("stale book") != string::npos);
+    }
+    {
         SessionStats st;
         st.fill(true, 10, 5, "ABC", "11:00:01");
         st.fill(true, 20, 5.3, "ABC", "11:00:02");

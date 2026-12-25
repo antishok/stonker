@@ -82,6 +82,18 @@ struct Market {
             type = nextType;
         }
     }
+    // A live size callback updates only its own existing price level.
+    void applySize(wire::Msg &m, uint64_t now) {
+        auto field = m.ints.find(2);
+        if (type != 1 || field == m.ints.end() || (field->second != 0 && field->second != 3))
+            return;
+        if (!(decimal(m.t(3)) > 0))
+            return;
+        if (field->second == 0 && bid > 0 && isfinite(bid))
+            bt = now;
+        if (field->second == 3 && ask > 0 && isfinite(ask))
+            at = now;
+    }
     void applyTick(int field, double v, uint64_t now) {
         if (field == 66 || field == 67 || field == 68 || field == 75) {
             if (type != 3 && type != 4)
@@ -218,7 +230,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.13.8 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.13.9 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -760,6 +772,8 @@ struct Engine : Market {
             stonkerLog.add("Type callback " + before + " -> " + streamInfo() +
                          " elapsedMs=" + to_string(now - quotes.attemptStart));
         }
+        if (id == 2 && subscribed && req > 0 && req == feed)
+            applySize(m, now);
         if (id == 1 && subscribed && req == feed) {
             int field = m.n(2);
             ++quotes.prices;

@@ -1,4 +1,4 @@
-# stonker 0.13.8 · Pullback automation
+# stonker 0.13.9 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -19,7 +19,7 @@ Shadow models immediate full fills at the ask for buys and bid for sales. It sen
 With the timer off, stonker continues evaluating new setups until you stop it, it enters, or a session, data or account check stops it. History must still load within 20 seconds. The clock, trading halt and session checks remain active.
 
 - **Waiting for pullback** counts completed entry bars with equal or lower highs after a peak. **Waiting for break** means the latest trade has yet to reach the trigger.
-- **Entry paused** names the stale bid, ask or trade. The previous strategy decision stays visible. Fresh data resumes the checks automatically. The default age limit is 2,500 ms. Last trades also need a broker timestamp within the previous two seconds, allowing one second ahead.
+- **Entry paused** names the stale bid, ask or trade. The previous strategy decision stays visible. Fresh data resumes the checks automatically. A price update or a positive live size update at a known price refreshes only that side of the quote. Last trades and volume updates cannot refresh either side. The default age limit is 2,500 ms. Last trades also need a broker timestamp within the previous two seconds, allowing one second ahead.
 - **Run too small** compares the peak with the lookback low. **Pullback too deep** measures the fraction of that rise given back, including the forming candle. **Stop too far** compares the limit-to-stop gap with the buy limit.
 - **Preview** shows a possible trade, even when a filter blocks entry. **SIM BUY** and **SIM SELL** are simulated fills. **PAPER** or **LIVE** followed by **BUY sent** or **SELL sent** means an order was submitted. Check the order and position for fills.
 - Scroll the decision log with the wheel or scrollbar. It keeps 500 entries across activations on the current connection. Scroll to the bottom to follow new rows. Hover over a clipped row for the full message when tooltips are enabled.

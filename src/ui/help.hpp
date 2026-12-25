@@ -66,8 +66,8 @@ inline constexpr const char *automation[] = {
     "commissions are excluded.",
     "Cents below the current bid for each sell limit. Also included in planned risk. A later attempt "
     "can use a lower bid.",
-    "Maximum age in milliseconds of each side of the book for entry. A stale bid can also delay a local "
-    "exit.",
+    "For entry, bid, ask and Last must each be recent. A live price or positive size update "
+    "refreshes that side only. A stale bid can delay a local exit.",
     "How long to wait before requesting cancellation of an unfinished order. stonker waits for "
     "confirmation before replacing an exit.",
     "Target price equals average fill plus this multiple of the original risk per share. At $5 with a "
