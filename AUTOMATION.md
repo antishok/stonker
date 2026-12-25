@@ -1,4 +1,4 @@
-# stonker 0.13.4 · Pullback automation
+# stonker 0.13.5 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 

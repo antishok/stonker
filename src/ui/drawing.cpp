@@ -355,7 +355,7 @@ void StonkerWindow::paint() {
     if (headerIcon)
         DrawIconEx(dc, 16, 8, headerIcon, 40, 40, 0, nullptr, DI_NORMAL);
     label(64, 6, 92, 44, "stonker", white, 3);
-    label(160, 8, W - 487, 40,
+    label(160, 10, W - 487, 40,
           string(live ? "LIVE" : "PAPER") + "   /   " +
               (e.ready()        ? "Connected"
                : view.connected ? "Syncing"
