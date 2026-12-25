@@ -5,7 +5,7 @@ constexpr int compactHeight = 465, fullHeight = 649;
 }
 void StonkerWindow::expandDownload(bool expand) {
     downloadExpanded = expand;
-    for (int id : {210, 211, 212, 213, 105, 106, 107})
+    for (int id : {210, 211, 212, 213, 105, 106, 107, 109})
         ShowWindow(GetDlgItem(recWin, id), expand ? SW_SHOWNA : SW_HIDE);
     RECT window{}, client{};
     GetWindowRect(recWin, &window);
@@ -63,6 +63,7 @@ void StonkerWindow::showRecorder() {
                              ES_AUTOHSCROLL | WS_BORDER | (j ? 0 : ES_UPPERCASE));
             SendMessage(input, EM_SETLIMITTEXT, limits[j], 0);
         }
+        add("BUTTON", 109, "Skip size-only quotes", 406, 519, 214, 36, BS_OWNERDRAW);
         add("BUTTON", 105, "Download", 20, 595, 190, 36, BS_OWNERDRAW);
         add("BUTTON", 106, "Cancel", 222, 595, 176, 36, BS_OWNERDRAW);
         add("BUTTON", 107, "Open download", 410, 595, 210, 36, BS_OWNERDRAW);
@@ -81,6 +82,7 @@ void StonkerWindow::updateRecorder() {
     auto &h = view.downloadInfo;
     for (int j = 0; j < 4; ++j)
         EnableWindow(GetDlgItem(recWin, 210 + j), !h.busy);
+    EnableWindow(GetDlgItem(recWin, 109), !h.busy);
     EnableWindow(GetDlgItem(recWin, 105), !h.busy && e.ready());
     EnableWindow(GetDlgItem(recWin, 106), h.busy);
     EnableWindow(GetDlgItem(recWin, 107), !h.busy && !h.folder.empty());
@@ -95,6 +97,13 @@ void StonkerWindow::updateRecorder() {
     InvalidateRect(recWin, nullptr, FALSE);
 }
 void StonkerWindow::recAction(int id) {
+    if (id == 109) {
+        if (!view.downloadInfo.busy) {
+            priceOnlyQuotes = !priceOnlyQuotes;
+            InvalidateRect(GetDlgItem(recWin, 109), nullptr, FALSE);
+        }
+        return;
+    }
     if (id == 108) {
         expandDownload(!downloadExpanded);
         return;
@@ -112,7 +121,7 @@ void StonkerWindow::recAction(int id) {
         };
         Command c(Op::HistoryStart);
         c.directory = dir;
-        c.range = {upper(read(0)), read(1), read(2), read(3)};
+        c.range = {upper(read(0)), read(1), read(2), read(3), priceOnlyQuotes};
         submit(std::move(c));
         return;
     }
@@ -229,14 +238,13 @@ void StonkerWindow::paintRecorder() {
         label(348, 460, 130, 22, "From  (ET)", muted, 0);
         label(489, 460, 130, 22, "Until  (ET)", muted, 0);
         if (!h.status.empty()) {
-            label(20, 517, 600, 28, h.status, h.error ? gold : white, 1);
-            box(20, 548, 600, 4, line);
+            label(20, 519, 380, 32, h.error ? "Download incomplete" : h.status, h.error ? gold : white,
+                  0);
+            box(20, 558, 600, 4, line);
             if (h.percent)
-                box(20, 548, 6 * h.percent, 4, mint);
+                box(20, 558, 6 * h.percent, 4, mint);
         }
-        label(20, 557, 600, 27,
-              h.detail.empty() ? "Includes warm-up candles. Hide keeps the download running." : h.detail,
-              muted, 0);
+        label(20, 563, 600, 27, h.error ? h.status : h.detail, h.error ? gold : muted, 0);
     }
     BitBlt(out, 0, 0, 640, height, dc, 0, 0, SRCCOPY);
     SelectObject(dc, old);
@@ -283,7 +291,10 @@ LRESULT CALLBACK StonkerWindow::recProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                      : item->CtlID == 102 || item->CtlID == 106 ? red
                                                                 : white;
         p->box(0, 0, w, 36, item->itemState & (ODS_SELECTED | ODS_FOCUS) ? line : field);
-        if (item->CtlID == 108) {
+        if (item->CtlID == 109) {
+            p->label(0, 0, w, 36, string(p->priceOnlyQuotes ? "[x]  " : "[  ]  ") + title,
+                     p->priceOnlyQuotes ? mint : color, 0, DT_CENTER);
+        } else if (item->CtlID == 108) {
             p->label(12, 0, w - 55, 36, title, white, 1);
             p->box(w - 30, 17, 14, 2, mint);
             if (!p->downloadExpanded)

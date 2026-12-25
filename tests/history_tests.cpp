@@ -118,6 +118,46 @@ int main() {
     reply(97, quote(a - 1) + i(3, 1));
     drain();
     assert(dl.d.error && dl.d.status.find("Incomplete") != string::npos);
+    // Exceed the old 55-unit cutoff without a broker error.
+    now += 20000;
+    r.priceOnly = true;
+    dl.start(r, root.string(), now);
+    reply(10, s(2, stock("PMAX", "SMART", 123)));
+    reply(52, "");
+    for (int j = 0; j < 2; ++j) {
+        update();
+        reply(17, s(2, s(1, to_string(a - 60)) + d(5, 1.2)));
+        reply(108, "");
+    }
+    update();
+    for (int n = 0; n < 70; ++n) {
+        Msg request(body);
+        assert(id == 96 && request.t(6) == "BID_ASK" && request.n(8) == 1 &&
+               request.t(3) == hist::utc(a + n));
+        reply(97, quote(a + n) + i(3, 1));
+        update();
+        if (!n) {
+            assert(Msg(body).t(6) == "TRADES" && !Msg(body).n(8));
+            reply(98, trade(a) + trade(b) + i(3, 1));
+            update();
+        }
+    }
+    assert(dl.d.detail.find("07:01:09 ET") != string::npos);
+    auto retry = key;
+    reply(4, i(3, 162) + s(4, "Historical data request pacing violation"));
+    update();
+    assert(key == retry && dl.d.detail.find("ETA") == string::npos &&
+           dl.d.status.find("IBKR pacing") != string::npos);
+    now += 602000;
+    update();
+    assert(key != retry && Msg(body).t(3) == hist::utc(a + 70));
+    reply(97, quote(b) + i(3, 1));
+    update();
+    drain();
+    assert(!dl.d.error && dl.d.percent == 100);
+    auto summary = readFile(root / "Recordings" / dl.d.folder / "session.txt");
+    assert(summary.find("quotes=70\n") != string::npos &&
+           summary.find("ignore_size_only=1") != string::npos);
     fs::remove_all(root);
     cout << "Historical paging, UTC, range, ordering, errors and cancellation passed.\n";
 }

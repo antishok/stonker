@@ -24,6 +24,7 @@ inline string easternDate(Stamp now) {
 }
 struct Request {
     string symbol, date, from, to;
+    bool priceOnly = false;
     bool range(Stamp &first, Stamp &end) const {
         int y, m, d;
         if (date.size() != 10 || sscanf(date.c_str(), "%4d-%2d-%2d", &y, &m, &d) != 3 || y < 2007 ||
@@ -80,7 +81,13 @@ class Download {
     Stamp first = 0, end = 0, through = 0;
     string sym;
     uint64_t started = 0, sent = 0, next = 0, refresh = 0;
-    deque<uint64_t> budget;
+    // The documented small-bar quota is separate from tick paging. Keep a
+    // rolling tick history for conservative fallback after a broker rejection.
+    deque<uint64_t> tickBudget, barBudget;
+    bool cautious = false, priceOnly = false, waiting = false;
+    uint64_t paused = 0, pauseStart = 0, pages = 0;
+    Stamp estimateAt = 0;
+    string estimate;
     map<string, uint64_t> recent;
     bool closing = false;
     uint64_t overlap = 0, reordered = 0, skipped = 0;
@@ -129,6 +136,7 @@ class Download {
         stream.q.pop_front();
     }
     void pageEnd() {
+        ++pages;
         auto &a = streams[side];
         // Each request starts with an empty queue. Wait for all reply fragments
         // before sorting, so a later fragment can contain an earlier second.
@@ -194,7 +202,7 @@ class Download {
                 c = char(toupper((unsigned char)c));
             if (code == 2188 || code == 2104 || code == 2106 || code == 2158 || code == 2174)
                 return;
-            if ((code == 162 || code == 165) && stage != Lookup &&
+            if ((code == 162 || code == 165) && stage != Lookup && u.find("PACING") == string::npos &&
                 (u.find("NO DATA") != string::npos || u.find("NO HISTORICAL DATA") != string::npos)) {
                 if (stage == Ticks)
                     pageEnd();
@@ -205,6 +213,9 @@ class Download {
             if (code == 162 && u.find("PACING") != string::npos && retries < 3 &&
                 (stage != Ticks || !streams[side].last) &&
                 (stage == Ticks || stage == Lookup || !bars[stage - Minute])) {
+                stonkerLog.add("History " + sym + " IB 162 req=" + to_string(req) + " " + msg);
+                if (stage == Ticks)
+                    cautious = true;
                 ++retries;
                 req = 0;
                 next = sent + 60000 * retries;
@@ -278,7 +289,8 @@ class Download {
         string kind = tick ? (side ? "TRADES" : "BID_ASK") : (stage == Minute ? "1 min" : "5 secs");
         string date = utc(tick ? streams[side].cursor : first);
         string key = sym + " " + kind + " " + date;
-        int cost = tick && !side ? 2 : 1;
+        int cost = tick ? (side ? 1 : 2) : (stage == Fine ? 1 : 0);
+        auto &budget = tick ? tickBudget : barBudget;
         while (!budget.empty() && now - budget.front() >= 601000)
             budget.pop_front();
         for (auto it = recent.begin(); it != recent.end();)
@@ -286,15 +298,26 @@ class Download {
                 it = recent.erase(it);
             else
                 ++it;
-        if (budget.size() + cost > 55)
-            next = max(next, budget.front() + 601000);
+        bool quota = cost && (!tick || cautious) && budget.size() + cost > 55;
+        if (quota)
+            next = max(next, budget[budget.size() + cost - 56] + 601000);
         if (recent.count(key))
             next = max(next, recent[key] + 15500);
         if (now < next) {
-            if (next - now > 1100)
-                d.status =
-                    "Waiting for IBKR request limit   /   " + to_string((next - now + 999) / 1000) + "s";
+            if (next - now > 1100 || waiting) {
+                if (!waiting)
+                    pauseStart = now;
+                waiting = true;
+                string reason = retries ? "IBKR pacing. Retry in "
+                                : quota ? "stonker pacing. Resume in "
+                                        : "Repeat request. Retry in ";
+                d.status = reason + to_string((next - now + 999) / 1000) + "s";
+            }
             return;
+        }
+        if (waiting) {
+            paused += now - pauseStart;
+            waiting = false;
         }
         recent[key] = now;
         while (cost--)
@@ -305,7 +328,7 @@ class Download {
         auto body = i(1, req) + s(2, stock(sym, "SMART", con)) + s(3, date);
         d.status = "Downloading " + sym + "   /   " + kind;
         if (tick)
-            e.send(96, body + i(5, 1000) + s(6, kind) + i(7, 0) + i(8, 0));
+            e.send(96, body + i(5, 1000) + s(6, kind) + i(7, 0) + i(8, priceOnly && !side));
         else
             e.send(20, body + s(4, kind) + s(5, stage == Minute ? "2 D" : "3600 S") + i(6, 0) +
                            s(7, "TRADES") + i(8, 2));
@@ -343,7 +366,11 @@ class Download {
         overlap = reordered = skipped = 0;
         oldest = 0;
         stalled = 0;
-        through = first;
+        priceOnly = r.priceOnly;
+        pages = paused = 0;
+        waiting = false;
+        estimate.clear();
+        estimateAt = through = first;
         stage = Lookup;
         matches = con = retries = bars[0] = bars[1] = 0;
         closing = false;
@@ -353,8 +380,9 @@ class Download {
             out = make_unique<recording::Writer>(
                 recording::fs::path(dir) / "Recordings",
                 "symbols=" + sym + "\napi=" + to_string(e.protocol) +
-                    "\nmode=historical\nclock_source=ibkr_sec\nend_exclusive_utc_us=" +
-                    to_string(end * 1000000) + "\nsynthetic_l1=1\nsame_second=quotes_before_trades\n",
+                    "\nmode=historical\nignore_size_only=" + to_string(priceOnly) +
+                    "\nclock_source=ibkr_sec\nend_exclusive_utc_us=" + to_string(end * 1000000) +
+                    "\nsynthetic_l1=1\nsame_second=quotes_before_trades\n",
                 first * 1000000, "_history_" + sym + "_" + to_string(recording::micros()));
         } catch (...) {
             d.status = "Cannot start download writer.";
@@ -429,13 +457,15 @@ class Download {
         if (!closing && now >= refresh) {
             refresh = now + 300;
             d.percent = int(100 * (through - first) / (end - first));
-            d.detail = counts() + "   /   " + to_string(d.percent) + "%   /   ETA ";
-            if (through == first)
-                d.detail += "estimating";
-            else {
-                auto sec = (now - started) * (end - through) / (through - first) / 1000;
-                d.detail += "~" + to_string(sec / 60) + "m " + to_string(sec % 60) + "s";
+            auto et = through - autom::opening(first) + 4 * 3600;
+            d.detail = utc(et, "%H:%M:%S") + " ET  /  " + to_string(d.percent) + "%  /  " + counts();
+            if (!waiting && through > estimateAt && pages >= 4) {
+                estimateAt = through;
+                auto sec = (now - started - paused) * (end - through) / (through - first) / 1000;
+                estimate = "  /  ETA ~" + to_string(sec / 60) + "m " + to_string(sec % 60) + "s";
             }
+            if (!waiting && !cautious)
+                d.detail += estimate;
             return true;
         }
         return false;
