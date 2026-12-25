@@ -74,11 +74,18 @@ struct Market {
     int feed = -1, con = 0, type = 0;
     double previousClose = NAN, bid = NAN, ask = NAN, last = NAN, tick = 0;
     uint64_t bt = 0, at = 0;
+    int bidShares = 0, askShares = 0;
+    uint64_t bidRevision = 0;
+    static int displayed(double size) {
+        return size > 0 && isfinite(size) ? int(min(size, 1e9)) : 0;
+    }
     bool book() const { return bid > 0 && ask >= bid && isfinite(ask); }
     bool liveBook() const { return type == 1 && book(); }
     void clearPrices() {
         previousClose = bid = ask = last = NAN;
         bt = at = 0;
+        bidShares = askShares = 0;
+        ++bidRevision;
     }
     string feedLabel() const {
         switch (type) {
@@ -108,14 +115,22 @@ struct Market {
         auto field = m.ints.find(2);
         if (type != 1 || field == m.ints.end() || (field->second != 0 && field->second != 3))
             return;
-        if (!(decimal(m.t(3)) > 0))
-            return;
-        if (field->second == 0 && bid > 0 && isfinite(bid))
-            bt = now;
-        if (field->second == 3 && ask > 0 && isfinite(ask))
-            at = now;
+        double size = decimal(m.t(3));
+        if (field->second == 0 && bid > 0 && isfinite(bid)) {
+            int next = displayed(size);
+            if (bidShares != next)
+                ++bidRevision;
+            bidShares = next;
+            if (size > 0)
+                bt = now;
+        }
+        if (field->second == 3 && ask > 0 && isfinite(ask)) {
+            askShares = displayed(size);
+            if (size > 0)
+                at = now;
+        }
     }
-    void applyTick(int field, double v, uint64_t now) {
+    void applyTick(int field, double v, uint64_t now, double size = 0) {
         if (field == 66 || field == 67 || field == 68 || field == 75) {
             if (type != 3 && type != 4)
                 setType(type == 2 ? 4 : 3);
@@ -129,10 +144,14 @@ struct Market {
             previousClose = v;
             break;
         case 1:
+            if (v != bid || bidShares != displayed(size))
+                ++bidRevision;
+            bidShares = displayed(size);
             bid = v;
             bt = now;
             break;
         case 2:
+            askShares = displayed(size);
             ask = v;
             at = now;
             break;
@@ -269,7 +288,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.14.11 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.14.12 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -834,7 +853,7 @@ struct Engine : Market {
         int req = m.n(1);
         if (pinned.con && req == pinned.feed) {
             if (id == 1) {
-                pinned.applyTick(m.n(2), m.real(3), now);
+                pinned.applyTick(m.n(2), m.real(3), now, decimal(m.t(4)));
                 return;
             }
             if (id == 2) {
@@ -1017,7 +1036,7 @@ struct Engine : Market {
             if (m.real(3) > 0)
                 ++quotes.usable;
             int old = type;
-            applyTick(field, m.real(3), now);
+            applyTick(field, m.real(3), now, decimal(m.t(4)));
             if (type != old) {
                 marketType(type);
                 stonkerLog.add("Type from tick " + to_string(field) + " " + streamInfo());

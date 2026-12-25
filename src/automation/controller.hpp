@@ -66,7 +66,7 @@ struct Controller {
         stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.11 execution=";
+        string line = "activation version=0.14.12 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
         line += " route=" + route + " tick=" + fmt(market().tick, 6) +
@@ -156,6 +156,7 @@ struct Controller {
     void end(string reason) {
         if (d.exposed && d.stats().qty)
             d.stats().finish(false);
+        d.pendingBuy = false;
         d.active = false;
         d.exposed = false;
         d.watch.clear();
@@ -222,6 +223,7 @@ struct Controller {
             alarm("Daily loss cap reached");
             return;
         }
+        sim = {};
         s = Strategy{};
         s.seed(session, cfg);
         route = venue;
@@ -356,6 +358,8 @@ struct Controller {
                 closeFor(stopKind + "-stop-trade");
             return;
         }
+        if (d.pendingBuy)
+            return;
         if (t < resumeBar) {
             signal = false;
             candidate.reason = "Waiting for next candle";
@@ -408,7 +412,7 @@ struct Controller {
         if (!d.active)
             return;
         if (!d.exposed) {
-            end("Monitoring stopped");
+            end(d.pendingBuy ? "SIM BUY canceled - monitoring stopped" : "Monitoring stopped");
             return;
         }
         d.stopAfterTrade = true;
@@ -580,6 +584,100 @@ struct Controller {
                 return false;
         return true;
     }
+    // A simulated buy takes one snapshot. Never add a late fill to an open position.
+    struct Simulation {
+        Plan buy;
+        bool forced = false, selling = false, closing = false;
+        int usedShares = 0;
+        uint64_t due = 0, usedRevision = 0;
+        double sellLimit = 0;
+    } sim;
+    void simulateBuy(uint64_t now, Stamp utc) {
+        if (now < sim.due)
+            return;
+        auto &m = market();
+        auto &p = sim.buy;
+        auto &v = s.cfg.v;
+        d.pendingBuy = signal = manual = false;
+        d.feed.clear();
+        d.plan.clear();
+        audit("shadowBuyCheck bid=" + fmt(m.bid, 6) + " ask=" + fmt(m.ask, 6) +
+              " displayed=" + to_string(m.askShares) + " requested=" + to_string(p.qty));
+        string reject;
+        if (!fresh(now) || now - lastTrade > v[kage] || utc - s.latest > 2)
+            reject = "stale data";
+        else if (m.bid <= p.stop)
+            reject = "stop reached";
+        else if (!sim.forced && m.ask + 1e-8 < p.trigger)
+            reject = "ask below trigger";
+        else if (m.ask > p.limit + 1e-8)
+            reject = "ask above limit";
+        else if (!s.cfg.spreadAllowed(m.bid, m.ask))
+            reject = "spread widened";
+        else if (!m.askShares)
+            reject = "no displayed ask size";
+        if (!reject.empty()) {
+            resumeBar = utc - utc % s.entry.period + s.entry.period;
+            candidate = {};
+            log("SIM BUY missed - " + reject);
+            return;
+        }
+        int count = min(p.qty, m.askShares);
+        double px = min(p.limit, m.ask + v[kshadowSlip] / 100.);
+        d.exposed = true;
+        d.watch.clear();
+        initialStop = stop = p.stop;
+        position(count, px, now);
+        d.stats().fill(true, count, px, m.symbol, localStamp(logTime()), s.cfg.fee(count));
+        d.position = "Simulated long   " + to_string(count) + " shares @ " + price(px);
+        log("SIM BUY " + to_string(count) + "/" + to_string(p.qty) + " @ " + price(px) +
+            (count < p.qty ? " - partial, rest canceled" : ""));
+    }
+    // Each partial sale is a separate simulated limit order. A stop supersedes a pending trim.
+    void simulateSale(int count, uint64_t now, Stamp utc) {
+        auto &m = market();
+        auto &v = s.cfg.v;
+        if (!sim.selling) {
+            double raw = m.bid - s.cfg.offset(kslip, m.bid);
+            double step = max(m.tick, raw >= 1 ? .01 : .0001);
+            sim.sellLimit = max(step, ceil(raw / step - 1e-8) * step);
+            sim.selling = true;
+            sim.closing = closing;
+            sim.due = now + uint64_t(v[kshadowDelay]);
+            log("SIM SELL pending " + to_string(count) + " @ limit " + price(sim.sellLimit));
+        }
+        if (now < sim.due)
+            return;
+        if (m.bid + 1e-8 < sim.sellLimit) {
+            sim.selling = false;
+            log("SIM SELL missed - bid below limit, rechecking");
+            return;
+        }
+        if (sim.usedRevision != m.bidRevision) {
+            sim.usedShares = 0;
+            sim.usedRevision = m.bidRevision;
+        }
+        int available = m.bidShares - sim.usedShares;
+        if (available <= 0) {
+            log("SIM SELL waiting for new displayed bid size");
+            return;
+        }
+        sim.selling = false;
+        int filled = min(count, available);
+        sim.usedShares += filled;
+        double px = max(sim.sellLimit, m.bid - v[kshadowSlip] / 100.);
+        audit("shadowSellCheck limit=" + fmt(sim.sellLimit, 6) + " displayed=" +
+              to_string(m.bidShares) + " available=" + to_string(available) + " requested=" + to_string(count));
+        logSale(filled, px);
+        d.stats().fill(false, filled, px, m.symbol, localStamp(logTime()), s.cfg.fee(filled));
+        loss += (avg - px) * filled;
+        qty -= filled;
+        log("SIM SELL " + to_string(filled) + "/" + to_string(count) + " @ " + price(px) +
+            " / " + to_string(qty) + " left");
+        d.position = qty ? "Simulated long   " + to_string(qty) + " shares" : "Simulation flat";
+        if (!qty)
+            complete(now, utc);
+    }
     void step(uint64_t now, Stamp utc, bool permitted = true) {
         if (!d.active)
             return;
@@ -616,6 +714,10 @@ struct Controller {
                            ? to_string(int(v[ktimeout]) - int((now - armed) / 1000)) + "s left"
                            : "watch timer off";
             d.watch += d.shadow ? " / simulated trades only" : " / no order sent";
+            if (d.pendingBuy) {
+                simulateBuy(now, utc);
+                return;
+            }
             if (!warm || !lastTrade) {
                 if (warm && now - armed > 10000)
                     log("No fresh Last trades - check tick permissions and IBKR clock");
@@ -669,8 +771,19 @@ struct Controller {
                 log("Break skipped - book moved");
                 return;
             }
-            initialStop = stop = p.stop;
             entryLog(p, forced);
+            if (d.shadow && v[kshadowBook]) {
+                sim.buy = p;
+                sim.forced = forced;
+                sim.due = now + uint64_t(v[kshadowDelay]);
+                d.pendingBuy = true;
+                d.watch.clear();
+                d.plan = "SIM BUY pending   " + to_string(p.qty) + " shares   Limit " + price(p.limit);
+                log(d.plan);
+                simulateBuy(now, utc);
+                return;
+            }
+            initialStop = stop = p.stop;
             auto beforeWrite = chrono::steady_clock::now();
             if (!d.shadow) {
                 reserved = p.qty * p.perShare;
@@ -756,7 +869,7 @@ struct Controller {
                 stop = breakeven;
                 stopKind = "breakeven";
             }
-            auto &bars = s.entry.bars;
+            auto &bars = s.trailing.period == s.entry.period ? s.entry.bars : s.trailing.bars;
             if (v[ktrail] && bars.size() > 1 && bars[bars.size() - 2].l > stop) {
                 stop = bars[bars.size() - 2].l;
                 stopKind = "trailing";
@@ -766,7 +879,9 @@ struct Controller {
         }
         if (market().bid <= stop)
             closeFor(stopKind + "-stop-bid");
-        if (!closing && (trimmed || market().bid < target)) {
+        if (sim.selling && closing != sim.closing)
+            sim.selling = false;
+        if (!closing && !sim.selling && (trimmed || market().bid < target)) {
             if (!d.alarm && (!warning || now - warning > 3000))
                 log(trimmed ? "Managing remainder" : "Local stop active");
             return;
@@ -778,6 +893,10 @@ struct Controller {
             return;
         }
         int count = closing ? qty : min(qty, trim - initial + qty);
+        if (d.shadow && v[kshadowBook]) {
+            simulateSale(count, now, utc);
+            return;
+        }
         if (d.shadow) {
             logSale(count, market().bid);
             d.stats().fill(false, count, market().bid, market().symbol, localStamp(logTime()), s.cfg.fee(count));

@@ -9,7 +9,7 @@ struct Run {
     Controller c{e};
     vector<int> sent;
     Config cfg;
-    Run(bool shadow = false, bool once = false, Config initial = {}) : cfg(initial) {
+    Run(bool shadow = false, bool once = false, Config initial = {}, bool realistic = false) : cfg(initial) {
         cfg.stopAfterTrade = once;
         e.synced = e.positions = e.orders = e.history = e.subscribed = true;
         e.account = "DU123";
@@ -30,6 +30,7 @@ struct Run {
             }
         };
         cfg.v[kmode] = !shadow;
+        if (!realistic) cfg.v[kshadowBook] = 0; // Existing instant-fill tests
         cfg.v[kmacd] = cfg.v[ksignal] = cfg.v[kvwap] = cfg.v[kema] = 0;
         cfg.v[kdistance] = 5;
         c.start(cfg, "SMART", 1000, utc);
@@ -74,6 +75,87 @@ struct Run {
     }
 };
 int main() {
+    {
+        Config cfg;
+        assert(cfg.v[kshadowBook] && cfg.v[kshadowDelay] == 100);
+        assert(cfg.trailSeconds() == cfg.seconds());
+        assert(cfg.set(ktrailPeriod, "5") && cfg.trailSeconds() == 60);
+        assert(!cfg.set(ktrailPeriod, "7") && !cfg.set(kshadowDelay, "-1"));
+        assert(cfg.set(kshadowSlip, "1"));
+        Run r(true, false, cfg, true);
+        auto &c = r.c;
+        r.history();
+        r.in(1, i(1,100)+i(2,2)+d(3,4.94)+s(4,"40"));
+        r.tick(4.94);
+        c.step(1020,utc);
+        assert(c.d.pendingBuy && !c.qty && !c.d.exposed);
+        c.step(1119,utc);
+        assert(!c.qty);
+        c.step(1120,utc);
+        assert(c.qty == 40 && c.initial==40 && abs(c.avg-4.95)<1e-8 && c.d.stats().qty==40);
+        assert(c.s.trailing.period==60 && c.s.entry.period==10);
+        r.in(1,i(1,100)+i(2,2)+d(3,5.21)+s(4,"50"),1150);
+        r.in(1,i(1,100)+i(2,1)+d(3,5.20)+s(4,"8"),1150);
+        c.step(1150,utc);
+        c.step(1250,utc);
+        assert(c.qty==32 && abs(c.d.stats().trade-8*.24)<1e-7);
+        c.step(1260,utc);
+        r.in(2,i(1,100)+i(2,0)+s(3,"8"),1270);
+        c.step(1360,utc);
+        assert(c.qty==32); // Same liquidity cannot be sold twice.
+        r.in(2,i(1,100)+i(2,0)+s(3,"15"),1370);
+        c.step(1370,utc);
+        assert(c.qty==20);
+        c.step(1380,utc);
+        assert(abs(c.stop-4.97)<1e-8);
+        c.s.add({utc+10,5.1,5.2,5.1,5.2,100,510});
+        c.s.add({utc+20,5.2,5.2,5.2,5.2,100,520});
+        c.step(1390,utc);
+        assert(abs(c.stop-4.97)<1e-8);
+        c.s.add({utc+60,5.1,5.2,5.1,5.2,100,510});
+        c.s.add({utc+120,5.2,5.2,5.2,5.2,100,520});
+        c.step(1400,utc);
+        assert(abs(c.stop-5.1)<1e-8);
+        r.in(1,i(1,100)+i(2,1)+d(3,5.08)+s(4,"30"),1410);
+        c.step(1410,utc);
+        r.in(1,i(1,100)+i(2,1)+d(3,5.01)+s(4,"30"),1490);
+        c.step(1510,utc);
+        assert(c.qty==20); // prior limit no longer marketable
+        c.step(1520,utc);
+        c.step(1620,utc);
+        assert(c.qty==0 && c.d.stats().trades==1 && c.d.active);
+        assert(abs(c.d.stats().lastFees-80*.005045)<1e-8);
+        assert(find(r.sent.begin(),r.sent.end(),3)==r.sent.end());
+    }
+    {
+        Config cfg;
+        cfg.v[kshadowDelay] = 0;
+        Run r(true,true,cfg,true);
+        r.e.askShares=60;
+        r.buy();
+        r.in(1,i(1,100)+i(2,1)+d(3,5.2)+s(4,"100"),1100);
+        r.in(1,i(1,100)+i(2,2)+d(3,5.21)+s(4,"100"),1100);
+        r.c.step(1100,utc);
+        assert(r.c.qty==30);
+        r.c.disarm(1110,true);
+        r.c.step(1120,utc);
+        assert(!r.c.qty && !r.c.d.active);
+    }
+    for (int reason=0;reason<5;reason++) {
+        Run r(true,false,{},true);
+        auto &c=r.c;
+        r.history();
+        r.e.askShares=100;
+        r.tick(4.94);
+        c.step(1020,utc);
+        if(reason==0) r.book(5.01);
+        if(reason==1) r.book(4.90);
+        if(reason==2) r.e.askShares=0;
+        if(reason==3) c.disarm(1040);
+        c.step(reason==4?4000:1120,utc);
+        assert(!c.qty && !c.d.pendingBuy && !c.d.exposed && !c.d.stats().fees);
+        assert(c.d.active==(reason!=3));
+    }
     {
         Run r(true, true);
         r.buy();

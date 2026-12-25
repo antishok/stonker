@@ -46,6 +46,7 @@ void StonkerWindow::refresh() {
     bool changed = (snapshot->state.automation.status.find("Unresolved") == 0) !=
                        (e.automation.status.find("Unresolved") == 0) ||
                    snapshot->state.automation.active != e.automation.active ||
+                   snapshot->state.automation.pendingBuy != e.automation.pendingBuy ||
                    snapshot->state.automation.exposed != e.automation.exposed;
     bool recordingError = snapshot->recordingInfo.alarm && !view.recordingInfo.alarm;
     view = std::move(*snapshot);
@@ -466,7 +467,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     wchar_t exe[32768]{};
     if (GetModuleFileNameW(nullptr, exe, 32768))
         stonkerLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
-    stonkerLog.add("stonker 0.14.11 started");
+    stonkerLog.add("stonker 0.14.12 started");
     try {
         service.start();
     } catch (...) {
@@ -493,7 +494,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     RECT r{0, 0, W, H};
     AdjustWindowRect(&r, style, FALSE);
     HWND h =
-        CreateWindowA(wc.lpszClassName, "stonker 0.14.11   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowA(wc.lpszClassName, "stonker 0.14.12   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
                       r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
     if (!h) {
         service.shutdown();

@@ -1,4 +1,4 @@
-# stonker 0.14.11 · Pullback automation
+# stonker 0.14.12 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -10,7 +10,24 @@ This is an experimental build. The Windows binary was cross-compiled. Automated 
 4. **Stop** ends monitoring, or requests cancellation of the unfilled part of an entry. A filled position stays managed. **Exit all** requests a managed exit. **Take over** ends local management and leaves any working orders in place. Immediately check TWS for outstanding orders and shares. Closing the popup just hides it.
 5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
 
-Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It estimates fees and omits latency, queue position and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
+## Shadow fills
+
+**Entry → Shadow fills** defaults to **Delayed, displayed size**. Shadow sends market data requests only. The delay and extra slippage settings have no effect on Paper or Live orders.
+
+- **Shadow delay** defaults to 100 ms for each simulated order. When the delay expires, the worker checks the latest available quote. Stop cancels a pending buy.
+- Automatic entries require a fresh ask at or above the trigger and within the original limit. Buy now can bypass the trigger. The spread and stop checks still apply. A missing ask size or a failed check skips the buy and logs why. A partial buy cancels the unfilled balance and manages the actual simulated shares.
+- A sale uses the displayed bid size. The model deducts shares already consumed at an unchanged bid and size. An exit can remain pending until fresh liquidity appears. A stop or Exit all supersedes a pending trim. If the bid drops below the pending sell limit, the worker reevaluates the exit with a new delay. The trim must finish before breakeven and trailing start.
+- **Shadow slippage** adds adverse cents per share on each side up to the order limit. Zero adds no extra cost beyond the spread, price movement during the delay and configured fees. Each separate partial sale is treated as its own simulated order for minimum fees.
+- **Instant full fills** restores immediate full purchases at the ask and sales at the bid. It ignores simulated delay and slippage.
+
+Decisions shows pending orders, misses and partial fills. Executions shows completed fills. Displayed size is a snapshot. This model cannot determine queue priority, hidden liquidity or actual routing latency.
+
+## Independent trailing candles
+
+**Exit → Trailing candles** applies in Shadow, Paper and Live when **Trail previous low after trim** is on. Same as entry preserves the existing behavior. Choose 5, 10, 15 or 30 seconds, 1 minute or 5 minutes to use a separate interval. For a five-second entry and one-minute trail, leave Entry candles at 5 seconds and choose 1 minute in Exit.
+
+Only the previous completed trailing candle can raise the stop after the first sale finishes. The stop never moves down. Entry detection, initial stop, sizing, breakeven and the frequency of stop checks stay independent of this interval. A slower trail can give back more of a move.
+
 
 ## Checking settings during automation
 
@@ -105,7 +122,7 @@ All automated orders are ordinary outside-hours DAY limits. No stop, stop-limit,
 
 Position size is bounded by share cap, dollar cap and dollar risk. Fixed risk selects the largest size that fits both budgets including the limit-to-stop distance, exit allowance and estimated fees. Fixed shares and fixed dollars use the corresponding cap as the requested size and skip if the risk budget would be exceeded. The daily cap excludes manual trades. It counts Shadow losses after simulated fees and broker losses before fees. Gains do not replenish it. Actual losses can exceed these estimates.
 
-The first target uses the fee-adjusted risk described above. The target sale rounds down to whole shares with a minimum of one. After that quantity fills the stop can rise to breakeven and trail the previous candle low. Optional time, MACD cross and no-progress exits operate on the remainder. Progress is measured by the highest observed bid relative to entry after estimated fees. stonker starts a session exit at **19:59:45 ET**. The clock gate has no holiday or early-close calendar and does not guarantee a flat account.
+The first target uses the fee-adjusted risk described above. The target sale rounds down to whole shares with a minimum of one. After that quantity fills the stop can rise to breakeven and trail the previous completed low from the selected trailing interval. Optional time, MACD cross and no-progress exits operate on the remainder. Progress is measured by the highest observed bid relative to entry after estimated fees. stonker starts a session exit at **19:59:45 ET**. The clock gate has no holiday or early-close calendar and does not guarantee a flat account.
 
 - Entry timeout requests cancellation once. No blind entry retry. stonker reconciles cumulative fills, terminal status and account position before a replacement exit. A cancel notice alone does not prove cancellation. If a stop triggers during an unfinished buy or trim, stonker waits for cancellation and reconciliation. Protection can be delayed during that wait.
 - A trim or full exit has up to four submissions per phase. Replacement requires a terminal prior order and matched shares. Rejected exits, missing cancellation confirmations and mismatches need review in TWS. Other orders in the same stock can block management. Avoid changing the position in another client during automation.
@@ -118,3 +135,13 @@ The first target uses the fee-adjusted risk described above. The target sale rou
 Run tests/run.cmd with Zig 0.14.1. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
 
 The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. A future replay adapter can drive Strategy directly or feed simulated events and clocks to Controller with an in-memory transport.
+
+## Ideas to revisit after the next Shadow tests
+
+The December GNLN, TRUG and PMAX comparison used 5-second entries, 1% max chase, 1.5% max spread, a 1¢ exception, 10% max stop distance and a $50 risk budget for the wider profile. Compare the updated model on failed breakouts and longer consolidations too. Record actual displayed size and compare simulated fills with paper executions.
+
+- Monitor 5-second and 1-minute setups together with a single position and shared loss budget.
+- Evaluate meaningful retracements in red candles that made higher highs.
+- Compare reversal volume over equal elapsed time and review the MACD filter.
+- Compare a 25% first trim with 50%, holding other settings constant.
+- Add in-app replay and settings comparisons, including sensitivity to ambiguous within-second tick ordering.

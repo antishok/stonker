@@ -68,7 +68,7 @@ inline string spreadDetail(const Config &cfg, double bid, double ask) {
 }
 struct Strategy {
     Config cfg;
-    Series minutes, entry;
+    Series minutes, entry, trailing;
     Stamp start = 0, latest = 0, closed = 0, missed = 0;
     double high = 0, pv = 0, vol = 0, ema = 0, fast = 0, slow = 0, macd = 0, signal = 0, prev = 0;
     int samples = 0;
@@ -76,6 +76,7 @@ struct Strategy {
         start = session;
         cfg = c;
         entry.period = c.seconds();
+        trailing.period = c.trailSeconds();
     }
     void close(double p) {
         auto update = [&](double &x, int n, double y) { x = samples ? x + (y - x) * 2 / (n + 1) : y; };
@@ -104,6 +105,8 @@ struct Strategy {
         if (entry.bars.empty() || entry.bars.back().t != b.t - b.t % entry.period)
             missed = 0;
         entry.add(b);
+        if (trailing.period != entry.period)
+            trailing.add(b);
     }
     double vw() const { return vol > 0 ? pv / vol : 0; }
     Plan evaluate(double bid, double ask, double tick, double available, double priorHigh,

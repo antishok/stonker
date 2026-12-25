@@ -17,9 +17,9 @@ struct Hover {
     }
 };
 inline constexpr const char *automation[] = {
-    "Shadow simulates fills at the ask and bid. Send uses your connected paper or live account. Live "
+    "Shadow simulates orders locally using the selected fill model. Send uses your connected paper or live account. Live "
     "starts require confirmation.",
-    "Groups trades into candles for pullbacks and trailing stops. MACD and EMA always use one-minute "
+    "Groups trades into candles for pullbacks. Set trailing candles separately in Exit. MACD and EMA always use one-minute "
     "candles.",
     "Minimum rise from the lowest price in the lookback to the peak. A move from $5 to $5.15 is 3%.",
     "How far back from the peak to look for the start of the run. Use at least one entry candle.",
@@ -35,6 +35,10 @@ inline constexpr const char *automation[] = {
     "Maximum cents or percent above the trigger. At a $5 trigger and 3 cents, the buy limit is "
     "$5.03.",
     "Seconds from Start to wait for an entry in any mode. Zero disables the timer. Open trades stay managed.",
+    "Delayed uses displayed size and checks the book again after the delay. Partial buys cancel the rest. "
+    "Instant uses the full quantity at the current quote. Shadow only.",
+    "Delay before each simulated buy or sale in delayed mode. The price and displayed size can change while waiting.",
+    "Extra adverse cents per share on each delayed fill, capped at the order limit. Zero still includes the spread and latency.",
     "Require the 12-period EMA to be above the 26-period EMA on completed one-minute candles.",
     "Require MACD above its 9-period signal line. This means a positive histogram, even if MACD itself "
     "is negative.",
@@ -81,8 +85,10 @@ inline constexpr const char *automation[] = {
     "of one share.",
     "After the trim, raise the remaining stop to entry plus estimated fees, rounded up. "
     "Execution slippage can still cause a loss.",
-    "After the target sale, raise the remaining stop to the previous completed entry candle's low "
+    "After the target sale, raise the remaining stop to the previous completed trailing candle's low "
     "whenever that low is higher.",
+    "Interval for the previous low after trimming. Same as entry follows Entry candles. "
+    "A longer interval can give back more profit. The initial stop and breakeven are unchanged.",
     "Exit when MACD crosses below its signal line on a completed one-minute candle.",
     "Request an exit this many seconds after the first fill, even if the target has not been reached. "
     "Zero disables the timer.",

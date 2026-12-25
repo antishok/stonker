@@ -311,7 +311,7 @@ template <class Platform> class Trader {
             bot.disarm(io.now());
             break;
         case Op::BuyNow:
-            if (bot.d.active && !bot.d.exposed && io.now() - c.pressed < 250 && bot.warm &&
+            if (bot.d.active && !bot.d.exposed && !bot.d.pendingBuy && io.now() - c.pressed < 250 && bot.warm &&
                 bot.lastTrade)
                 bot.manual = true;
             break;

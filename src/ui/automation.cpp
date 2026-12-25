@@ -70,7 +70,7 @@ void StonkerWindow::showAuto() {
         for (int tab = 0; tab < 4; tab++)
             for (int i = tabs[tab]; i < tabs[tab + 1]; ++i) {
                 auto f = autom::fields[i];
-                int y = 88 + 33 * (i - tabs[tab]);
+                int y = 88 + 32 * (i - tabs[tab]);
                 autoLabels[i] = control("STATIC", f.title, 300 + i, 25, y, 300, 26, SS_CENTERIMAGE);
                 autoValues[i] = control("STATIC", "", 500 + i, 335, y, 295, 26, SS_CENTERIMAGE);
                 bool choice = *f.choices;
@@ -163,7 +163,7 @@ void StonkerWindow::autoPage(int page) {
             visible = false;
         ShowWindow(autoButtons[i], visible ? SW_SHOW : SW_HIDE);
         EnableWindow(autoButtons[i], i < 5              ? true
-                                     : i == 6           ? d.active && !d.exposed
+                                     : i == 6           ? d.active && !d.exposed && !d.pendingBuy
                                      : i == 7 || i == 8 ? d.exposed
                                                         : true);
         InvalidateRect(autoButtons[i], nullptr, TRUE);
@@ -369,7 +369,7 @@ void StonkerWindow::paintAuto() {
                          : white,
               d.status.size() > 46 ? 1 : 2);
         label(28, 149, autoWidth - 56, 24,
-              d.metrics.empty() ? "Extended hours   /   1-minute trend   /   One entry per activation"
+              d.metrics.empty() ? "Extended hours   /   1-minute trend   /   Waiting for history"
                                 : d.metrics,
               white, 0);
         label(28, 178, autoWidth - 56, 24, d.filters, muted, 0);

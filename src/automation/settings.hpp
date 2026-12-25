@@ -33,6 +33,9 @@ inline constexpr Field fields[] = {
     NUM(buffer, "Entry buffer", 1, 0, 100),
     NUM(chase, "Max chase", 3, 0, 100),
     INT(watchSeconds, "Watch timeout (seconds, 0 off)", 0, 0, 14400),
+    CH(shadowBook, "Shadow fills", 1, 1, "Instant full fills|Delayed, displayed size"),
+    INT(shadowDelay, "Shadow delay (ms)", 100, 0, 5000),
+    NUM(shadowSlip, "Shadow slippage (c/side)", 0, 0, 100),
     YES(macd, "MACD above zero", 1),
     YES(signal, "MACD above signal", 1),
     YES(rising, "Histogram rising", 0),
@@ -61,6 +64,7 @@ inline constexpr Field fields[] = {
     INT(trim, "Sell at target (%)", 50, 1, 100),
     YES(be, "Breakeven after trim", 1),
     YES(trail, "Trail previous low after trim", 1),
+    CH(trailPeriod, "Trailing candles", 0, 6, "Same as entry|5 seconds|10 seconds|15 seconds|30 seconds|1 minute|5 minutes"),
     YES(cross, "Exit on MACD cross down", 0),
     INT(maxTime, "Max hold (seconds, 0 off)", 0, 0, 28800),
     INT(stall, "No progress (seconds, 0 off)", 30, 0, 3600),
@@ -81,6 +85,9 @@ enum Setting {
     kbuffer,
     kchase,
     ktimeout,
+    kshadowBook,
+    kshadowDelay,
+    kshadowSlip,
     kmacd,
     ksignal,
     krising,
@@ -109,6 +116,7 @@ enum Setting {
     ktrim,
     kbe,
     ktrail,
+    ktrailPeriod,
     kcross,
     kmaxTime,
     kstall,
@@ -146,6 +154,10 @@ struct Config {
         int j = 0;
         for (auto f : fields)
             v[j++] = f.initial;
+    }
+    int trailSeconds() const {
+        constexpr int choices[] = {0, 5, 10, 15, 30, 60, 300};
+        return v[ktrailPeriod] ? choices[int(v[ktrailPeriod])] : seconds();
     }
     int seconds() const {
         constexpr int s[] = {5, 10, 15, 30, 60, 300};
@@ -234,6 +246,7 @@ struct Display {
     std::array<SessionStats, 3> sessions;
     int mode = 0, firstOrder = -1;
     SessionStats &stats() { return sessions[mode]; }
+    bool pendingBuy = false;
     bool haltAlert = false, stopAfterTrade = false;
     bool active = false, exposed = false, alarm = false, shadow = true;
     std::string status = "Idle", metrics, plan, position, filters;
