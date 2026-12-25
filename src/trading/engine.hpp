@@ -2,7 +2,7 @@
 #include "trading/halts.hpp"
 #include "ibkr/clock.hpp"
 #include "automation/settings.hpp"
-#include "pulse_log.hpp"
+#include "stonker_log.hpp"
 #include <functional>
 #include <cctype>
 #include <ctime>
@@ -143,7 +143,7 @@ struct Engine : Market {
         if (r.reported == line)
             return;
         r.reported = line;
-        pulseLog.add(line + " via=" + kind);
+        stonkerLog.add(line + " via=" + kind);
         actionEvent(r, kind);
     }
 
@@ -193,13 +193,13 @@ struct Engine : Market {
             return;
         if (int request = broker.poll(now)) {
             if (request == 49)
-                pulseLog.add("Clock: no valid millisecond reply, requesting seconds");
+                stonkerLog.add("Clock: no valid millisecond reply, requesting seconds");
             send(request);
         }
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.13.3 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.13.4 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -244,7 +244,7 @@ struct Engine : Market {
         if (subscribed && type == 0 && book() && !quotes.unconfirmedLogged &&
             now >= quotes.attemptStart + 3000) {
             quotes.unconfirmedLogged = true;
-            pulseLog.add("Missing feed confirmation " + streamInfo());
+            stonkerLog.add("Missing feed confirmation " + streamInfo());
         }
     }
     void requestStream(uint64_t now) {
@@ -252,7 +252,7 @@ struct Engine : Market {
         feed = ++seq;
         quotes.attemptStart = now;
         quotes.firstBook = quotes.unconfirmedLogged = false;
-        pulseLog.add("Subscribe " + symbol + " conId=" + to_string(con) + " req=" + to_string(feed) +
+        stonkerLog.add("Subscribe " + symbol + " conId=" + to_string(con) + " req=" + to_string(feed) +
                      " SMART requestedType=3 retry=" + to_string(quotes.retries));
         send(59, i(1, 3));
         halts.watch(feed, con, symbol);
@@ -294,7 +294,7 @@ struct Engine : Market {
         ++quotes.historyRequests;
         quotes.barReq = ++seq;
         quotes.historyState = "requested";
-        pulseLog.add("History " + symbol + " req=" + to_string(quotes.barReq));
+        stonkerLog.add("History " + symbol + " req=" + to_string(quotes.barReq));
         send(20, i(1, quotes.barReq) + s(2, stock(symbol, "SMART", con)) + s(4, "1 min") + s(5, "1 D") +
                      s(7, "TRADES") + i(8, 2));
         return true;
@@ -354,7 +354,7 @@ struct Engine : Market {
                 p.qualified = true;
                 p.request = 0;
             } else {
-                pulseLog.add("Unsubscribe " + streamInfo());
+                stonkerLog.add("Unsubscribe " + streamInfo());
                 halts.forget(*this, feed);
                 send(2, i(1, feed));
             }
@@ -368,7 +368,7 @@ struct Engine : Market {
         clearPrices();
         feedIssue.clear();
         lookup = ++seq;
-        pulseLog.add("Lookup " + symbol + " req=" + to_string(lookup));
+        stonkerLog.add("Lookup " + symbol + " req=" + to_string(lookup));
         send(9, i(1, lookup) + s(2, stock(symbol, "SMART")));
         notice = "Looking up " + symbol + "...";
     }
@@ -471,7 +471,7 @@ struct Engine : Market {
         r.source = managed ? "automation" : "manual";
         r.route = route;
         rows.push_back(r);
-        pulseLog.add("Submit id=" + to_string(r.id) + " " + r.side + " " + shares(r.qty) + " " +
+        stonkerLog.add("Submit id=" + to_string(r.id) + " " + r.side + " " + shares(r.qty) + " " +
                      r.symbol + " limit=" + price(r.limit) + " route=" + route +
                      (t.manual ? " manual" : " auto") + " " + target.feedLabel());
         actionEvent(r, "submit");
@@ -483,7 +483,7 @@ struct Engine : Market {
     void cancel(Row &r) {
         if (!synced || r.done || r.client != client || r.id < 0)
             return;
-        pulseLog.add("Cancel " + r.symbol + " id=" + to_string(r.id));
+        stonkerLog.add("Cancel " + r.symbol + " id=" + to_string(r.id));
         actionEvent(r, "cancel");
         send(4, wire::i(1, r.id) + wire::s(2, ""));
         notice = "Cancel requested. Wait for broker confirmation.";
@@ -511,7 +511,7 @@ struct Engine : Market {
             if (p.pnlReq < 0) {
                 p.pnlReq = ++seq;
                 send(94, i(1, p.pnlReq) + s(2, account) + i(4, id));
-                pulseLog.add("Position P&L " + p.symbol + " req=" + to_string(p.pnlReq));
+                stonkerLog.add("Position P&L " + p.symbol + " req=" + to_string(p.pnlReq));
                 watchAfter = now + 300;
                 return true;
             }
@@ -554,7 +554,7 @@ struct Engine : Market {
                     if (p.matches == 1 && !p.venues.empty() && p.tick > 0) {
                         p.qualified = true;
                         p.feed = ++seq;
-                        pulseLog.add("Portfolio subscribe " + p.symbol + " req=" + to_string(p.feed));
+                        stonkerLog.add("Portfolio subscribe " + p.symbol + " req=" + to_string(p.feed));
                         send(59, wire::i(1, 3));
                         halts.watch(p.feed, key, p.symbol);
                         send(1, wire::i(1, p.feed) + wire::s(2, wire::stock(p.symbol, "SMART", key)));
@@ -565,7 +565,7 @@ struct Engine : Market {
             if (req == p.feed) {
                 if (id == 58) {
                     p.setType(m.n(2));
-                    pulseLog.add("Portfolio feed " + p.symbol + " req=" + to_string(req) + " " +
+                    stonkerLog.add("Portfolio feed " + p.symbol + " req=" + to_string(req) + " " +
                                  p.feedLabel());
                 }
                 if (id == 1)
@@ -580,10 +580,10 @@ struct Engine : Market {
         if (id == 109 || id == 49) {
             Msg sample(data);
             if (broker.accept(id, sample.ints[1], now))
-                pulseLog.add("Clock sync: " + broker.label(now) + " RTT=" + to_string(broker.rtt) +
+                stonkerLog.add("Clock sync: " + broker.label(now) + " RTT=" + to_string(broker.rtt) +
                              "ms");
             else
-                pulseLog.add("Clock: ignored invalid, late or inconsistent reply");
+                stonkerLog.add("Clock: ignored invalid, late or inconsistent reply");
             return;
         }
         Msg m(data);
@@ -667,7 +667,7 @@ struct Engine : Market {
         if (id == 102)
             history = true;
         if (!was && ready()) {
-            pulseLog.add(string("Sync complete ") + (paper() ? "PAPER" : "LIVE"));
+            stonkerLog.add(string("Sync complete ") + (paper() ? "PAPER" : "LIVE"));
             notice = "Connected. Enter a symbol and press Enter.";
         }
         if (id == 94 && req == 90000000) {
@@ -685,7 +685,7 @@ struct Engine : Market {
             }
         }
         if (id == 52 && req > 0 && req == lookup) {
-            pulseLog.add("Contract " + symbol + " req=" + to_string(req) +
+            stonkerLog.add("Contract " + symbol + " req=" + to_string(req) +
                          " matches=" + to_string(matches) + " conId=" + to_string(con) +
                          " tick=" + fmt(tick, 6) + " venues=" + venues);
             lookup = -1;
@@ -738,7 +738,7 @@ struct Engine : Market {
         if (id == 58 && subscribed && req == feed) {
             auto before = feedLabel();
             marketType(m.n(2));
-            pulseLog.add("Type callback " + before + " -> " + streamInfo() +
+            stonkerLog.add("Type callback " + before + " -> " + streamInfo() +
                          " elapsedMs=" + to_string(now - quotes.attemptStart));
         }
         if (id == 1 && subscribed && req == feed) {
@@ -751,23 +751,23 @@ struct Engine : Market {
             applyTick(field, m.real(3), now);
             if (type != old) {
                 marketType(type);
-                pulseLog.add("Type from tick " + to_string(field) + " " + streamInfo());
+                stonkerLog.add("Type from tick " + to_string(field) + " " + streamInfo());
             }
             if (book() && !quotes.firstBook) {
                 quotes.firstBook = true;
-                pulseLog.add("First book " + streamInfo() +
+                stonkerLog.add("First book " + streamInfo() +
                              " elapsedMs=" + to_string(now - quotes.attemptStart));
             }
         }
         if (id == 4) {
             int code = m.n(3);
             if ((code != 2104 || !marketFarmSeen) && (code != 2106 || !historyFarmSeen))
-                pulseLog.add("IB code=" + to_string(code) + " req=" + to_string(req) +
+                stonkerLog.add("IB code=" + to_string(code) + " req=" + to_string(req) +
                              (req == feed && subscribed ? " " + symbol : ""));
             if (req > 0 && (code == 354 || code == 10089 || code == 10168 || code == 10186 ||
                             code == 10197 || code == 300 || code == 101)) {
                 if (req == feed) {
-                    pulseLog.add("Reset feed on IB " + to_string(code) + " " + streamInfo());
+                    stonkerLog.add("Reset feed on IB " + to_string(code) + " " + streamInfo());
                     quotes.firstBook = false;
                     quotes.unconfirmedLogged = false;
                     clearPrices();
@@ -884,7 +884,7 @@ struct Engine : Market {
             if (!perm.empty())
                 r->perm = perm;
             if (filled != r->filled)
-                pulseLog.add("Fill " + r->symbol + " id=" + to_string(r->id) +
+                stonkerLog.add("Fill " + r->symbol + " id=" + to_string(r->id) +
                              " cumulative=" + shares(filled));
             r->filled = filled;
             r->avg = x.real(13, r->avg);

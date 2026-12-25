@@ -102,7 +102,7 @@ inline string stock(string symbol, string route, int con = 0) {
 inline string limit(int client, int id, string account, string contract, string side, int qty,
                     double price) {
     auto order = i(1, client) + i(2, id) + s(5, side) + s(6, to_string(qty)) + s(8, "LMT") +
-                 d(9, price) + s(11, "DAY") + s(12, account) + i(19, 1) + s(28, "Pulse") + i(66, 1);
+                 d(9, price) + s(11, "DAY") + s(12, account) + i(19, 1) + s(28, "stonker") + i(66, 1);
     return i(1, id) + s(2, contract) + s(3, order);
 }
 } // namespace wire

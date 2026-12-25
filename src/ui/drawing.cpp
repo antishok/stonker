@@ -1,8 +1,8 @@
 #include "ui/window.hpp"
 
-Layout PulseWindow::layout() { return {W, H}; }
+Layout StonkerWindow::layout() { return {W, H}; }
 
-void PulseWindow::box(int x, int y, int w, int h, COLORREF c, int radius) {
+void StonkerWindow::box(int x, int y, int w, int h, COLORREF c, int radius) {
     HBRUSH b = CreateSolidBrush(c);
     RECT r{x, y, x + w, y + h};
     if (radius) {
@@ -14,14 +14,14 @@ void PulseWindow::box(int x, int y, int w, int h, COLORREF c, int radius) {
         FillRect(dc, &r, b);
     DeleteObject(b);
 }
-void PulseWindow::label(int x, int y, int w, int h, string str, COLORREF c, int font, UINT align) {
+void StonkerWindow::label(int x, int y, int w, int h, string str, COLORREF c, int font, UINT align) {
     RECT r{x, y, x + w, y + h};
     SelectObject(dc, fonts[font]);
     SetTextColor(dc, c);
     DrawTextA(dc, str.c_str(), -1, &r,
               DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | align);
 }
-void PulseWindow::button(int id, int x, int y, int w, int h, string str, COLORREF c, COLORREF fill,
+void StonkerWindow::button(int id, int x, int y, int w, int h, string str, COLORREF c, COLORREF fill,
                          int font) {
     hits.push_back({{x, y, x + w, y + h}, id});
     if (id == hover)
@@ -30,25 +30,25 @@ void PulseWindow::button(int id, int x, int y, int w, int h, string str, COLORRE
     box(x, y, w, h, fill, 10);
     label(x, y, w, h, str, c, font, DT_CENTER);
 }
-void PulseWindow::input(int x, int y, int w) { box(x, y, w, 40, field, 10); }
-void PulseWindow::metric(int x, int y, int w, string key, string v, COLORREF c, int f) {
+void StonkerWindow::input(int x, int y, int w) { box(x, y, w, 40, field, 10); }
+void StonkerWindow::metric(int x, int y, int w, string key, string v, COLORREF c, int f) {
     label(x, y, w, 20, key, muted, 0);
     label(x, y + 20, w, 37, v, c, f);
 }
-COLORREF PulseWindow::tone(double n) { return !isfinite(n) || !n ? white : n > 0 ? mint : red; }
-void PulseWindow::fieldBoxes() {
+COLORREF StonkerWindow::tone(double n) { return !isfinite(n) || !n ? white : n > 0 ? mint : red; }
+void StonkerWindow::fieldBoxes() {
     for (auto b : fields)
         if (b.w)
             input(b.x, b.y, b.w);
 }
-string PulseWindow::keyText(const Preset &p) {
+string StonkerWindow::keyText(const Preset &p) {
     return p.shortcut + (p.global && !p.shortcut.empty() ? " *" : "");
 }
-COLORREF PulseWindow::tint(int k) {
+COLORREF StonkerWindow::tint(int k) {
     return k == Buy ? mint : k == Sell ? red : k == Trim || k == ExitAll ? gold : blue;
 }
 
-void PulseWindow::ticket() {
+void StonkerWindow::ticket() {
     auto l = layout();
     auto now = GetTickCount64();
     int pad = l.pad(), width = W - 2 * pad, sw = l.sizeW();
@@ -343,7 +343,7 @@ void PulseWindow::ticket() {
             button(1000 + idx, W - pad - 62, y + (rh - 26) / 2, 62, 26, "Cancel", red, field, 0);
     }
 }
-void PulseWindow::paint() {
+void StonkerWindow::paint() {
     PAINTSTRUCT ps;
     auto out = BeginPaint(win, &ps);
     dc = CreateCompatibleDC(out);
@@ -376,7 +376,7 @@ void PulseWindow::paint() {
     }
     box(0, H - 40, W, 40, panel);
     string status = note.empty() ? e.notice : note;
-    if (pulseLog.failed && note.empty() && !settings && !view.connected)
+    if (stonkerLog.failed && note.empty() && !settings && !view.connected)
         status = "Cannot write stonker.log. " + status;
     const bool keyReport = !settings && note.empty() && !e.keyReport.empty() &&
         e.keyRevision == service.channel.revision.load() && GetTickCount64() - e.keyTime < 3500 &&
@@ -420,7 +420,7 @@ void PulseWindow::paint() {
                                                                 : "Join") +
                                               "   /   " + p.cents + "c") +
                      "   /   " + (t.error.empty() ? to_string(t.qty) + " @ " + price(t.px) : t.error);
-        } else if (p.kind == CancelPulse)
+        } else if (p.kind == CancelStonker)
             status = "Cancel all working stonker orders across all symbols.";
         else if (p.kind == CancelTicker)
             status = "Cancel working stonker orders on " + e.symbol + " only.";

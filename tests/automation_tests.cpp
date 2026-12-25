@@ -236,7 +236,7 @@ int main() {
     }
     {
         auto path = (filesystem::temp_directory_path() /
-                     ("pulse-test-" + to_string(chrono::steady_clock::now().time_since_epoch().count())))
+                     ("stonker-test-" + to_string(chrono::steady_clock::now().time_since_epoch().count())))
                         .string();
         Ledger first, second;
         assert(first.read(path, utc) && first.save(true, 18.5));

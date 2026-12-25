@@ -8,7 +8,7 @@ static string numberText(double n) {
         x.pop_back();
     return x;
 }
-void PulseWindow::resetAuto() {
+void StonkerWindow::resetAuto() {
     autoLoading = true;
     for (int i = 0; i < 40; ++i) {
         if (*autom::fields[i].choices)
@@ -19,13 +19,13 @@ void PulseWindow::resetAuto() {
     autoLoading = autoDirty = false;
     autoError.clear();
 }
-void PulseWindow::showAuto() {
+void StonkerWindow::showAuto() {
     if (!autoWin) {
         WNDCLASSA wc{};
         wc.lpfnWndProc = autoProc;
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
         wc.hInstance = GetModuleHandle(nullptr);
-        wc.lpszClassName = "PulseAuto";
+        wc.lpszClassName = "stonkerAuto";
         wc.hIcon = appIcon(32);
         RegisterClassA(&wc);
         RECT r{0, 0, 658, 548};
@@ -82,7 +82,7 @@ void PulseWindow::showAuto() {
     ShowWindow(autoWin, SW_SHOW);
     SetForegroundWindow(autoWin);
 }
-void PulseWindow::autoPage(int page) {
+void StonkerWindow::autoPage(int page) {
     autoTab = page;
     for (int i = 0; i < 40; i++) {
         bool visible = page && i >= tabs[page - 1] && i < tabs[page];
@@ -108,7 +108,7 @@ void PulseWindow::autoPage(int page) {
                                                : "Stop  /  F6");
     InvalidateRect(autoWin, nullptr, FALSE);
 }
-void PulseWindow::autoToggle() {
+void StonkerWindow::autoToggle() {
     if (settings)
         return;
     showAuto();
@@ -154,7 +154,7 @@ void PulseWindow::autoToggle() {
     c.pressed = GetTickCount64();
     submit(std::move(c));
 }
-void PulseWindow::autoAction(int id) {
+void StonkerWindow::autoAction(int id) {
     if (id < 100 || id > 111)
         return;
     autoError.clear();
@@ -207,16 +207,16 @@ void PulseWindow::autoAction(int id) {
         return;
     }
     for (int i = 0; i < 40; i++)
-        if (!WritePrivateProfileStringA("Pulse", ("auto." + string(autom::fields[i].name)).c_str(),
+        if (!WritePrivateProfileStringA("stonker", ("auto." + string(autom::fields[i].name)).c_str(),
                                         numberText(next.v[i]).c_str(), ini.c_str())) {
-            autoError = "Cannot save Pulse.ini";
+            autoError = "Cannot save stonker.ini";
             return;
         }
     autoConfig = next;
     resetAuto();
     autoPage(0);
 }
-void PulseWindow::paintAuto() {
+void StonkerWindow::paintAuto() {
     PAINTSTRUCT ps;
     auto out = BeginPaint(autoWin, &ps);
     auto oldDC = dc;
@@ -274,10 +274,10 @@ void PulseWindow::paintAuto() {
     dc = oldDC;
     EndPaint(autoWin, &ps);
 }
-LRESULT CALLBACK PulseWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_NCCREATE)
         SetWindowLongPtr(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT *)l)->lpCreateParams);
-    auto p = (PulseWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
+    auto p = (StonkerWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
     if (!p)
         return DefWindowProcA(h, m, w, l);
     switch (m) {

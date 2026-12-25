@@ -100,7 +100,7 @@ int main() {
                           "CTRL+K", "CTRL+L", "CTRL+;", "CTRL+Q"};
     for (int i = 0; i < 10; ++i)
         assert(p[i+3].shortcut == shortcuts[i] && !p[i+3].global && p[i+3].check().empty());
-    assert(p[12].kind == CancelPulse);
+    assert(p[12].kind == CancelStonker);
     for (int i = 0; i < 3; ++i) {
         auto buy = plan(i+3), bid = plan(i+6), ask = plan(i+9);
         assert(buy.side == "BUY" && buy.px == 5.15 && buy.qty == int(1000*(i+1)/5.15));

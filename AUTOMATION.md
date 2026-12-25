@@ -1,4 +1,4 @@
-# stonker 0.13.3 · Pullback automation
+# stonker 0.13.4 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -33,7 +33,7 @@ The first target uses average fill minus the original stop as 1R. The target sal
 - A trim or full exit has up to four submissions per phase. Replacement requires a terminal prior order and matched shares. Rejected exits, missing cancellation confirmations and mismatches need review in TWS. Other orders in the same stock can block management. Avoid changing the position in another client during automation.
 - F5 controls manual actions. While automation owns the ticker, manual Buy and Sell are blocked, a manual Exit requests managed exit, and cancel shortcuts stop buying. Use the automation window for control. Take over before manually cancelling a working exit. Manual shortcuts can resume after automation finishes if F5 is still armed.
 - **If stonker stops, the connection drops or quotes go stale, local protection can stop.** Check TWS immediately. Reconcile positions and all working orders. stonker does not reconnect and resume a trade automatically. An alarm may be accompanied by a sound and taskbar flash. A stale bid or halt can suspend a triggered sell until the feed recovers.
-- Keep Pulse.ini and Pulse-ACCOUNT.risk beside the executable in a writable directory. Before submission stonker reserves planned risk. A pending reservation blocks further broker automation on this account after a crash or takeover. After verifying the account in TWS, start again with a flat symbol and use **Acknowledge** on the unresolved-trade message. The reservation remains charged for the day. Actual manual recovery P&L is not imported. Shadow accounting is in memory.
+- Keep stonker.ini and stonker-ACCOUNT.risk beside the executable in a writable directory. Before submission stonker reserves planned risk. A pending reservation blocks further broker automation on this account after a crash or takeover. After verifying the account in TWS, start again with a flat symbol and use **Acknowledge** on the unresolved-trade message. The reservation remains charged for the day. Actual manual recovery P&L is not imported. Shadow accounting is in memory.
 
 ## Verification and extension
 

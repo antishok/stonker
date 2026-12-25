@@ -1,36 +1,36 @@
 #include "ui/window.hpp"
 
-bool PulseWindow::validSymbol(const string &sym) {
+bool StonkerWindow::validSymbol(const string &sym) {
     return !sym.empty() && sym.size() <= 12 &&
            sym.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789. ") == string::npos &&
            sym.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != string::npos;
 }
 
-string PulseWindow::upper(string s) {
+string StonkerWindow::upper(string s) {
     for (char &c : s)
         c = char(toupper((unsigned char)c));
     return s;
 }
-string PulseWindow::value(int idx) {
+string StonkerWindow::value(int idx) {
     char b[100]{};
     GetWindowTextA(ed[idx], b, 100);
     return upper(b);
 }
-void PulseWindow::put(int idx, string s) { SetWindowTextA(ed[idx], s.c_str()); }
+void StonkerWindow::put(int idx, string s) { SetWindowTextA(ed[idx], s.c_str()); }
 
-void PulseWindow::focus(int n) {
+void StonkerWindow::focus(int n) {
     SetFocus(ed[n]);
     if ((n != 1 && n != 7) || prefs.advanced.options[Advanced::Select])
         SendMessage(ed[n], EM_SETSEL, 0, -1);
 }
-void PulseWindow::repaint() { InvalidateRect(win, nullptr, FALSE); }
+void StonkerWindow::repaint() { InvalidateRect(win, nullptr, FALSE); }
 
-void PulseWindow::setTicker(const string &s) {
+void StonkerWindow::setTicker(const string &s) {
     changingTicker = true;
     put(0, s);
     changingTicker = false;
 }
-void PulseWindow::hideList() {
+void StonkerWindow::hideList() {
     if (!suggestions)
         return;
     if (GetCapture() == suggestions)
@@ -39,7 +39,7 @@ void PulseWindow::hideList() {
     ShowWindow(suggestions, SW_HIDE);
     choices.clear();
 }
-void PulseWindow::endTickerEdit() {
+void StonkerWindow::endTickerEdit() {
     hideList();
     if (typingTicker)
         service.channel.tickerBlockedThrough = GetTickCount64();
@@ -47,7 +47,7 @@ void PulseWindow::endTickerEdit() {
     tickerDeadline = 0;
     repaint();
 }
-void PulseWindow::revertTicker() {
+void StonkerWindow::revertTicker() {
     if (typingTicker) {
         setTicker(lastTicker);
         if (GetFocus() == ed[0])
@@ -56,7 +56,7 @@ void PulseWindow::revertTicker() {
     }
     endTickerEdit();
 }
-void PulseWindow::positionList() {
+void StonkerWindow::positionList() {
     if (choices.empty())
         return;
     auto l = layout();
@@ -64,7 +64,7 @@ void PulseWindow::positionList() {
     SetWindowPos(suggestions, HWND_TOP, l.pad() + 10, 125, max(170, l.symbolW() - 10),
                  2 + max(row, 18) * min(8, int(choices.size())), SWP_SHOWWINDOW | SWP_NOACTIVATE);
 }
-void PulseWindow::showList(string prefix) {
+void StonkerWindow::showList(string prefix) {
     typed = prefix;
     choices = recent.matches(typed);
     if (choices.empty()) {
@@ -83,13 +83,13 @@ void PulseWindow::showList(string prefix) {
     positionList();
     InvalidateRect(suggestions, nullptr, TRUE);
 }
-void PulseWindow::beginTickerEdit() {
+void StonkerWindow::beginTickerEdit() {
     startup.cancel();
     service.channel.tickerBlockedThrough = UINT64_MAX;
     typingTicker = true;
     tickerDeadline = prefs.deadline(GetTickCount64());
 }
-void PulseWindow::moveChoice(int direction) {
+void StonkerWindow::moveChoice(int direction) {
     if (choices.empty())
         showList(typingTicker ? typed : "");
     if (choices.empty())
@@ -103,8 +103,8 @@ void PulseWindow::moveChoice(int direction) {
     SendMessage(ed[0], EM_SETSEL, typed.size(), -1);
 }
 
-bool PulseWindow::numeric(int index) { return index == 1 || index == 7; }
-int PulseWindow::arrowAt(int x, int y) {
+bool StonkerWindow::numeric(int index) { return index == 1 || index == 7; }
+int StonkerWindow::arrowAt(int x, int y) {
     if (settings)
         return 0;
     for (int i : {1, 7}) {
@@ -114,7 +114,7 @@ int PulseWindow::arrowAt(int x, int y) {
     }
     return 0;
 }
-void PulseWindow::stopSpin() {
+void StonkerWindow::stopSpin() {
     if (!spin.field)
         return;
     bool capture = spin.mouse;
@@ -124,11 +124,11 @@ void PulseWindow::stopSpin() {
         ReleaseCapture();
     repaint();
 }
-int PulseWindow::spinMod() {
+int StonkerWindow::spinMod() {
     return Advanced::modifier(GetKeyState(VK_SHIFT) < 0, GetKeyState(VK_CONTROL) < 0);
 }
-int PulseWindow::mouseMod(WPARAM w) { return Advanced::modifier(w & MK_SHIFT, w & MK_CONTROL); }
-bool PulseWindow::spinOnce(int mod) {
+int StonkerWindow::mouseMod(WPARAM w) { return Advanced::modifier(w & MK_SHIFT, w & MK_CONTROL); }
+bool StonkerWindow::spinOnce(int mod) {
     int index = spin.field;
     string text = value(index);
     if (index == 7 && text.empty()) {
@@ -155,7 +155,7 @@ bool PulseWindow::spinOnce(int mod) {
     SendMessage(ed[index], EM_SETSEL, 0, -1);
     return true;
 }
-void PulseWindow::startSpin(int signedIndex, bool mouse, int mod) {
+void StonkerWindow::startSpin(int signedIndex, bool mouse, int mod) {
     stopSpin();
     int index = abs(signedIndex);
     if (settings || !numeric(index) || !fields[index].w)
@@ -170,7 +170,7 @@ void PulseWindow::startSpin(int signedIndex, bool mouse, int mod) {
     if (!spinOnce(mod) || !SetTimer(win, spinTimer, 10, nullptr))
         stopSpin();
 }
-void PulseWindow::repeatSpin() {
+void StonkerWindow::repeatSpin() {
     if (!spin.field)
         return;
     int key = spin.mouse ? VK_LBUTTON : (spin.direction > 0 ? VK_UP : VK_DOWN);
@@ -189,7 +189,7 @@ void PulseWindow::repeatSpin() {
     if (spin.due(GetTickCount64(), prefs.advanced) && !spinOnce(spinMod()))
         stopSpin();
 }
-void PulseWindow::relayout() {
+void StonkerWindow::relayout() {
     stopSpin();
     hits.clear();
     hover = down = -1;
@@ -237,7 +237,7 @@ void PulseWindow::relayout() {
     repaint();
 }
 
-int PulseWindow::over(LPARAM l) {
+int StonkerWindow::over(LPARAM l) {
     POINT pt{(short)LOWORD(l), (short)HIWORD(l)};
     if (onStatus(pt.x, pt.y))
         return statusId;

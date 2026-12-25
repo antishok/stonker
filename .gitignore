@@ -1,8 +1,9 @@
 /build/
 /stonker.exe
 /stonker.pdb
-/Pulse.ini
+/stonker.ini
 /stonker.log*
+/stonker-*.risk
 /Recordings/
 /*.ini
 /*.risk

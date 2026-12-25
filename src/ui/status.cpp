@@ -1,6 +1,6 @@
 #include "ui/window.hpp"
 
-void PulseWindow::rememberStatus(const string &text) {
+void StonkerWindow::rememberStatus(const string &text) {
     if (!statuses.changed(text))
         return;
     SYSTEMTIME t{};
@@ -11,14 +11,14 @@ void PulseWindow::rememberStatus(const string &text) {
     statuses.add(text, stamp);
 }
 
-void PulseWindow::showHistory() {
+void StonkerWindow::showHistory() {
     hideHelp();
     if (!historyWin) {
         WNDCLASSA wc{};
         wc.lpfnWndProc = historyProc;
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
         wc.hInstance = GetModuleHandle(nullptr);
-        wc.lpszClassName = "PulseStatusHistory";
+        wc.lpszClassName = "stonkerStatusHistory";
         wc.hIcon = appIcon(32);
         RegisterClassA(&wc);
         historyWin = CreateWindowA(wc.lpszClassName, "stonker   /   Status history",
@@ -51,7 +51,7 @@ void PulseWindow::showHistory() {
     SetForegroundWindow(historyWin);
     SetFocus(historyText);
 }
-void PulseWindow::layoutHistory() {
+void StonkerWindow::layoutHistory() {
     RECT r{};
     GetClientRect(historyWin, &r);
     MoveWindow(historyText, 12, 55, max(1L, r.right - 24), max(1L, r.bottom - 67), TRUE);
@@ -59,7 +59,7 @@ void PulseWindow::layoutHistory() {
     MoveWindow(GetDlgItem(historyWin, 101), r.right - 96, 10, 84, 34, TRUE);
     InvalidateRect(historyWin, nullptr, FALSE);
 }
-void PulseWindow::refreshHistory(bool latest) {
+void StonkerWindow::refreshHistory(bool latest) {
     if (!latest) {
         if (historyPaused || historyCount == statuses.rows.size())
             return;
@@ -80,10 +80,10 @@ void PulseWindow::refreshHistory(bool latest) {
     SendMessage(historyText, EM_SCROLLCARET, 0, 0);
     InvalidateRect(historyWin, nullptr, FALSE);
 }
-LRESULT CALLBACK PulseWindow::historyProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+LRESULT CALLBACK StonkerWindow::historyProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_NCCREATE)
         SetWindowLongPtr(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT *)l)->lpCreateParams);
-    auto p = (PulseWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
+    auto p = (StonkerWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
     if (!p)
         return DefWindowProcA(h, m, w, l);
     switch (m) {

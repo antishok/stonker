@@ -1,10 +1,10 @@
-# stonker 0.13.3 | Windows x64
+# stonker 0.13.4 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
 
-## Upgrading from Pulse 0.13.2
+## Upgrading to 0.13.4
 
-Close Pulse and put stonker.exe beside Pulse.ini and any Pulse-ACCOUNT.risk files to keep your preferences and risk history. If using a separate folder, copy those files over first. The IBKR order reference and single-instance lock retain their original names for compatibility. New logs go to stonker.log. The header uses the same icon resource as the executable.
+Close the previous app. Rename your existing settings file to `stonker.ini` and its section header to `[stonker]`. Rename each account risk file to `stonker-ACCOUNT.risk`, keeping the existing account ID and contents. Keep these files beside the executable. The single-instance lock and IBKR order reference have changed. Do not run previous versions concurrently.
 
 ## Trading halts
 
@@ -100,7 +100,7 @@ Click an arrow or press Up or Down in a focused field. Press or release a modifi
 
 **Portfolio & orders** lets you hide closed positions without losing their session data. Completed orders can show all tickers, only the loaded ticker or no history. Working orders from every ticker remain in the list. The filters only affect the display.
 
-Reset advanced restores only this tab. Save settings commits the changes to Pulse.ini. Discard abandons them.
+Reset advanced restores only this tab. Save settings commits the changes to stonker.ini. Discard abandons them.
 
 ## Manual price
 
@@ -134,7 +134,7 @@ Global shortcuts are registered when stonker starts and when leaving Settings. T
 
 The window posts commands through a bounded single-producer, single-consumer queue. A full queue rejects the action and invalidates arming. Edits and disarming invalidate older trade commands. Each connection has a separate session number. Submissions older than 250 ms are rejected. These checks cannot recall an order already sent. Closing joins the worker before Winsock cleanup.
 
-For an upgrade, close the prior version, extract this archive separately and optionally copy Pulse.ini into its folder. Check the settings and test in paper first.
+If moving to a new folder, bring your settings and risk files with you. Check the settings and test in paper first.
 
 ## First run
 
@@ -170,7 +170,7 @@ USD quantity is floor(amount / limit), excluding fees. For a sell this is a sizi
 - P&L is account-wide as returned by IBKR, in its reporting currency. Realized, unrealized and daily values have broker-defined reset periods. A dash means unavailable.
 - The order table shows USD stock orders from the open and completed snapshots and subsequent callbacks. The session date uses the broker handshake date where completion dates are available. Reconnect on a new trading day. History is limited to what IBKR returns. Other clients' orders are snapshots unless IBKR sends updates. Only client 37 orders can be cancelled. Avoid simultaneous trading of the same symbol in other clients.
 - Some IB errors arrive without a final order status. If the ticket stays blocked or sync fails, verify orders and positions in the broker first, then reconnect. No automatic retry. A disconnect clears the local display.
-- Pulse.ini next to the executable stores the last submitted ticker, size, units, route, endpoint, shortcuts and buffers. Live mode, credentials, account ID and arming state are never persisted. Remove the INI while closed to reset.
+- stonker.ini next to the executable stores the last submitted ticker, size, units, route, endpoint, shortcuts and buffers. Live mode, credentials, account ID and arming state are never persisted. Remove the INI while closed to reset.
 - The socket implementation supports negotiated protocol versions 223 through 228. It implements a subset of TWS Protobuf messages directly. If the server is too old, update Gateway/TWS. This is independent software and has not been certified by IBKR.
 
 ## Build from a Windows terminal
@@ -192,7 +192,7 @@ Download the Windows x86_64 archive of Zig 0.14.1 from https://ziglang.org/downl
 | `resources/` | Windows icon and resource script |
 | `tests/` | All five test suites and their runner |
 
-The shared asynchronous logger lives in `src/pulse_log.hpp`. The UI owns a snapshot of the trading state. Changes to the ticket go through the worker queue.
+The shared asynchronous logger lives in `src/stonker_log.hpp`. The UI owns a snapshot of the trading state. Changes to the ticket go through the worker queue.
 
 For a UI change, start with `src/ui/window.hpp` for the window state and method list. The implementations are split by task.
 
@@ -208,7 +208,7 @@ From the project root, run all suites with Zig on Windows. No account or network
 
     .\tests\run.cmd
 
-The runner stops on the first failure. Test binaries go to `build/tests/`. The app build leaves `stonker.exe` in the project root, alongside your existing `Pulse.ini`.
+The runner stops on the first failure. Test binaries go to `build/tests/`. The app build leaves `stonker.exe` in the project root, alongside your existing `stonker.ini`.
 
 Engine tests use simulated callbacks. They cannot establish that IBKR accepts the wire messages, that a venue fills an order or that the GUI and hotkeys work on a particular Windows installation.
 

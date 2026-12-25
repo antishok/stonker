@@ -20,9 +20,9 @@ int main() {
     Preferences restored;
     restored.load([&](string k, string v) { return values.count(k) ? values[k] : v; });
     assert(!restored.showHalts);
-    auto dir = fs::temp_directory_path() / ("pulse-halt-" + to_string(recording::micros()));
+    auto dir = fs::temp_directory_path() / ("stonker-halt-" + to_string(recording::micros()));
     fs::create_directory(dir);
-    pulseLog.start(dir / "test.log");
+    stonkerLog.start(dir / "test.log");
     Engine e;
     vector<string> out;
     e.transmit = [&](string packet) { out.push_back(packet); };
@@ -124,7 +124,7 @@ int main() {
     for (string check : {"AAA\tHALTED\tRegulatory", "AAA\tRESUMED\tRegulatory\t200", "INDICATIVE",
                          "8.010000", "CCC\tHALTED", "CCC\tRESUMED"})
         assert(data.find(check) != string::npos);
-    pulseLog.stop();
+    stonkerLog.stop();
     auto log = contents(dir / "test.log");
     assert(log.find("HALTED AAA") != string::npos && log.find("RESUMED CCC") != string::npos);
     fs::remove_all(dir);

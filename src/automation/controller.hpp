@@ -71,7 +71,7 @@ struct Controller {
             return;
         d.haltAlert = false;
         d.status = x;
-        pulseLog.add("Automation " + e.symbol + " " + x);
+        stonkerLog.add("Automation " + e.symbol + " " + x);
         move(d.log.begin() + 1, d.log.end(), d.log.begin());
         time_t now = logTime();
         tm t{};
@@ -129,7 +129,7 @@ struct Controller {
         }
         if (!d.shadow) {
             if (e.account.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != string::npos ||
-                !ledger.read(directory.empty() ? "" : directory + "Pulse-" + e.account + ".risk",
+                !ledger.read(directory.empty() ? "" : directory + "stonker-" + e.account + ".risk",
                              session)) {
                 alarm("Risk file unavailable");
                 return;

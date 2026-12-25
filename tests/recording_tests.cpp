@@ -13,7 +13,7 @@ string readFile(fs::path path) {
 int main() {
     auto root = fs::temp_directory_path() / ("rec-test-" + to_string(recording::micros()));
     fs::create_directory(root);
-    pulseLog.start(root / "test.log");
+    stonkerLog.start(root / "test.log");
     Engine e;
     e.account = "DU1234567";
     e.next = 42;
@@ -86,7 +86,7 @@ int main() {
     assert(count(sent.begin(), sent.end(), 98) == 3);
     finish();
     assert(!d.alarm);
-    pulseLog.stop();
+    stonkerLog.stop();
     auto info = readFile(path / "session.txt");
     assert(info.find("clock_source=ibkr_ms") != string::npos);
     assert(info.find("start_utc_us=1797816097015000") != string::npos);

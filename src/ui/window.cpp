@@ -1,17 +1,17 @@
 #include "ui/window.hpp"
 
-HICON PulseWindow::appIcon(int size) {
+HICON StonkerWindow::appIcon(int size) {
     return (HICON)LoadImageA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(101), IMAGE_ICON, size, size,
                              LR_SHARED);
 }
 
-bool PulseWindow::armed() { return e.armed && view.revision == service.channel.revision.load(); }
-uint64_t PulseWindow::inputTime() {
+bool StonkerWindow::armed() { return e.armed && view.revision == service.channel.revision.load(); }
+uint64_t StonkerWindow::inputTime() {
     auto now = GetTickCount64();
     return now - DWORD(DWORD(now) - DWORD(GetMessageTime()));
 }
 
-void PulseWindow::submit(Command c) {
+void StonkerWindow::submit(Command c) {
     c.selection = service.channel.selection.load();
     c.edit = service.channel.edits.load();
     c.session = view.session;
@@ -19,7 +19,7 @@ void PulseWindow::submit(Command c) {
     if (!service.send(std::move(c)))
         note = "Worker unavailable or queue full. Action discarded. Disarmed.";
 }
-void PulseWindow::ticketChanged() {
+void StonkerWindow::ticketChanged() {
     if (!e.ready())
         return;
     ++service.channel.edits;
@@ -31,7 +31,7 @@ void PulseWindow::ticketChanged() {
     submit(std::move(c));
 }
 
-void PulseWindow::refresh() {
+void StonkerWindow::refresh() {
     auto snapshot = service.channel.take();
     if (!snapshot)
         return;
@@ -80,7 +80,7 @@ void PulseWindow::refresh() {
     repaint();
 }
 
-void PulseWindow::init() {
+void StonkerWindow::init() {
     // Load the exact header size independently of the shared tray and window icons.
     headerIcon = (HICON)LoadImageA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(101),
                                   IMAGE_ICON, 40, 40, 0);
@@ -154,13 +154,13 @@ void PulseWindow::init() {
     SetTimer(win, 2, 30, nullptr);
 }
 
-void PulseWindow::restore() {
+void StonkerWindow::restore() {
     Shell_NotifyIconA(NIM_DELETE, &tray);
     ShowWindow(win, SW_RESTORE);
     SetForegroundWindow(win);
 }
 
-LRESULT PulseWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
+LRESULT StonkerWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     try {
         switch (m) {
         case WM_CREATE:
@@ -421,8 +421,8 @@ LRESULT PulseWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             break;
         case WM_DESTROY:
             service.shutdown();
-            pulseLog.add("stonker exit");
-            pulseLog.stop();
+            stonkerLog.add("stonker exit");
+            stonkerLog.stop();
             save();
 
             Shell_NotifyIconA(NIM_DELETE, &tray);
@@ -443,8 +443,8 @@ LRESULT PulseWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcA(h, m, w, l);
 }
 
-int PulseWindow::run(HINSTANCE instance, WNDPROC callback) {
-    HANDLE mutex = CreateMutexA(nullptr, FALSE, "Local\\PulseIB37");
+int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
+    HANDLE mutex = CreateMutexA(nullptr, FALSE, "Local\\stonkerIB37");
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS)
         return 1;
     WSADATA data;
@@ -452,8 +452,8 @@ int PulseWindow::run(HINSTANCE instance, WNDPROC callback) {
         return 1;
     wchar_t exe[32768]{};
     if (GetModuleFileNameW(nullptr, exe, 32768))
-        pulseLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
-    pulseLog.add("stonker 0.13.3 started");
+        stonkerLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
+    stonkerLog.add("stonker 0.13.4 started");
     try {
         service.start();
     } catch (...) {
@@ -464,14 +464,14 @@ int PulseWindow::run(HINSTANCE instance, WNDPROC callback) {
     WNDCLASSA wc{};
     wc.lpfnWndProc = callback;
     wc.hInstance = instance;
-    wc.lpszClassName = "PulseTicket";
+    wc.lpszClassName = "stonkerTicket";
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wc.hIcon = appIcon(GetSystemMetrics(SM_CXICON));
     RegisterClassA(&wc);
     char path[MAX_PATH]{};
     GetModuleFileNameA(nullptr, path, MAX_PATH);
     ini = string(path);
-    ini = ini.substr(0, ini.find_last_of("\\/") + 1) + "Pulse.ini";
+    ini = ini.substr(0, ini.find_last_of("\\/") + 1) + "stonker.ini";
     RECT desk{};
     SystemParametersInfoA(SPI_GETWORKAREA, 0, &desk, 0);
     W = clamp(atoi(readIni("width", "930").c_str()), MinW, max(MinW, int(desk.right - desk.left) - 20));
@@ -480,7 +480,7 @@ int PulseWindow::run(HINSTANCE instance, WNDPROC callback) {
     RECT r{0, 0, W, H};
     AdjustWindowRect(&r, style, FALSE);
     HWND h =
-        CreateWindowA(wc.lpszClassName, "stonker 0.13.3   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowA(wc.lpszClassName, "stonker 0.13.4   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
                       r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
     if (!h) {
         service.shutdown();
@@ -711,7 +711,7 @@ int PulseWindow::run(HINSTANCE instance, WNDPROC callback) {
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
-    static PulseWindow app;
+    static StonkerWindow app;
     return app.run(instance, [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
         return app.handleMessage(h, m, w, l);
     });

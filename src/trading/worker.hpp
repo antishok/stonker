@@ -136,7 +136,7 @@ template <class Platform> class Trader {
     void disarm() {
         // Keep shortcut registration independent of the account and trading permission.
         if (state.armed)
-            pulseLog.add("Disarmed " + state.symbol);
+            stonkerLog.add("Disarmed " + state.symbol);
         if (state.armed && state.notice.rfind("Armed for ", 0) == 0)
             state.notice = "Disarmed.";
         state.armed = false;
@@ -175,14 +175,14 @@ template <class Platform> class Trader {
         if (bot.d.active) {
             if (p.kind == ExitAll)
                 bot.disarm(now, true);
-            else if (p.kind == CancelTicker || p.kind == CancelPulse)
+            else if (p.kind == CancelTicker || p.kind == CancelStonker)
                 bot.disarm(now);
             else
                 state.notice = "Automation owns this ticker. Use Auto / Exit or Take over.";
             return;
         }
-        if (p.kind == CancelTicker || p.kind == CancelPulse) {
-            cancelMatching(state, p.kind == CancelPulse);
+        if (p.kind == CancelTicker || p.kind == CancelStonker) {
+            cancelMatching(state, p.kind == CancelStonker);
             return;
         }
         if (lastSend && now - lastSend < 400) {
@@ -195,7 +195,7 @@ template <class Platform> class Trader {
         }
         Ticket t = p.plan(state, ticket.amount, ticket.dollars, ticket.route, now, ticket.limit);
         if (!t.error.empty()) {
-            pulseLog.add("Blocked " + p.title() + " route=" + p.venue(ticket.route) + " " +
+            stonkerLog.add("Blocked " + p.title() + " route=" + p.venue(ticket.route) + " " +
                          state.streamInfo() + " reason=" + t.error);
             state.notice = t.error;
             return;
@@ -244,7 +244,7 @@ template <class Platform> class Trader {
             return;
         auto t = p.plan(target, "", false, ticket.route, now);
         if (!t.error.empty()) {
-            pulseLog.add("Blocked portfolio exit " + target.streamInfo() +
+            stonkerLog.add("Blocked portfolio exit " + target.streamInfo() +
                          " route=" + p.venue(ticket.route) + " reason=" + t.error);
             state.notice = c.symbol + " / " + t.error;
             return;
@@ -303,7 +303,7 @@ template <class Platform> class Trader {
             break;
         case Op::Acknowledge:
             if (!bot.d.active && bot.ledger.pending &&
-                bot.ledger.path == bot.directory + "Pulse-" + state.account + ".risk" &&
+                bot.ledger.path == bot.directory + "stonker-" + state.account + ".risk" &&
                 state.account == c.account && state.ready() && bot.clean() &&
                 bot.ledger.save(false, bot.ledger.lost)) {
                 bot.d.alarm = false;
@@ -318,7 +318,7 @@ template <class Platform> class Trader {
             else if (!io.bindKeys(c.global)) {
                 disarm();
                 state.notice = failure(c);
-                pulseLog.add(state.notice);
+                stonkerLog.add(state.notice);
                 reportKey(state.notice, channel.revision.load());
             } else if (valid()) {
                 ticket.presets = c.presets;
@@ -367,7 +367,7 @@ template <class Platform> class Trader {
             // Rebind on arm to discard pending disarmed keystrokes and rotate Windows IDs.
             if (!io.bindKeys(c.global)) {
                 state.notice = failure(c);
-                pulseLog.add(state.notice);
+                stonkerLog.add(state.notice);
                 reportKey(state.notice, c.revision);
                 disarm();
                 return;
@@ -376,7 +376,7 @@ template <class Platform> class Trader {
             ticket = std::move(c);
             armedAt = io.now();
             state.armed = true;
-            pulseLog.add("Armed " + state.streamInfo() + " route=" + ticket.route);
+            stonkerLog.add("Armed " + state.streamInfo() + " route=" + ticket.route);
             state.notice = "Armed for " + state.symbol + ". F5 disarms. * indicates a global shortcut.";
             break;
         case Op::Edit:
@@ -489,7 +489,7 @@ template <class Platform> class Trader {
                 string reason = ex.what();
                 if (reason.rfind("IB ", 0) == 0)
                     reason = reason.substr(0, reason.find("  /"));
-                pulseLog.add("Worker stopped: " + reason);
+                stonkerLog.add("Worker stopped: " + reason);
                 bool exposed = bot.d.exposed && !bot.d.shadow;
                 string name = state.symbol;
                 recorder.stop("disconnect", false);

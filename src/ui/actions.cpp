@@ -1,6 +1,6 @@
 #include "ui/window.hpp"
 
-int PulseWindow::choose(vector<string> items, int current) {
+int StonkerWindow::choose(vector<string> items, int current) {
     HMENU menu = CreatePopupMenu();
     for (int j = 0; j < int(items.size()); j++)
         AppendMenuA(menu, MF_STRING | (j == current ? MF_CHECKED : 0), j + 1, items[j].c_str());
@@ -11,7 +11,7 @@ int PulseWindow::choose(vector<string> items, int current) {
     return result ? result - 1 : current;
 }
 
-bool PulseWindow::copyReport(const string &text) {
+bool StonkerWindow::copyReport(const string &text) {
     HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
     if (!h)
         return false;
@@ -32,7 +32,7 @@ bool PulseWindow::copyReport(const string &text) {
         GlobalFree(h);
     return ok;
 }
-void PulseWindow::action(int id) {
+void StonkerWindow::action(int id) {
     if (id == statusId) {
         showHistory();
         return;
@@ -131,7 +131,7 @@ void PulseWindow::action(int id) {
         return;
     }
     if (id == 80) {
-        pulseLog.add("Quote info copied " + e.streamInfo());
+        stonkerLog.add("Quote info copied " + e.streamInfo());
         note = copyReport(e.report(GetTickCount64()))
                    ? "Quote info copied. No account ID or orders included."
                    : "Clipboard unavailable. Try again.";
@@ -167,7 +167,7 @@ void PulseWindow::action(int id) {
             return;
         }
         if (!e.allowArm() || live != e.live) {
-            pulseLog.add("Arm blocked " + e.streamInfo());
+            stonkerLog.add("Arm blocked " + e.streamInfo());
             note = live != e.live ? "Account mode changed. Disconnect and reconnect."
                                   : e.feedLabel() + "  /  Live quotes required to arm.";
             return;
@@ -259,7 +259,7 @@ void PulseWindow::action(int id) {
             relayout();
             return;
         }
-        pulseLog.add("Settings saved route=" + routeChoice);
+        stonkerLog.add("Settings saved route=" + routeChoice);
         if (prefs.advanced.options[Advanced::History] !=
             pendingPrefs.advanced.options[Advanced::History])
             page = 0;
@@ -353,7 +353,7 @@ void PulseWindow::action(int id) {
     }
 }
 
-void PulseWindow::keypress(int key) {
+void StonkerWindow::keypress(int key) {
 
     if (key == VK_ESCAPE) {
         revertTicker();

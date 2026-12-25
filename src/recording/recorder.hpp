@@ -134,7 +134,7 @@ class Recorder {
                 writer->push(id, f.symbol, stream, wire::i(1, req) + wire::i(3, code));
                 if (code != 2188 && code != 2104 && code != 2106 && code != 2158) {
                     f.issue = string(stream) + " IB " + to_string(code);
-                    pulseLog.add("Recorder " + f.symbol + " " + f.issue);
+                    stonkerLog.add("Recorder " + f.symbol + " " + f.issue);
                 }
                 return;
             }
@@ -232,7 +232,7 @@ class Recorder {
         d.busy = d.running = true;
         d.alarm = false;
         d.status = "Opening recording files...";
-        pulseLog.add("Recording " + names + " " + d.folder);
+        stonkerLog.add("Recording " + names + " " + d.folder);
         e.capture = [this](int id, int req, const string &data, wire::Msg &m, uint64_t t) {
             capture(id, req, data, m, t);
         };
@@ -296,7 +296,7 @@ class Recorder {
                         d.status = "Saved. Check feed coverage below.";
                     d.alarm = true;
                 }
-            pulseLog.add("Recording " + d.folder + " " + d.status);
+            stonkerLog.add("Recording " + d.folder + " " + d.status);
             writer.reset();
             return true;
         }

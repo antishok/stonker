@@ -2,7 +2,7 @@
 #include "trading/engine.hpp"
 #include <array>
 constexpr int N = 15;
-enum Kind { Buy, Sell, ExitAll, Trim, CancelTicker, CancelPulse, Disarm, Disabled };
+enum Kind { Buy, Sell, ExitAll, Trim, CancelTicker, CancelStonker, Disarm, Disabled };
 enum Units { FromTicket, FixedShares, FixedUSD, PositionPercent };
 struct Preset {
     int kind = Disabled, units = FromTicket, basis = 0;
@@ -16,7 +16,7 @@ struct Preset {
             return "Exit";
         if (kind == CancelTicker)
             return "Cancel ticker";
-        if (kind == CancelPulse)
+        if (kind == CancelStonker)
             return "Cancel stonker";
         if (kind == Disarm)
             return "Disarm";
@@ -102,7 +102,7 @@ inline array<Preset, N> legacyDefaults() {
     p[9].kind = Sell;
     p[9].units = FixedShares;
     p[9].size = "100";
-    p[10].kind = CancelPulse;
+    p[10].kind = CancelStonker;
     return p;
 }
 inline array<Preset, N> defaults() {
@@ -117,7 +117,7 @@ inline array<Preset, N> defaults() {
         p[6+i] = {Sell, PositionPercent, 0, pct, "5", "", string("CTRL+") + "ZXC"[i]};
         p[9+i] = {Sell, PositionPercent, 2, pct, "0", "", string("CTRL+") + "KL;"[i]};
     }
-    p[12].kind = CancelPulse;
+    p[12].kind = CancelStonker;
     p[12].shortcut = "CTRL+Q";
     p[13].kind = CancelTicker;
     p[14].kind = Disarm;

@@ -11,7 +11,7 @@
 #include <string>
 #include <cstdio>
 
-class PulseLog {
+class StonkerLog {
     using Clock = std::chrono::system_clock;
     struct Event {
         Clock::time_point time;
@@ -134,6 +134,6 @@ class PulseLog {
         wake.notify_one();
         writer.join();
     }
-    ~PulseLog() { stop(); }
+    ~StonkerLog() { stop(); }
 };
-inline PulseLog pulseLog;
+inline StonkerLog stonkerLog;

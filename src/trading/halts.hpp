@@ -1,6 +1,6 @@
 #pragma once
 #include "trading/numbers.hpp"
-#include "pulse_log.hpp"
+#include "stonker_log.hpp"
 #include <functional>
 
 // Only explicit broker messages change this state. A quiet book is not a halt.
@@ -59,7 +59,7 @@ struct HaltMonitor {
         sources[req] = {con, symbol, last};
     }
     void emit(int con, const HaltState &h, string event, uint64_t now) {
-        pulseLog.add(event + " " + h.symbol + " conId=" + to_string(con) + " " + h.reason() +
+        stonkerLog.add(event + " " + h.symbol + " conId=" + to_string(con) + " " + h.reason() +
                      " elapsedMs=" + to_string(h.elapsed(now)) +
                      (h.indicative > 0 ? " indicative=" + price(h.indicative) : ""));
         if (record)
@@ -142,7 +142,7 @@ struct HaltMonitor {
             if (id == 1 && m.n(2) == 35 && get(con).liveAuction)
                 auctionPrice(con, m.real(3), now);
             if (id == 4) {
-                pulseLog.add("Auction " + get(con).symbol + " IB " + to_string(m.n(3)));
+                stonkerLog.add("Auction " + get(con).symbol + " IB " + to_string(m.n(3)));
                 auctionPrice(con, 0, now);
             }
             return true;

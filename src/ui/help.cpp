@@ -1,6 +1,6 @@
 #include "ui/window.hpp"
 
-string PulseWindow::helpText(HWND owner, POINT pt) {
+string StonkerWindow::helpText(HWND owner, POINT pt) {
     int x = pt.x, y = pt.y;
     if (owner == autoWin) {
         for (int i = 0; i < 40; ++i) {
@@ -233,10 +233,10 @@ string PulseWindow::helpText(HWND owner, POINT pt) {
 }
 
 static constexpr UINT wrapFlags = DT_LEFT | DT_WORDBREAK | DT_NOPREFIX;
-LRESULT CALLBACK PulseWindow::tipProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+LRESULT CALLBACK StonkerWindow::tipProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_NCCREATE)
         SetWindowLongPtr(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT *)l)->lpCreateParams);
-    auto app = (PulseWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
+    auto app = (StonkerWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
     if (m == WM_NCHITTEST)
         return HTTRANSPARENT;
     if (m == WM_MOUSEACTIVATE)
@@ -264,14 +264,14 @@ LRESULT CALLBACK PulseWindow::tipProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     return DefWindowProcA(h, m, w, l);
 }
-void PulseWindow::hideHelp() {
+void StonkerWindow::hideHelp() {
     if (tipWindow && IsWindowVisible(tipWindow))
         ShowWindow(tipWindow, SW_HIDE);
     tip.text.clear();
 }
 // Sample the actual window beneath the pointer, including native child controls.
 // This keeps the delay independent of repaints and broker snapshot frequency.
-void PulseWindow::updateHelp() {
+void StonkerWindow::updateHelp() {
     int delay = prefs.advanced.tooltipDelay();
     HWND active = GetForegroundWindow();
     if (delay < 0 || !active || (active != win && active != autoWin) || GetCapture() ||
@@ -300,7 +300,7 @@ void PulseWindow::updateHelp() {
         WNDCLASSA wc{};
         wc.lpfnWndProc = tipProc;
         wc.hInstance = GetModuleHandle(nullptr);
-        wc.lpszClassName = "PulseHoverHelp";
+        wc.lpszClassName = "stonkerHoverHelp";
         RegisterClassA(&wc);
         tipWindow =
             CreateWindowExA(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT, wc.lpszClassName,

@@ -11,7 +11,7 @@
 #include "config/preferences.hpp"
 
 // Single native window. Only the UI thread owns these controls and the latest snapshot.
-class PulseWindow {
+class StonkerWindow {
   public:
     int run(HINSTANCE instance, WNDPROC callback);
     LRESULT handleMessage(HWND h, UINT m, WPARAM w, LPARAM l);

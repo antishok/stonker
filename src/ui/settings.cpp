@@ -1,20 +1,20 @@
 #include "ui/window.hpp"
 
-string PulseWindow::readIni(string key, string def) {
+string StonkerWindow::readIni(string key, string def) {
     char b[100]{};
-    GetPrivateProfileStringA("Pulse", key.c_str(), def.c_str(), b, 100, ini.c_str());
+    GetPrivateProfileStringA("stonker", key.c_str(), def.c_str(), b, 100, ini.c_str());
     return b;
 }
-void PulseWindow::saveIni(string key, string v) {
-    WritePrivateProfileStringA("Pulse", key.c_str(), v.c_str(), ini.c_str());
+void StonkerWindow::saveIni(string key, string v) {
+    WritePrivateProfileStringA("stonker", key.c_str(), v.c_str(), ini.c_str());
 }
 
-string PulseWindow::pref(int i, string suffix) { return "slot" + to_string(i) + "." + suffix; }
-void PulseWindow::applyWindowPrefs() {
+string StonkerWindow::pref(int i, string suffix) { return "slot" + to_string(i) + "." + suffix; }
+void StonkerWindow::applyWindowPrefs() {
     SetWindowPos(win, prefs.top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                  SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
 }
-void PulseWindow::save() {
+void StonkerWindow::save() {
     prefs.save([this](string key, string val) { saveIni(key, val); });
     saveIni("1", value(1));
     saveIni("2", savedRoute);
@@ -37,7 +37,7 @@ void PulseWindow::save() {
     }
     saveIni("presetVersion", "2");
 }
-void PulseWindow::readPresets() {
+void StonkerWindow::readPresets() {
     bool legacy =
         readIni("presetVersion", "").empty() &&
         (!readIni("slot0.units", "").empty() || !readIni("6", "").empty() || !readIni("3", "").empty());
@@ -72,20 +72,20 @@ void PulseWindow::readPresets() {
         presets = defaults();
 }
 
-string PulseWindow::portKey() {
+string StonkerWindow::portKey() {
     return string(gateway ? "gateway" : "tws") + (live ? "LivePort" : "PaperPort");
 }
-void PulseWindow::resetPort() {
+void StonkerWindow::resetPort() {
     put(6, readIni(portKey(), to_string((gateway ? 4002 : 7497) - (live ? 1 : 0))));
 }
-int PulseWindow::port() {
+int StonkerWindow::port() {
     auto str = value(6);
     if (str.empty() || str.size() > 5 || str.find_first_not_of("0123456789") != string::npos)
         return 0;
     int n = atoi(str.c_str());
     return n <= 65535 ? n : 0;
 }
-Key PulseWindow::parse(string text) {
+Key StonkerWindow::parse(string text) {
     Key k;
     istringstream in(text);
     string word;
@@ -120,7 +120,7 @@ Key PulseWindow::parse(string text) {
     return k;
 }
 
-string PulseWindow::keyName(int key, UINT mods) {
+string StonkerWindow::keyName(int key, UINT mods) {
     string s;
     if (mods & MOD_CONTROL)
         s += "CTRL+";
@@ -140,7 +140,7 @@ string PulseWindow::keyName(int key, UINT mods) {
         return s + char(key);
     return "";
 }
-bool PulseWindow::installKeys() {
+bool StonkerWindow::installKeys() {
     for (int j = 0; j < N; j++) {
         auto &p = draft[j];
         keys[j] = {};
@@ -169,17 +169,17 @@ bool PulseWindow::installKeys() {
     return true;
 }
 
-void PulseWindow::keepSelected() {
+void StonkerWindow::keepSelected() {
     first =
         clamp(first, max(0, selected - layout().presets() + 1), min(selected, N - layout().presets()));
 }
-void PulseWindow::stash() {
+void StonkerWindow::stash() {
     auto &p = draft[selected];
     p.size = value(3);
     p.cents = value(4);
     p.route = overrideChoice;
 }
-void PulseWindow::selectSlot(int i) {
+void StonkerWindow::selectSlot(int i) {
     if (i != selected)
         editorScroll = 0;
     selected = i;
@@ -192,17 +192,17 @@ void PulseWindow::selectSlot(int i) {
     SetFocus(win);
     relayout();
 }
-void PulseWindow::fillBindings(Command &c) {
+void StonkerWindow::fillBindings(Command &c) {
     c.presets = presets;
     for (int a = 0; a < N; ++a)
         if (presets[a].global)
             c.global[a] = keys[a];
 }
-void PulseWindow::fillSteps() {
+void StonkerWindow::fillSteps() {
     for (int i = 0; i < 6; i++)
         put(10 + i, pendingPrefs.advanced.display(i));
 }
-bool PulseWindow::readSteps() {
+bool StonkerWindow::readSteps() {
     for (int i = 0; i < 6; i++) {
         int n = Advanced::parse(value(10 + i), i >= 3);
         if (!n) {
@@ -217,7 +217,7 @@ bool PulseWindow::readSteps() {
     }
     return true;
 }
-void PulseWindow::showPage(bool config) {
+void StonkerWindow::showPage(bool config) {
     revertTicker();
     settings = config;
     service.channel.editingSettings = config;
@@ -247,7 +247,7 @@ void PulseWindow::showPage(bool config) {
     }
 }
 
-void PulseWindow::config() {
+void StonkerWindow::config() {
     auto l = layout();
     int pad = l.pad(), s = l.split(), r = l.rightW(), half = r / 2;
     for (int j = 0; j < 3; ++j) {
@@ -395,7 +395,7 @@ void PulseWindow::config() {
             label(s, 225, r, 30, p.kind == Disabled ? "Choose an action above." : p.title(), white, 2);
             label(s, 259, r, 30,
                   p.kind == CancelTicker  ? "Only stonker orders for this ticker."
-                  : p.kind == CancelPulse ? "All working stonker orders across tickers."
+                  : p.kind == CancelStonker ? "All working stonker orders across tickers."
                   : p.kind == Disarm      ? "Stops new orders. Leaves working orders open."
                                           : "Choose a slot to add an action.",
                   muted, 0);

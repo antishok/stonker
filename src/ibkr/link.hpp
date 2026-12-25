@@ -45,7 +45,7 @@ struct Link {
             if (!keys[a].key)
                 continue;
             if (!inbox)
-                inbox = CreateWindowExW(0, L"STATIC", L"PulseGlobalKeys", 0, 0, 0, 0, 0, HWND_MESSAGE,
+                inbox = CreateWindowExW(0, L"STATIC", L"stonkerGlobalKeys", 0, 0, 0, 0, 0, HWND_MESSAGE,
                                         nullptr, GetModuleHandleW(nullptr), nullptr);
             if (!inbox ||
                 !RegisterHotKey(inbox, keyBase + a, keys[a].mods | MOD_NOREPEAT, keys[a].key)) {
@@ -126,7 +126,7 @@ struct Link {
     bool active() { return fd != INVALID_SOCKET; }
     void stop(string why) {
         if (active()) {
-            pulseLog.add("Connection closed " + e.streamInfo());
+            stonkerLog.add("Connection closed " + e.streamInfo());
             closesocket(fd);
         }
         fd = INVALID_SOCKET;
@@ -160,7 +160,7 @@ struct Link {
         version = 0;
         tcp = false;
         stop("Connecting to " + endpoint() + "...");
-        pulseLog.add(string("Connecting ") + (live ? "LIVE " : "PAPER ") + endpoint() + " client=37");
+        stonkerLog.add(string("Connecting ") + (live ? "LIVE " : "PAPER ") + endpoint() + " client=37");
         e.live = live;
         e.expected = account;
         e.transmit = [this](string b) { write(b); };
@@ -218,7 +218,7 @@ struct Link {
                     handshake = true;
                     version = v;
                     e.protocol = v;
-                    pulseLog.add("Handshake API v" + to_string(v));
+                    stonkerLog.add("Handshake API v" + to_string(v));
                     e.notice =
                         endpoint() + "  /  API v" + to_string(v) + " connected. Waiting for account.";
                     e.start();

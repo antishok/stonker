@@ -1,12 +1,12 @@
 #include "ui/window.hpp"
 
-void PulseWindow::showRecorder() {
+void StonkerWindow::showRecorder() {
     if (!recWin) {
         WNDCLASSA wc{};
         wc.lpfnWndProc = recProc;
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
         wc.hInstance = GetModuleHandle(nullptr);
-        wc.lpszClassName = "PulseRecorder";
+        wc.lpszClassName = "stonkerRecorder";
         wc.hIcon = appIcon(32);
         RegisterClassA(&wc);
         RECT r{0, 0, 640, 425};
@@ -40,7 +40,7 @@ void PulseWindow::showRecorder() {
     ShowWindow(recWin, SW_SHOW);
     SetForegroundWindow(recWin);
 }
-void PulseWindow::updateRecorder() {
+void StonkerWindow::updateRecorder() {
     auto &r = view.recordingInfo;
     for (HWND h : recInputs)
         EnableWindow(h, !r.busy);
@@ -48,7 +48,7 @@ void PulseWindow::updateRecorder() {
     EnableWindow(GetDlgItem(recWin, 102), r.running);
     InvalidateRect(recWin, nullptr, FALSE);
 }
-void PulseWindow::recAction(int id) {
+void StonkerWindow::recAction(int id) {
     auto &r = view.recordingInfo;
     string dir = ini.substr(0, ini.find_last_of("\\/") + 1);
     recError.clear();
@@ -92,7 +92,7 @@ void PulseWindow::recAction(int id) {
         saveIni("record" + to_string(j), j < c.symbols.size() ? c.symbols[j] : "");
     submit(std::move(c));
 }
-void PulseWindow::paintRecorder() {
+void StonkerWindow::paintRecorder() {
     PAINTSTRUCT ps{};
     auto out = BeginPaint(recWin, &ps);
     auto oldDC = dc;
@@ -160,10 +160,10 @@ void PulseWindow::paintRecorder() {
     dc = oldDC;
     EndPaint(recWin, &ps);
 }
-LRESULT CALLBACK PulseWindow::recProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+LRESULT CALLBACK StonkerWindow::recProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_NCCREATE)
         SetWindowLongPtr(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT *)l)->lpCreateParams);
-    auto p = (PulseWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
+    auto p = (StonkerWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
     if (!p)
         return DefWindowProcA(h, m, w, l);
     switch (m) {
