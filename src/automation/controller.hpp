@@ -57,7 +57,7 @@ struct Controller {
     bool a = false, b = false, warm = false, cancelling = false, closing = false, trimmed = false,
          failed = false, manual = false;
     uint64_t armed = 0, sent = 0, first = 0, lastTrade = 0, warning = 0, ended = 0;
-    Stamp session = 0, barTime = 0;
+    Stamp session = 0, barTime = 0, resumeBar = 0;
     double initialStop = 0, avg = 0, stop = 0, target = 0, peak = 0, risk = 0, loss = 0, prior = 0,
            reserved = 0;
     string trouble, warningText, exitReason, stopKind;
@@ -65,8 +65,9 @@ struct Controller {
         stonkerLog.add("Automation " + e.symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.4 execution=";
+        string line = "activation version=0.14.5 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
+        line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
         line += " route=" + route + " tick=" + fmt(e.tick, 6) +
                 " candleSeconds=" + to_string(s.cfg.seconds()) + " dailyLossUsed=" + fmt(ledger.lost, 6);
         for (int i = 0; i < tabs[4]; ++i) {
@@ -182,6 +183,7 @@ struct Controller {
         d.mode = !cfg.v[kmode] ? 0 : e.live ? 2 : 1;
         lastReason.clear();
         d.shadow = !cfg.v[kmode];
+        d.stopAfterTrade = cfg.stopAfterTrade;
         if (!cfg.valid() || !e.allowArm() || !e.liveBook() || !e.con || !clean() ||
             !contains(e.venues, venue) || venue.find(',') != string::npos) {
             alarm("Need live book, flat position, valid route and no pending orders");
@@ -223,7 +225,7 @@ struct Controller {
         route = venue;
         armed = now;
         exiting = a = b = warm = closing = trimmed = cancelling = failed = manual = signal = false;
-        first = lastTrade = warning = ended = barTime = 0;
+        first = lastTrade = warning = ended = barTime = resumeBar = 0;
         order = -1;
         qty = initial = attempts = 0;
         avg = stop = target = peak = risk = loss = prior = reserved = 0;
@@ -350,6 +352,11 @@ struct Controller {
                 closeFor(stopKind + "-stop-trade");
             return;
         }
+        if (t < resumeBar) {
+            signal = false;
+            candidate.reason = "Waiting for next candle";
+            return;
+        }
         candidate = s.evaluate(e.bid, e.ask, e.tick, s.cfg.v[kloss] - ledger.lost, prior);
         if (candidate.trigger && px + 1e-8 >= candidate.trigger) {
             signal = (signal || old < candidate.trigger - 1e-8) && candidate.reason.empty() &&
@@ -399,6 +406,7 @@ struct Controller {
             end("Monitoring stopped");
             return;
         }
+        d.stopAfterTrade = true;
         if (exit)
             closeFor("exit-all");
         auto r = e.find(order, Engine::client, "");
@@ -406,7 +414,7 @@ struct Controller {
             cancel(now);
         log(exit ? "Exit requested" : "Entries off - still managing position");
     }
-    void complete() {
+    void complete(uint64_t now, Stamp utc) {
         if (!d.shadow && !ledger.save(false, ledger.lost - reserved + max(0., loss))) {
             alarm("Risk file error - reconcile in TWS");
             d.active = false;
@@ -427,8 +435,37 @@ struct Controller {
             stats.finish(!missing);
         }
         d.position = d.shadow ? "Simulation flat" : "Flat";
-        end(!initial ? "Entry closed without fill - check decision log"
-                     : "Finished / gross P&L $" + fmt(-loss));
+        if (!initial) {
+            end("Entry closed without fill - check decision log");
+            return;
+        }
+        string result = "Closed / gross P&L $" + fmt(-loss);
+        if (d.stopAfterTrade || failed || !trouble.empty() || d.alarm || d.stats().incomplete ||
+            !clean() || e.halts.get(e.con).active() || utc < session || utc >= session + 57600 - 15 ||
+            ledger.lost >= s.cfg.v[kloss]) {
+            end(result + (ledger.lost >= s.cfg.v[kloss] ? " / daily loss cap reached" : " / stopped"));
+            return;
+        }
+        // Keep the subscription, indicators, session history and loss ledger.
+        // Never allow the closing candle to trigger a second entry.
+        d.exposed = false;
+        d.firstOrder = -1;
+        d.watch.clear();
+        d.feed.clear();
+        d.plan.clear();
+        armed = now;
+        first = lastTrade = sent = ended = warning = 0;
+        initial = qty = attempts = 0;
+        order = -1;
+        orders.clear();
+        avg = initialStop = stop = target = peak = risk = loss = reserved = 0;
+        closing = exiting = cancelling = trimmed = manual = signal = failed = false;
+        exitReason.clear();
+        stopKind = "initial";
+        warningText.clear();
+        candidate = {};
+        resumeBar = utc - utc % s.entry.period + s.entry.period;
+        log(result + " / watching for next setup");
     }
     void position(int count, double fill, uint64_t now, bool estimated = false) {
         bool changed = count != initial || avg != fill;
@@ -449,7 +486,7 @@ struct Controller {
             closeFor("fill-at-or-below-stop");
     }
     // Use cumulative totals, including late executions, and wait for the independent position callback.
-    bool reconcile(uint64_t now) {
+    bool reconcile(uint64_t now, Stamp utc) {
         if (d.shadow)
             return true;
         int buys = 0, sells = 0;
@@ -513,13 +550,17 @@ struct Controller {
             now - ended < 300)
             return false;
         if (qty < 0 || qty != e.holding() || !cleanOrders()) {
-            if (closing || now - ended > 2000)
+            // A completed sell may arrive one network batch ahead of the
+            // portfolio update. Stay exposed and block entries until both agree.
+            bool awaitingFlat = !qty && active && active->side == "SELL" &&
+                                active->status == "Filled" && e.holding() > 0;
+            if ((closing && !awaitingFlat) || now - ended > 2000)
                 alarm("Position mismatch - check TWS now");
             return false;
         }
         order = -1;
         if (!qty) {
-            complete();
+            complete(now, utc);
             return false;
         }
         return true;
@@ -583,6 +624,11 @@ struct Controller {
                 return;
             }
             d.feed.clear();
+            if (s.latest < resumeBar) {
+                manual = signal = false;
+                log("Waiting for next candle");
+                return;
+            }
             bool forced = manual;
             if (manual) {
                 manual = false;
@@ -659,8 +705,8 @@ struct Controller {
         }
         if (closing && order >= 0 && !exiting)
             cancel(now);
-        bool settled = reconcile(now);
-        if (!d.active)
+        bool settled = reconcile(now, utc);
+        if (!d.active || !d.exposed)
             return;
         d.position = string(d.shadow ? "SIM   " : "") + to_string(qty) + " shares    Avg " + price(avg) + "    Stop " + price(stop) +
                      "    Target " + price(target) + "    " +
@@ -719,7 +765,7 @@ struct Controller {
                 " / " + to_string(qty) + " left");
             d.position = qty ? "Simulated long   " + to_string(qty) + " shares" : "Simulation flat";
             if (!qty)
-                complete();
+                complete(now, utc);
             return;
         }
         bool pct = s.cfg.percent[kslip];

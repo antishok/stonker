@@ -35,17 +35,17 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
             case 4:
                 return "Set profit taking, trailing stops and time-based exits.";
             case 5:
-                return e.automation.exposed  ? "Request cancellation of any unfilled buy. stonker keeps "
+                return e.automation.exposed  ? "Stop future entries and cancel any unfilled buy. stonker keeps "
                                                "managing filled shares."
                        : e.automation.active ? "Stop watching this setup without entering a trade."
-                                             : "Watch the loaded ticker for one long entry using the "
+                                             : "Watch the ticker for long entries using the "
                                                "saved settings. Automation "
                                                "works independently of manual arming.";
             case 6:
                 return "Skip waiting for the breakout. Pullback, filters, fresh quotes, price limits "
                        "and risk checks still apply.";
             case 7:
-                return "Request an exit for all managed shares. stonker waits for outstanding orders to "
+                return "Stop future entries and exit all managed shares. stonker waits for outstanding orders to "
                        "settle before selling.";
             case 8:
                 return "Stop local management, including stops. Existing broker orders remain active. "
@@ -167,7 +167,10 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
         if (id == 83)
             return "Show silent halt and resume indicators on the ticket, in Portfolio and in the "
                    "recorder. Logging and automation checks stay active.";
-        if (y >= 405 && y < 453 && x >= pad && x < W / 2)
+        if (id == 84)
+            return "Off keeps watching for another entry after a completed trade. On stops after "
+                   "one trade. Applies to Shadow, Paper and Live at the next Start.";
+        if (y >= 422 && y < 466 && x >= W / 2 && x < W - pad)
             return "Restore the loaded symbol after this much idle time while editing the ticker. Never "
                    "keeps the edit until you commit or cancel.";
         switch (id) {

@@ -1,4 +1,4 @@
-# stonker 0.14.4 · Pullback automation
+# stonker 0.14.5 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -11,6 +11,14 @@ This is an experimental build. The Windows binary was cross-compiled. Automated 
 5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
 
 Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It omits latency, queue position, fees and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
+
+## Continuous monitoring
+
+**Settings → General → Automation → Stop after trade** is Off by default. With Continuous shown in the monitor, one Start allows successive trades on the same ticker. Live confirmation covers the entire activation. Turn the setting On before Start for a single trade.
+
+After an automatic exit, stonker waits for the position to be flat and orders and fills to agree. It keeps the current trade feed, candle history, indicators, P&L and daily losses. A new entry needs a fresh signal on a later candle. There is no fixed restart delay. A nonzero watch timer restarts when the position closes.
+
+Stop buying suppresses further entries and cancels any remaining buy while managing filled shares. Exit all requests an exit and prevents another entry. Take over ends management. An unfilled entry, exhausted daily loss budget, session cutoff or unresolved alarm prevents automatic continuation. A partial sale does not restart monitoring.
 
 ## Changing the ticker
 
@@ -66,7 +74,7 @@ Position updates include the average cost and first target. Stop adjustments, th
 
 ## Signal rules
 
-One activation watches one ticker and permits one long entry. To watch a larger pullback try 1-minute bars, 600 seconds of run lookback, 2 to 8 pullback bars and a 1,200 second watch. Defaults are experimental.
+One activation watches one ticker and manages one position at a time. To watch a larger pullback try 1-minute bars, 600 seconds of run lookback, 2 to 8 pullback bars and a 1,200 second watch. Defaults are experimental.
 
 - Candle choices are 5, 10, 15, 30, 60 and 300 seconds. A pullback consists of consecutive completed bars with non-increasing highs after the peak. The run is measured from the lowest low within the lookback up to and including the peak bar. Retracement includes the forming reversal bar. Gaps through the pullback invalidate the signal.
 - A fresh Last print must cross the selected high plus the entry buffer, at least one tick. The choices are previous bar, latest red pullback bar, highest pullback bar and HOD before the reversal bar. The order limit includes the maximum chase above the trigger. A blocked break is skipped for that candle. **Buy now** waives only the crossing requirement. It still needs a valid pullback, filters, fresh quotes and risk checks.
@@ -89,6 +97,6 @@ The first target uses average fill minus the original stop as 1R. The target sal
 
 ## Verification and extension
 
-Run tests/run.cmd with Zig 0.14.4. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
+Run tests/run.cmd with Zig 0.14.5. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
 
 The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. A future replay adapter can drive Strategy directly or feed simulated events and clocks to Controller with an in-memory transport.

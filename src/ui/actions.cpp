@@ -91,7 +91,7 @@ void StonkerWindow::action(int id) {
         relayout();
         return;
     }
-    if (settings && tab == GeneralTab && ((id >= 72 && id <= 77) || id == 83)) {
+    if (settings && tab == GeneralTab && ((id >= 72 && id <= 77) || id == 83 || id == 84)) {
         pendingPrefs.toggle(id);
         return;
     }

@@ -9,7 +9,8 @@ struct Run {
     Controller c{e};
     vector<int> sent;
     Config cfg;
-    Run(bool shadow = false) {
+    Run(bool shadow = false, bool once = false) {
+        cfg.stopAfterTrade = once;
         e.synced = e.positions = e.orders = e.history = e.subscribed = true;
         e.account = "DU123";
         e.symbol = "ABC";
@@ -116,7 +117,7 @@ int main() {
         auto path = filesystem::temp_directory_path() /
             ("stonker-audit-" + to_string(chrono::steady_clock::now().time_since_epoch().count()));
         stonkerLog.start(path);
-        Run r(true);
+        Run r(true, true);
         r.buy();
         r.book(5.10);
         r.c.step(1100, utc);
@@ -212,7 +213,7 @@ int main() {
         assert(st.fills.top(2, 3) == 1 && st.fills.top(2, 8) == 0);
     }
     {
-        Run r(true);
+        Run r(true, true);
         r.buy();
         auto &st = r.c.d.sessions[0];
         int n = st.qty;
@@ -365,7 +366,7 @@ int main() {
                st.vw() == 5);
     }
     {
-        Run r(true);
+        Run r(true, true);
         r.buy();
         assert(r.e.rows.empty());
         assert(r.c.d.status.find("SIM BUY") == 0 && r.c.d.plan.empty());
@@ -418,7 +419,7 @@ int main() {
         r.status(19, "Filled", 8, 4.8);
         r.pos(0);
         r.c.step(1900, utc);
-        assert(!r.c.d.active && !r.c.ledger.pending && abs(r.c.ledger.lost - 2.1) < 1e-6);
+        assert(!r.c.d.active && r.c.d.alarm && !r.c.d.exposed && !r.c.ledger.pending && abs(r.c.ledger.lost - 2.1) < 1e-6);
         auto &st = r.c.d.sessions[1];
         assert(st.trades == 1 && st.losses == 1 && !st.incomplete && st.fills.total == 4);
         assert(abs(st.realized + 2.1) < 1e-7);
@@ -508,6 +509,79 @@ int main() {
         assert(first.read(path, utc) && first.lost == 7.5 && !first.pending);
         assert(second.read(path, utc + 86400) && second.lost == 0);
         filesystem::remove(path);
+    }
+    // A single Start must support multiple round trips with one warm feed.
+    for(bool shadow : {true,false}) {
+        Run r(shadow);
+        auto &c=r.c;
+        r.buy();
+        int stream=c.ticks;
+        if(!shadow) {
+            int n=r.e.rows.front().qty;
+            r.status(17,"Filled",n,4.94);
+            r.pos(n);
+            c.step(1030,utc);
+        }
+        r.book(4.82,1100);
+        c.step(1100,utc);
+        if(!shadow) {
+            int n=r.e.rows.back().qty;
+            r.status(18,"Filled",n,4.82);
+            c.step(1150,utc);
+            assert(c.d.exposed && !c.d.alarm && c.ledger.pending && r.e.rows.size()==2);
+            r.pos(0);
+            c.step(1200,utc);
+        }
+        assert(c.d.active && c.warm && !c.d.exposed && !c.qty && c.orders.empty() && !c.ledger.pending);
+        assert(c.d.stats().trades==1 && c.ledger.lost>0 && c.ticks==stream);
+        double lossUsed=c.ledger.lost;
+        r.book(4.93,1300);
+        r.in(99,i(1,stream)+i(2,1)+s(3,i(1,utc)+d(3,4.94)+s(4,"50")),1300);
+        c.step(1300,utc);
+        assert(!c.d.exposed && !c.signal);
+        auto trade=[&](int seconds,double px){
+            uint64_t ms=1000+seconds*1000;
+            r.book(px-.01,ms);
+            c.observe(99,i(1,stream)+i(2,1)+s(3,i(1,utc+seconds)+d(3,px)+s(4,"50")),ms,utc+seconds);
+            c.step(ms,utc+seconds);
+        };
+        trade(10,4.85);
+        trade(20,4.86);
+        assert(c.d.exposed && c.ticks==stream && c.ledger.lost>=lossUsed);
+        assert(count(r.sent.begin(),r.sent.end(),20)==2);
+        if(!shadow) {
+            assert(c.d.firstOrder==19 && r.e.rows.size()==3 && c.ledger.pending);
+            int n=r.e.rows.back().qty;
+            r.status(19,"Filled",n,4.86);
+            r.pos(n);
+            c.step(21100,utc+20);
+        }
+        c.disarm(21200,true);
+        c.step(21300,utc+20);
+        if(!shadow) {
+            r.status(20,"Filled",r.e.rows.back().qty,4.85);
+            r.pos(0);
+            c.step(21400,utc+20);
+        }
+        assert(!c.d.active && c.d.stats().trades==2 && c.d.stats().fills.total==4);
+        assert(c.ledger.lost>lossUsed && !c.ledger.pending && !c.ticks);
+    }
+    {
+        Run r(true);
+        r.buy();
+        r.c.disarm(1100);
+        assert(r.c.d.exposed && r.c.d.stopAfterTrade);
+        r.book(4.82);
+        r.c.step(1120,utc);
+        assert(!r.c.d.active);
+    }
+    {
+        Run r(true);
+        r.buy();
+        r.c.s.cfg.v[kloss]=1;
+        r.book(4.82);
+        r.c.step(1100,utc);
+        assert(!r.c.d.active && r.c.d.status.find("daily loss cap")!=string::npos);
     }
     cout << "Automation scenarios passed\n";
 }

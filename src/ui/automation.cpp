@@ -183,7 +183,9 @@ void StonkerWindow::autoToggle() {
     if (autoConfig.v[kmode] && e.live &&
         MessageBoxA(autoWin,
                     ("Send LIVE orders for " + e.symbol + " on " + e.account + " via " + routeChoice +
-                     "?\nStops run only while stonker and its IBKR feeds work.")
+                     (prefs.stopAfterTrade ? "?\nStop after one trade." :
+                       "?\nContinue placing trades on this ticker until stopped or a limit is reached.") +
+                     "\nStops run only while stonker and its IBKR feeds work.")
                         .c_str(),
                     "Start live automation", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
         return;
@@ -195,6 +197,7 @@ void StonkerWindow::autoToggle() {
     Command c(Op::Watch);
     c.directory = ini.substr(0, ini.find_last_of("\\/") + 1);
     c.config = autoConfig;
+    c.config.stopAfterTrade = prefs.stopAfterTrade;
     c.account = e.account;
     c.live = e.live;
     c.symbol = e.symbol;
@@ -334,7 +337,8 @@ void StonkerWindow::paintAuto() {
               string(shadow   ? "SHADOW"
                      : e.live ? "LIVE"
                               : "PAPER") +
-                  "   /   " + routeChoice + "   /   " + to_string(autoConfig.seconds()) + "s",
+                  "   /   " + routeChoice + "   /   " + to_string(autoConfig.seconds()) + "s" +
+                  ((d.active ? d.stopAfterTrade : prefs.stopAfterTrade) ? "   /   One trade" : "   /   Continuous"),
               shadow   ? blue
               : e.live ? red
                        : gold,

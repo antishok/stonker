@@ -5,13 +5,14 @@
 struct Preferences {
     Advanced advanced;
     bool connect = true, restore = true, arm = false, tray = true, minimized = false, top = false;
-    bool showHalts = true;
+    bool showHalts = true, stopAfterTrade = false;
     int timeout = 3;
     template <class Read> void load(Read read) {
         advanced.load(read);
         auto flag = [&](const char *name, bool fallback) {
             return read(name, fallback ? "1" : "0") == "1";
         };
+        stopAfterTrade = flag("stopAfterTrade", false);
         showHalts = flag("showHalts", true);
         connect = flag("connectOnStartup", true);
         restore = flag("restoreTicker", true);
@@ -27,6 +28,7 @@ struct Preferences {
     }
     template <class Write> void save(Write write) const {
         advanced.save(write);
+        write("stopAfterTrade", std::to_string(stopAfterTrade));
         write("showHalts", std::to_string(showHalts));
         write("connectOnStartup", std::to_string(connect));
         write("restoreTicker", std::to_string(restore));
@@ -38,6 +40,9 @@ struct Preferences {
     }
     void toggle(int id) {
         switch (id) {
+        case 84:
+            stopAfterTrade = !stopAfterTrade;
+            break;
         case 83:
             showHalts = !showHalts;
             break;

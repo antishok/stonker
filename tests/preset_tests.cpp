@@ -19,6 +19,8 @@ int main() {
     pref.load(read);
     assert(pref.connect && pref.restore && pref.tray && !pref.minimized && !pref.top && !pref.arm &&
            pref.deadline(500) == 3500);
+    assert(!pref.stopAfterTrade);
+    pref.toggle(84);
     pref.toggle(72);
     pref.toggle(73);
     pref.toggle(74);
@@ -30,7 +32,7 @@ int main() {
     pref.save([&](string key, string v) { ini[key] = v; });
     Preferences loaded;
     loaded.load(read);
-    assert(loaded.arm && loaded.minimized && loaded.top && !loaded.tray &&
+    assert(loaded.stopAfterTrade && loaded.arm && loaded.minimized && loaded.top && !loaded.tray &&
            loaded.deadline(500) == UINT64_MAX);
     loaded.toggle(73);
     assert(!loaded.restore && !loaded.arm);

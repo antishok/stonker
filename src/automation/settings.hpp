@@ -111,6 +111,7 @@ enum Setting {
 inline constexpr int tabs[] = {0, 11, 22, 32, 40};
 static_assert(sizeof(fields) / sizeof(Field) == tabs[4]);
 struct Config {
+    bool stopAfterTrade = false;
     std::array<double, tabs[4]> v{};
     std::array<bool, tabs[4]> percent{};
     static bool allowance(int k) {
@@ -205,7 +206,7 @@ struct Display {
     std::array<SessionStats, 3> sessions;
     int mode = 0, firstOrder = -1;
     SessionStats &stats() { return sessions[mode]; }
-    bool haltAlert = false;
+    bool haltAlert = false, stopAfterTrade = false;
     bool active = false, exposed = false, alarm = false, shadow = true;
     std::string status = "Idle", metrics, plan, position, filters;
     DecisionLog log;

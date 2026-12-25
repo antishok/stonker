@@ -350,13 +350,12 @@ void StonkerWindow::config() {
         toggle(75, right, 222, "Minimize to tray", pendingPrefs.tray);
         toggle(76, right, 272, "Start minimized", pendingPrefs.minimized);
         toggle(77, right, 322, "Always on top", pendingPrefs.top);
-        label(pad, 370, W - 2 * pad, 24,
-              "Auto-arm requires startup connection and ticker restore. LIVE always asks.",
-              pendingPrefs.arm ? gold : muted, 0);
-        toggle(83, right, 405, "Halt indicators", pendingPrefs.showHalts);
-        box(pad, 405, col, 44, panel, 8);
-        label(pad + 12, 405, col - 113, 44, "Revert ticker after", white, 1);
-        button(78, pad + col - 96, 412, 86, 30,
+        toggle(83, right, 372, "Halt indicators", pendingPrefs.showHalts);
+        label(pad, 377, col, 34, "AUTOMATION", muted, 0);
+        toggle(84, pad, 422, "Stop after trade", pendingPrefs.stopAfterTrade);
+        box(right, 422, col, 44, panel, 8);
+        label(right + 12, 422, col - 113, 44, "Revert ticker after", white, 1);
+        button(78, right + col - 96, 429, 86, 30,
                pendingPrefs.timeout ? to_string(pendingPrefs.timeout) + " sec   v" : "Never   v", blue);
     } else {
         const string names[] = {"Arm", "Auto", "Ticker"};
