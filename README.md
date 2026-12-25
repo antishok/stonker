@@ -1,6 +1,12 @@
-# stonker 0.14.10 | Windows x64
+# stonker 0.14.11 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account with a manual ticket and a separate automation ticker. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.11
+
+Orders shows IBKR fees per order and **Day fees** for all available USD stock executions on the connected account, including orders hidden by a history filter. Each execution ID counts once. A later fee update replaces the earlier amount. In compact rows the fee follows average fill. Three dots indicate missing reports and a + after the daily total indicates incomplete coverage. The total depends on execution history available from TWS. Non-USD fees are not converted.
+
+Automation → Risk includes a fee estimate per side and an optional per-order minimum. All automation modes use estimates for sizing, targets and breakeven. Shadow uses simulated fees and Paper/Live use reported fees for net results. See [automation details](AUTOMATION.md).
 
 ## Changes in 0.14.10
 

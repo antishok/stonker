@@ -50,13 +50,13 @@ inline constexpr const char *automation[] = {
     "Each completed pullback candle must have less volume than the candle before it, starting with the "
     "peak candle.",
     "The forming reversal candle must already have traded more volume than the entire previous candle.",
-    "When below the prior high of day, require this much upside from the buy limit. One R is the limit "
+    "When below the prior high of day, require this much upside from the buy limit. One R includes fees and the limit "
     "minus the stop. Zero disables the check.",
     "Skip a trade when the next whole or half dollar is too close to the buy limit. Enter cents, or "
     "zero to disable.",
     "Fixed risk calculates shares from the budget. Fixed shares and dollars use their respective caps. "
     "All modes enforce every cap.",
-    "Maximum planned loss per trade in dollars. Sizing includes the exit allowance. A gap or missed "
+    "Maximum planned loss per trade in dollars. Sizing includes fees and exit allowance. A gap or missed "
     "fill can cost more.",
     "Maximum whole shares to buy. In Fixed shares mode this is also the requested quantity.",
     "Maximum position value at the buy limit. Fixed dollars uses this amount and rounds down to whole "
@@ -64,20 +64,23 @@ inline constexpr const char *automation[] = {
     "Distance in cents or percent below the pullback low, including the reversal "
     "candle. No stop is sent to IBKR.",
     "Skip trades where the distance from buy limit to stop exceeds this percentage of the limit.",
-    "Limit gross losses from automation for the day. Wins do not restore the budget. Manual trades and "
-    "commissions are excluded.",
+    "Daily loss cap. Shadow includes simulated fees. Broker loss tracking excludes "
+    "commissions. Wins do not restore the budget.",
     "Cents or percent below the bid for each sell limit. Risk sizing uses the stop as reference. A retry "
     "can use a lower bid.",
     "For entry, bid, ask and Last must each be recent. A live price or positive size update "
     "refreshes that side only. A stale bid can delay a local exit.",
     "How long to wait before requesting cancellation of an unfinished order. stonker waits for "
     "confirmation before replacing an exit.",
-    "Target price equals average fill plus this multiple of the original risk per share. At $5 with a "
-    "$4.90 stop, 2R is $5.20.",
+    "Cents per share on every buy and sell. Used for Shadow fees and for sizing, targets and "
+    "breakeven in all modes. Broker P&L uses reported fees.",
+    "Minimum USD commission for each order, including each separate sale. Set both fees to zero "
+    "for the previous planning rules.",
+    "Target covers estimated entry and sale fees plus this multiple of risk including round-trip fees.",
     "Percentage of the original filled shares to sell at the first target. Rounded down, with a minimum "
     "of one share.",
-    "After the target quantity sells, raise the remaining stop to at least the average entry price. "
-    "Excludes fees and slippage.",
+    "After the trim, raise the remaining stop to entry plus estimated fees, rounded up. "
+    "Execution slippage can still cause a loss.",
     "After the target sale, raise the remaining stop to the previous completed entry candle's low "
     "whenever that low is higher.",
     "Exit when MACD crosses below its signal line on a completed one-minute candle.",

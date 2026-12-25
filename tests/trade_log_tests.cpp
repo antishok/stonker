@@ -32,10 +32,15 @@ int main() {
     };
     fee("first", .5, 11.54321);
     exec("first", "100", "100", 4.123456789, 4.123456789, -1);
+    assert(r.fees == .5 && e.dayFees == .5 && !r.feePending());
     exec("first", "100", "100", 4.123456789, 4.123456789, -1);
+    assert(r.fees == .5 && e.dayFees == .5 && !r.feePending());
     exec("second", "250", "350", 4.12, 4.12098765, -1);
+    assert(r.feePending() && e.feesPending);
     fee("second", 1.25, 9.25);
+    assert(r.fees == 1.75 && e.dayFees == 1.75 && !r.feePending());
     fee("second", 1.25, 9.25);
+    assert(r.fees == 1.75 && e.dayFees == 1.75 && !r.feePending());
     assert(r.done && r.filled == 350);
     e.executionRequest = 123456;
     exec("older", "250", "350", 4.12, 4.12098765, e.executionRequest);
@@ -52,6 +57,17 @@ int main() {
     p.pnlReq = 981;
     e.receive(95, i(1, 981) + s(2, "0") + d(3, 22.2) + d(4, 0) + d(5, 22.2), 1100);
     stonkerLog.stop();
+    fee("second", 1.5, 9.0);
+    assert(e.dayFees == 3.25);
+    fee("second", 1.5, 9.0);
+    assert(e.dayFees == 3.25);
+    // A prior day's execution can have the same account and a delayed fee.
+    auto old = i(1, 72) + s(2, "prior") + s(3, "20261223 09:12:13") + s(4, e.account) +
+               s(7, "100") + i(10, 37);
+    e.receive(11, i(1, e.executionRequest) + s(2, contract) + s(3, old), 1200);
+    fee("prior", 7.0, 0.);
+    assert(e.dayFees == 3.25);
+
     ifstream f(file);
     string log((istreambuf_iterator<char>(f)), {});
     f.close();

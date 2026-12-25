@@ -52,7 +52,7 @@ int main() {
     assert(e.rows[1].avg == 4.98 && e.rows[1].filled == 200);
     assert(e.rows[2].avg == 4.92 && e.rows[2].filled == 80 && e.rows[2].status == "Cancelled");
     assert(orderDetails(e.rows[0], 330, [](const string &v){ return int(v.size())*7; })
-               .find("Avg 5.17  Filled 200") == 0);
+               .find("Avg 5.17  Fee ...  Filled 200") == 0);
     vector<int> list{2,1,0};
     sortOrderList(list, e.rows);
     assert((list == vector<int>{0,1,2}));

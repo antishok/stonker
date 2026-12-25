@@ -22,11 +22,13 @@ inline string money(double x) {
 inline string returnText(double pct) {
     return !isfinite(pct) ? "--" : (pct >= .005 ? "+" : "") + fmt(abs(pct) < .005 ? 0 : pct) + "%";
 }
-inline void SessionStats::fill(bool buy, int count, double px, const string &symbol, const string &stamp) {
+inline void SessionStats::fill(bool buy, int count, double px, const string &symbol, const string &stamp, double fee) {
     if (count <= 0 || px <= 0 || !isfinite(px) || (!buy && count > qty)) {
         incomplete = true;
         return;
     }
+    fees += fee;
+    tradeFees += fee;
     double gain = 0;
     if (buy) {
         sessionCost += count * px;

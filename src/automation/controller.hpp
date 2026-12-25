@@ -66,7 +66,7 @@ struct Controller {
         stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.10 execution=";
+        string line = "activation version=0.14.11 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
         line += " route=" + route + " tick=" + fmt(market().tick, 6) +
@@ -104,6 +104,7 @@ struct Controller {
               " bid=" + fmt(market().bid, 6) + " ask=" + fmt(market().ask, 6) +
               " riskBudget=" + fmt(v[krisk], 6) + " dailyRemaining=" + fmt(v[kloss] - ledger.lost, 6) +
               " effectiveBudget=" + fmt(p.budget, 6) + " exitAllowance=" + fmt(p.exitAllowance, 8) +
+              " roundTripFees=" + fmt(2 * s.cfg.fee(p.qty), 8) +
               " riskPerShare=" + fmt(p.perShare, 8) + " byRisk=" + fmt(p.byRisk, 0) + " byValue=" +
               fmt(p.byValue, 0) + " byShares=" + fmt(v[kshares], 0) + " chosen=" + to_string(p.qty) +
               " limitedBy=" + limits + " plannedRisk=" + fmt(p.qty * p.perShare, 8));
@@ -419,13 +420,14 @@ struct Controller {
         log(exit ? "Exit requested" : "Entries off - still managing position");
     }
     void complete(uint64_t now, Stamp utc) {
+        double costs = d.shadow ? d.stats().tradeFees : 0.;
         if (!d.shadow && !ledger.save(false, ledger.lost - reserved + max(0., loss))) {
             d.alarm = true;
             end("Risk file error - reconcile in TWS");
             return;
         }
         if (d.shadow)
-            ledger.lost += max(0., loss);
+            ledger.lost += max(0., loss + costs);
         if (initial) {
             auto &stats = d.stats();
             bool missing = stats.qty || (!d.shadow && any_of(orders.begin(), orders.end(), [&](int oid) {
@@ -434,6 +436,7 @@ struct Controller {
                 }));
             stats.incomplete |= missing;
             audit("closed grossUSD=" + fmt(stats.trade, 8) + " entryCost=" + fmt(stats.tradeCost, 8) +
+                  (d.shadow ? " feesUSD=" + fmt(costs, 8) + " netUSD=" + fmt(stats.trade - costs, 8) : "") +
                   " grossReturn=" + (missing ? "--" : returnText(stats.tradeReturn(0))) +
                   " sessionReturn=" + (stats.incomplete ? "--" : returnText(stats.sessionReturn(0))));
             stats.finish(!missing);
@@ -443,7 +446,9 @@ struct Controller {
             end("Entry closed without fill - check decision log");
             return;
         }
-        string result = "Closed / gross P&L $" + fmt(-loss);
+        string result = "Closed / gross " + money(-loss);
+        if (d.shadow)
+            result += " / fees $" + fmt(costs) + " / net " + money(-loss - costs);
         if (d.stopAfterTrade || failed || !trouble.empty() || d.alarm || d.stats().incomplete ||
             !clean() || e.halts.get(market().con).active() || utc < session ||
             utc >= session + 57600 - 15 || ledger.lost >= s.cfg.v[kloss]) {
@@ -476,8 +481,8 @@ struct Controller {
         qty = count;
         initial = count;
         avg = fill;
-        risk = avg - initialStop;
-        target = avg + risk * s.cfg.v[ktarget];
+        risk = avg - initialStop + s.cfg.costsPerShare(count, count);
+        target = avg + s.cfg.costsPerShare(count, s.cfg.trimShares(count)) + risk * s.cfg.v[ktarget];
         if (changed)
             audit("position shares=" + to_string(count) +
                   (estimated ? " provisionalAvg=" : " avgFill=") + fmt(avg, 8) +
@@ -486,7 +491,7 @@ struct Controller {
             first = now;
             peak = avg;
         }
-        if (risk <= 0)
+        if (avg <= initialStop)
             closeFor("fill-at-or-below-stop");
     }
     // Use cumulative totals, including late executions, and wait for the independent position callback.
@@ -686,7 +691,7 @@ struct Controller {
             d.watch.clear();
             if (d.shadow) {
                 position(p.qty, market().ask, now);
-                d.stats().fill(true, p.qty, market().ask, market().symbol, localStamp(logTime()));
+                d.stats().fill(true, p.qty, market().ask, market().symbol, localStamp(logTime()), s.cfg.fee(p.qty));
                 d.position = "Simulated long   " + to_string(qty) + " shares @ " + price(avg);
                 log("SIM BUY " + to_string(qty) + " @ " + price(avg));
             } else
@@ -710,7 +715,7 @@ struct Controller {
             closeFor(stopKind + "-stop-bid");
         if (first &&
             ((v[kmaxTime] && now - first >= 1000 * v[kmaxTime]) ||
-             (v[kstall] && now - first >= 1000 * v[kstall] && peak < avg + risk * v[kprogress])))
+             (v[kstall] && now - first >= 1000 * v[kstall] && peak < avg + s.cfg.costsPerShare(initial, qty) + risk * v[kprogress])))
             closeFor(v[kmaxTime] && now - first >= 1000 * v[kmaxTime] ? "max-hold" : "no-progress");
         if (!trouble.empty()) {
             alarm(trouble);
@@ -722,7 +727,7 @@ struct Controller {
             return;
         d.position = string(d.shadow ? "SIM   " : "") + to_string(qty) + " shares    Avg " + price(avg) +
                      "    Stop " + price(stop) + "    Target " + price(target) + "    " +
-                     fmt(risk > 0 ? (market().bid - avg) / risk : NAN) + " R";
+                     fmt(risk > 0 ? (market().bid - avg - s.cfg.costsPerShare(initial, qty)) / risk : NAN) + " R";
         if (!settled)
             return;
         if (!market().liveBook() || now - market().bt > v[kage] || halt) {
@@ -738,12 +743,17 @@ struct Controller {
         peak = max(peak, market().bid);
         if (v[kcross] && s.prev >= 0 && s.macd < s.signal)
             closeFor("macd-cross");
-        int trim = max(1, int(floor(initial * v[ktrim] / 100)));
+        int trim = s.cfg.trimShares(initial);
         trimmed = initial - qty >= trim;
         if (trimmed) {
             double previous = stop;
-            if (v[kbe] && avg > stop) {
-                stop = avg;
+            double breakeven = avg + s.cfg.costsPerShare(initial, qty);
+            if (breakeven > avg) {
+                double step = max(market().tick, breakeven >= 1 ? .01 : .0001);
+                breakeven = ceil(breakeven / step - 1e-8) * step;
+            }
+            if (v[kbe] && breakeven > stop) {
+                stop = breakeven;
                 stopKind = "breakeven";
             }
             auto &bars = s.entry.bars;
@@ -770,7 +780,7 @@ struct Controller {
         int count = closing ? qty : min(qty, trim - initial + qty);
         if (d.shadow) {
             logSale(count, market().bid);
-            d.stats().fill(false, count, market().bid, market().symbol, localStamp(logTime()));
+            d.stats().fill(false, count, market().bid, market().symbol, localStamp(logTime()), s.cfg.fee(count));
             loss += (avg - market().bid) * count;
             qty -= count;
             log("SIM SELL " + to_string(count) + " @ " + price(market().bid) + " / " + to_string(qty) +

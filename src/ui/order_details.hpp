@@ -18,6 +18,10 @@ inline void sortOrderList(vector<int> &list, const vector<Row> &rows) {
     });
 }
 
+inline string orderFeeText(const Row &r) {
+    if (r.feePending()) return "...";
+    return r.feeShares > 0 ? "$" + fmt(r.fees) : "--";
+}
 inline bool showOrderCancel(const Row &r) {
     return !r.done && r.client == Engine::client && r.id >= 0;
 }
@@ -39,6 +43,8 @@ string orderDetails(const Row &r, int width, Measure measure) {
         text = std::move(next);
         return true;
     };
+    if ((r.filled > 0 || r.feeShares > 0) && !append("Fee " + orderFeeText(r)))
+        return text;
     if (!append("Filled " + shares(r.filled)) || !append("Left " + shares(r.left)))
         return text;
     if (hasAverage && !r.done && !append(limit))

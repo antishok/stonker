@@ -221,7 +221,15 @@ void StonkerWindow::ticket() {
                         ? "  /  " + (e.symbol.empty() ? string("Ticker") : e.symbol) + " history"
                     : history == 2 ? " only"
                                    : "";
-    heading(ox, ow, "Orders  /  " + to_string(working) + " open" + suffix, list.size(), page, 5);
+    bool pendingFees = e.feesPending || any_of(e.rows.begin(), e.rows.end(),
+                                                [](const Row &r) { return r.feePending(); });
+    string dayFees = e.ready() ? "$" + fmt(e.dayFees) + (pendingFees ? "+" : "") : "--";
+    int headRoom = ow - (l.pages(int(list.size())) > 1 ? 112 : 4);
+    string title = "Orders   Day fees " + dayFees;
+    if (headRoom >= 340) title += "   /  " + to_string(working) + " open";
+    else if (working) title = "Orders (" + to_string(working) + ")   Day fees " + dayFees;
+    if (headRoom >= 445) title += suffix;
+    heading(ox, ow, title, list.size(), page, 5);
     box(ox - 11, 384, 1, H - 432, line);
     bool wide = rh == 32;
     int pr = l.portfolioRows(), ph = l.portfolioRow(), top = l.portfolioTop();
@@ -285,25 +293,25 @@ void StonkerWindow::ticket() {
         } else
             label(pad + pw - action, y, action, ph, "TWS", muted, 0, DT_CENTER);
     }
-    int weight[] = {85, 56, 68, 64, 64, 80, 80, 122, 67};
+    int weight[] = {82, 55, 65, 64, 58, 78, 78, 112, 66, 80};
     if (!wide) {
         weight[0] = 80;
         weight[1] = 54;
         weight[2] = 66;
         weight[7] = 110;
-        weight[3] = weight[4] = weight[5] = weight[6] = weight[8] = 0;
+        weight[3] = weight[4] = weight[5] = weight[6] = weight[8] = weight[9] = 0;
     }
     int total = 0;
     for (int n : weight)
         total += n;
-    int xx[10], sum = 0;
-    for (int j = 0; j < 10; j++) {
+    int xx[11], sum = 0;
+    for (int j = 0; j < 11; j++) {
         xx[j] = ox + sum * (ow - 66) / total;
-        if (j < 9)
+        if (j < 10)
             sum += weight[j];
     }
-    string cols[] = {"Ticker", "Side", "Qty", "Filled", "Left", "Limit", "Avg fill", "Status", "Route"};
-    for (int j = 0; j < 9; j++)
+    string cols[] = {"Ticker", "Side", "Qty", "Filled", "Left", "Limit", "Avg fill", "Status", "Route", "Fees"};
+    for (int j = 0; j < 10; j++)
         if (weight[j])
             label(xx[j], 413, xx[j + 1] - xx[j] - 3, 23, cols[j], muted, 0);
     if (list.empty())
@@ -325,8 +333,8 @@ void StonkerWindow::ticket() {
                          price(r.limit),
                          r.avg > 0 ? price(r.avg) : "--",
                          r.status,
-                         r.route};
-        for (int j = 0; j < 9; j++)
+                         r.route, orderFeeText(r)};
+        for (int j = 0; j < 10; j++)
             if (weight[j])
                 label(xx[j], y, xx[j + 1] - xx[j] - 3, wide ? 32 : 21, data[j],
                       j == 1              ? (r.side == "BUY" ? mint : red)

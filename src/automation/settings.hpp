@@ -55,6 +55,8 @@ inline constexpr Field fields[] = {
     NUM(slip, "Exit allowance", 3, 0, 500),
     INT(age, "Max quote age (ms)", 2500, 250, 10000),
     INT(wait, "Order timeout (ms)", 1500, 250, 15000),
+    NUM(feeCents, "Fee per share per side (c)", .5045, 0, 100),
+    NUM(feeMin, "Minimum fee per order ($)", 0, 0, 100),
     NUM(target, "First target (R)", 1, 0.1, 50),
     INT(trim, "Sell at target (%)", 50, 1, 100),
     YES(be, "Breakeven after trim", 1),
@@ -101,6 +103,8 @@ enum Setting {
     kslip,
     kage,
     kwait,
+    kfeeCents,
+    kfeeMin,
     ktarget,
     ktrim,
     kbe,
@@ -119,6 +123,15 @@ struct Config {
     std::array<bool, tabs[4]> percent{};
     static bool allowance(int k) {
         return k == kbuffer || k == kchase || k == kstop || k == kslip;
+    }
+    double fee(int count) const {
+        return count > 0 ? std::max(v[kfeeMin], count * v[kfeeCents] / 100.) : 0.;
+    }
+    int trimShares(int count) const {
+        return std::max(1, int(std::floor(count * v[ktrim] / 100)));
+    }
+    double costsPerShare(int bought, int sold) const {
+        return bought > 0 && sold > 0 ? fee(bought) / bought + fee(sold) / sold : 0.;
     }
     bool spreadAllowed(double bid, double ask) const {
         if (!(bid > 0 && ask >= bid && std::isfinite(ask)))
@@ -189,6 +202,8 @@ struct SessionStats {
     DecisionLog fills;
     int qty = 0, trades = 0, wins = 0, losses = 0;
     double avg = 0, realized = 0, trade = 0;
+    int group = -1;
+    double fees = 0, tradeFees = 0, lastFees = 0, lastGross = NAN, lastCost = 0;
     double tradeCost = 0, sessionCost = 0, lastReturn = NAN;
     double tradeReturn(double open) const {
         return tradeCost > 0 ? 100 * (trade + open) / tradeCost : NAN;
@@ -197,18 +212,21 @@ struct SessionStats {
         return sessionCost > 0 ? 100 * (realized + open) / sessionCost : NAN;
     }
     bool incomplete = false;
-    void fill(bool buy, int count, double px, const std::string &symbol, const std::string &stamp);
+    void fill(bool buy, int count, double px, const std::string &symbol, const std::string &stamp, double fee = 0);
     void finish(bool closed) {
         if (closed && !qty) {
             lastReturn = tradeReturn(0);
+            lastGross = trade;
+            lastCost = tradeCost;
+            lastFees = tradeFees;
             ++trades;
-            if (trade > 1e-7) ++wins;
-            if (trade < -1e-7) ++losses;
+            if (trade - tradeFees > 1e-7) ++wins;
+            if (trade - tradeFees < -1e-7) ++losses;
         }
         // Transferred shares leave automation with their cost basis.
         if (!closed) sessionCost = std::max(0., sessionCost - qty * avg);
         qty = 0;
-        avg = trade = tradeCost = 0;
+        avg = trade = tradeCost = tradeFees = 0;
     }
 };
 struct Display {

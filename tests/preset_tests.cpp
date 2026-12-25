@@ -15,14 +15,15 @@ int main() {
         r.avg = 4.94;
         r.qty = r.filled = 200;
         r.left = 0;
+        r.feeShares = 200; r.fees = 1.23;
         r.done = true;
         auto measure = [](const string &text) { return int(text.size()) * 7; };
-        const string first = "Avg 4.94  Filled 200  Left 0  SMART";
+        const string first = "Avg 4.94  Fee $1.23  Filled 200  Left 0  SMART";
         const string full = first + "  Limit 4.97";
         assert(orderDetails(r, measure(full), measure) == full);
         assert(orderDetails(r, measure(full) - 1, measure) == first);
         assert(orderDetails(r, measure(first), measure) == first);
-        assert(orderDetails(r, measure(first) - 1, measure) == "Avg 4.94  Filled 200  Left 0");
+        assert(orderDetails(r, measure(first) - 1, measure) == "Avg 4.94  Fee $1.23  Filled 200  Left 0");
         for (int w = MinW; w < 1600; ++w) {
             int width = Layout{w, MinH}.ordersW();
             if (width >= 720)
@@ -37,12 +38,13 @@ int main() {
         }
         r.done = false;
         r.left = r.filled = 100;
-        const string partial = "Avg 4.94  Filled 100  Left 100  Limit 4.97  SMART";
+        const string partial = "Avg 4.94  Fee $1.23  Filled 100  Left 100  Limit 4.97  SMART";
         assert(orderDetails(r, measure(partial) + 66, measure) == partial);
         assert(orderDetails(r, measure(partial) + 65, measure) == partial.substr(0, partial.size()-7));
         r.client = 99;
         assert(orderDetails(r, measure(partial), measure) == partial);
         r.avg = NAN;
+        r.feeShares = 0;
         r.left = 200;
         r.filled = 0;
         assert(orderDetails(r, 330, measure) == "Limit 4.97  Filled 0  Left 200  SMART");

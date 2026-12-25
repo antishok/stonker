@@ -75,6 +75,39 @@ struct Run {
 };
 int main() {
     {
+        Run r(true, true);
+        r.buy();
+        auto &c = r.c;
+        int n = c.qty;
+        assert(n == 111 && abs(c.target - 5.07018) < 1e-8);
+        assert(abs(c.d.stats().fees - .005045 * n) < 1e-8);
+        r.book(4.95);
+        c.disarm(1060, true);
+        c.step(1070, utc);
+        auto &st = c.d.stats();
+        assert(st.lastGross > 0 && st.lastGross < st.lastFees && st.losses == 1);
+        assert(abs(c.ledger.lost - (st.lastFees - st.lastGross)) < 1e-8);
+        assert(abs(st.fees - n*.01009) < 1e-8);
+    }
+    {
+        Config cfg;
+        cfg.v[kfeeMin] = 1;
+        Run r(true, true, cfg);
+        r.buy();
+        assert(r.c.qty == 105);
+        r.book(5.12);
+        r.c.step(1100, utc);
+        r.c.step(1120, utc);
+        assert(abs(r.c.stop - 4.97) < 1e-8);
+        r.book(4.96);
+        r.c.step(1200, utc);
+        assert(r.c.d.stats().lastFees == 3);
+        cfg.v[kfeeCents] = cfg.v[kfeeMin] = 0;
+        Run free(true, true, cfg);
+        free.buy();
+        assert(free.c.qty == 117 && abs(free.c.target - 5.05) < 1e-8);
+    }
+    {
         Config cfg;
         assert(cfg.v[kspreadCents] == 1);
         assert(cfg.set(kspread, "0.8"));
@@ -207,7 +240,7 @@ int main() {
         auto p = r.c.candidate;
         assert(abs(p.low - 4.84) < 1e-7 && abs(p.stop - 4.82) < 1e-7);
         assert(abs(p.trigger - 4.95) < 1e-7 && abs(p.limit - 4.97) < 1e-7);
-        assert(abs(p.perShare - .1741) < 1e-7 && p.qty == 114);
+        assert(abs(p.perShare - .18419) < 1e-7 && p.qty == 108);
         auto &e = r.e;
         e.pos[e.con] = 100;
         e.tick = .0001;
@@ -239,8 +272,8 @@ int main() {
         for (auto &f : fields)
             assert(log.find(" " + string(f.name) + "=") != string::npos);
         for (auto part : {"slip=0.5%", "trigger=4.940000", "buyLimit=4.970000", "pullbackLow=4.840000",
-                          "initialStop=4.830000", "riskBudget=20", "riskPerShare=0.170000",
-                          "limitedBy=riskBudget", "avgFill=4.940000", "target=5.050000",
+                          "initialStop=4.830000", "riskBudget=20", "riskPerShare=0.180090",
+                          "limitedBy=riskBudget", "avgFill=4.940000", "target=5.070180",
                           "reason=first-target", "reason=breakeven-stop-bid", "grossReturn=", "sessionReturn="})
             assert(log.find(part) != string::npos);
         auto match = log.find("fill order=17 side=BUY shares=12");
@@ -554,7 +587,7 @@ int main() {
         r.pos(n - trim);
         r.c.step(1200, utc);
         r.c.step(1300, utc);
-        assert(r.c.stop >= 4.94 && !r.c.closing && r.e.rows.size() == 2 && abs(r.c.risk - .11) < 1e-6);
+        assert(r.c.stop >= 4.96 && !r.c.closing && r.e.rows.size() == 2 && abs(r.c.risk - .12009) < 1e-6);
         r.book(4.93);
         r.c.step(1400, utc);
         assert(r.e.rows.size() == 3);

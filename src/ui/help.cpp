@@ -78,16 +78,16 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
             if (y >= 207 && y < 232 && !d.plan.empty())
                 return "Preview only. Trigger is the breakout price. Limit is the most stonker can pay. "
                        "Estimated risk "
-                       "includes the exit allowance.";
+                       "includes round-trip fees and exit allowance.";
             if (y >= 235 && y < 260 && !d.position.empty())
-                return "Current R measures the bid's gain or loss from the average fill in units of the "
-                       "original risk per share.";
+                return "Current R subtracts estimated fees from the bid gain and divides by the "
+                       "original risk per share including fees.";
             if (y >= 275 && y < 383)
                 return "Automation only, across tickers and monitoring sessions in this mode since "
                        "connecting. "
                        "Session P&L adds realized gains and losses to the open position at the bid. "
-                       "Gross return divides P&L by the cost of all shares bought in that trade or "
-                       "session. Fees excluded.";
+                       "Net subtracts simulated or reported fees and estimates one sale for open shares. "
+                       "Pending means IBKR fees are missing. Returns use gross purchase cost.";
             if (y >= logY && y < logY + logRows * 25 && x < autoWidth - 36) {
                 const auto &log = currentLog();
                 auto row = log.top(logAnchor(), logRows) + (y - logY) / 25;

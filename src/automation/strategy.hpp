@@ -181,11 +181,14 @@ struct Strategy {
         p.budget = min(available, v[krisk]);
         p.exitAllowance = cfg.offset(kslip, p.stop);
         p.perShare = risk + p.exitAllowance;
-        p.byRisk = floor(p.budget / p.perShare);
+        // Both rate and minimum are lower bounds on each side's commission.
+        p.byRisk = max(0., floor(min(p.budget / (p.perShare + 2 * v[kfeeCents] / 100),
+                                      (p.budget - 2 * v[kfeeMin]) / p.perShare) + 1e-9));
         p.byValue = floor(v[kvalue] / p.limit);
         double cap = min(v[kshares], p.byValue);
         if (v[ksize] == 0)
             cap = min(cap, p.byRisk);
+        p.perShare += cfg.costsPerShare(int(cap), int(cap));
         if (cap < 1 || cap * p.perShare > p.budget + 1e-7)
             return block("Risk / size cap");
         p.qty = int(cap);
@@ -207,7 +210,8 @@ struct Strategy {
             return block("Pullback volume");
         if (v[kvolume] && cur.v <= last.v)
             return block("Reversal volume");
-        if (v[kroom] && priorHigh > cur.c && priorHigh - p.limit < risk * v[kroom])
+        if (v[kroom] && priorHigh > cur.c && priorHigh - p.limit < cfg.costsPerShare(p.qty, cfg.trimShares(p.qty)) +
+                (risk + cfg.costsPerShare(p.qty, p.qty)) * v[kroom])
             return block("Insufficient room to HOD");
         if (v[kround] && (floor(cur.c * 2) + 1) / 2 - p.limit < v[kround] / 100)
             return block("Half-dollar resistance");

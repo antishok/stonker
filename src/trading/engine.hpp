@@ -18,7 +18,9 @@ struct Ticket {
     bool manual = false;
 };
 struct Row {
-    int counted = 0;
+    int counted = 0, tradeGroup = -1;
+    double fees = 0, feeShares = 0;
+    bool feePending() const { return filled > feeShares + 1e-7; }
     double countedValue = 0;
     int id = -1, client = -1, con = 0;
     string symbol, side, status, route, stamp, perm;
@@ -195,6 +197,8 @@ struct Engine : Market {
         stonkerLog.add("Automation " + r.symbol + " fill order=" + to_string(r.id) + " side=" + r.side +
                        " shares=" + to_string(count) + " price=" + fmt(px, 8) +
                        " cumulative=" + shares(cumulative) + " average=" + fmt(average, 8));
+        r.tradeGroup = automation.firstOrder;
+        automation.stats().group = r.tradeGroup;
         automation.stats().fill(r.side == "BUY", count, px, r.symbol, autom::localStamp(time(nullptr)));
         r.counted = int(cumulative);
         r.countedValue = value;
@@ -265,7 +269,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.14.10 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.14.11 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -372,6 +376,42 @@ struct Engine : Market {
     vector<Row> rows;
     shared_ptr<TradeLog> tradeLog = make_shared<TradeLog>();
     int executionRequest = 0;
+    double dayFees = 0;
+    bool feesPending = false;
+    string feeDay;
+    // Rebuild from unique execution IDs on broker updates, never on paint. A fee
+    // can arrive before its execution, be revised, or be replayed on reconnect.
+    void refreshFees() {
+        dayFees = 0;
+        feesPending = false;
+        if (feeDay.empty()) feeDay = today;
+        map<string, Row *> permanent;
+        map<pair<int,int>, Row *> local;
+        for (auto &r : rows) {
+            r.fees = r.feeShares = 0;
+            if (!r.perm.empty()) permanent[r.perm] = &r;
+            if (r.id > 0) local[{r.client, r.id}] = &r;
+        }
+        for (const auto &item : tradeLog->reports) {
+            const auto &f = item.second;
+            if (f.identity.empty()) continue;
+            bool current = f.day.size() != 8 || feeDay.empty() || f.day == feeDay;
+            if (!isfinite(f.amount)) {
+                if (current) feesPending = true;
+                continue;
+            }
+            if (current) dayFees += f.amount;
+            Row *r = nullptr;
+            auto p = permanent.find(f.perm);
+            if (p != permanent.end()) r = p->second;
+            else if (auto it = local.find({f.client, f.order}); it != local.end() &&
+                     (f.perm.empty() || it->second->perm.empty())) r = it->second;
+            if (r && r->symbol == f.symbol) {
+                r->fees += f.amount;
+                r->feeShares += f.shares;
+            }
+        }
+    }
     // Request executions after completedOrderEnd so their target rows already exist.
     // Replay enriches historical rows only, never working orders or automation accounting.
     void restoreExecution(wire::Msg &m) {
@@ -419,6 +459,7 @@ struct Engine : Market {
         r.filled = filled;
         if (r.status == "Filled" && r.inferredQty)
             r.qty = filled;
+        refreshFees();
         reportOrder(r, "executionHistory");
     }
     void send(int id, string data = "") { transmit(wire::frame(id, data)); }
@@ -753,6 +794,7 @@ struct Engine : Market {
         Msg m(data);
         if (id == 59) {
             tradeLog->fees(m);
+            refreshFees();
             return;
         }
         if (id == 11) {
@@ -762,8 +804,12 @@ struct Engine : Market {
                 bool replay = executionRequest && m.n(1) == executionRequest;
                 string perm = x.ints[9] ? to_string(x.ints[9]) : "";
                 auto row = find(x.n(1), x.n(10), perm);
+                auto stamp = orderTime(x.t(3));
+                if (!replay && stamp && x.t(3).substr(0, 8) > feeDay)
+                    feeDay = x.t(3).substr(0, 8);
                 tradeLog->execution(x, contract.t(2),
                                     row && !row->source.empty() ? row->source : "existing", replay);
+                refreshFees();
             }
         }
         if (executionRequest && m.n(1) == executionRequest) {
@@ -873,7 +919,7 @@ struct Engine : Market {
             orders = true;
         if (id == 102 && !history) {
             history = true;
-            if (any_of(rows.begin(), rows.end(), [](const Row &r) { return r.restored; })) {
+            if (!rows.empty()) {
                 executionRequest = ++seq;
                 send(7, i(1, executionRequest) + s(2, s(2, account) + s(5, "STK")));
                 stonkerLog.add("Requested execution history for completed orders");
@@ -1115,6 +1161,7 @@ struct Engine : Market {
             }
             if (r->status != "PreSubmitted")
                 r->held.clear();
+            if (!tradeLog->reports.empty()) refreshFees();
             reportOrder(*r, done ? "completedOrder" : "openOrder");
             reconcile(*r);
         }

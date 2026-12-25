@@ -200,6 +200,8 @@ void StonkerWindow::autoToggle() {
                     ("Send LIVE orders for " + e.symbol + " on " + e.account + " via " + routeChoice +
                      (prefs.stopAfterTrade ? "?\nStop after one trade." :
                        "?\nContinue placing trades on this ticker until stopped or a limit is reached.") +
+                     "\nFee estimate for sizing and exits: " + numberText(autoConfig.v[kfeeCents]) +
+                     "c/share per side, $" + numberText(autoConfig.v[kfeeMin]) + " minimum per order." +
                      "\nStops run only while stonker and its IBKR feeds work.")
                         .c_str(),
                     "Start live automation", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
@@ -385,10 +387,30 @@ void StonkerWindow::paintAuto() {
         double open = st.qty ? (market.bid - st.avg) * st.qty : 0;
         bool unknown = pending || st.incomplete;
         box(16, 275, autoWidth - 32, 108, panel, 10);
-        int col = (autoWidth - 52) / 4;
+        bool current = st.tradeCost > 0;
+        double fees = st.fees, tradeFees = current ? st.tradeFees : st.lastFees;
+        bool missing = false, tradeMissing = false;
+        if (!shadow) {
+            for (const auto &r : e.rows) {
+                if (r.source != "automation" || r.counted <= 0) continue;
+                bool unreported = r.feePending() || abs(r.feeShares - r.counted) > 1e-7;
+                missing |= unreported;
+                fees += r.fees;
+                if (r.tradeGroup == st.group) {
+                    tradeMissing |= unreported;
+                    tradeFees += r.fees;
+                }
+            }
+        }
+        double exitFee = d.activeConfig.fee(st.qty);
+        double gross = st.realized + open, net = gross - fees - exitFee;
+        double tradeGross = current ? st.trade + open : st.lastGross;
+        double tradeNet = tradeGross - tradeFees - exitFee;
+        double cost = current ? st.tradeCost : st.lastCost;
+        int col = (autoWidth - 52) / 6;
         auto metric = [&](int n, string title, string value, COLORREF color) {
             label(28 + col * n, 279, col - 4, 20, title, muted, 0);
-            label(28 + col * n, 299, col - 4, 25, value, color, 2);
+            label(28 + col * n, 299, col - 4, 25, value, color, value.size() > 9 ? 0 : 1);
         };
         auto pnl = [&](int n, string title, double amount, bool unavailable) {
             metric(n, title, unavailable ? "--" : money(amount),
@@ -402,30 +424,29 @@ void StonkerWindow::paintAuto() {
                         : "0 shares",
                white);
         pnl(1, "Realized", st.realized, unknown);
-        pnl(2, "Unrealized", open, unknown || stale);
-        pnl(3, "Session P&L", st.realized + open, unknown || stale);
-        string counts = to_string(st.trades) + " closed   /   " + to_string(st.wins) + " wins   /   " +
-                        to_string(st.losses) + " losses   /   " +
+        pnl(2, "Open gross", open, unknown || stale);
+        pnl(3, "Session gross", gross, unknown || stale);
+        metric(4, shadow ? "Sim fees" : "IBKR fees", missing ? "Pending" : "$" + fmt(fees), muted);
+        pnl(5, st.qty ? "Est. net" : "Session net", net, unknown || stale || missing);
+        string counts = to_string(st.trades) + " closed    " + (shadow ? "Net " : "Gross ") +
+                        to_string(st.wins) + "W / " + to_string(st.losses) + "L / " +
                         to_string(st.trades - st.wins - st.losses) + " even";
-        bool current = st.tradeCost > 0;
-        auto showReturn = [&](int x, string title, double pct) {
-            if (unknown || stale)
-                pct = NAN;
-            label(x, 324, (autoWidth - 60) / 2, 22, title + returnText(pct),
-                  !isfinite(pct) || abs(pct) < .005 ? muted
-                  : pct > 0                         ? mint
-                                                    : red,
-                  1);
+        auto returns = [&](double g, double n, double basis, bool waiting) {
+            if (unknown || stale || !(basis > 0)) return string("--");
+            return returnText(100 * g / basis) + " / " +
+                   (waiting ? "pending" : returnText(100 * n / basis));
         };
-        showReturn(28, current ? "Trade return   " : "Last trade return   ",
-                   current ? st.tradeReturn(open) : st.lastReturn);
-        showReturn(28 + col * 2, "Session return   ", st.sessionReturn(open));
-        label(28, 350, autoWidth - 56, 23,
-              counts + "      " +
-                  (unknown ? "Fill data incomplete"
-                   : stale ? "Waiting for fresh bid"
-                           : "Gross USD  /  current connection"),
-              unknown || stale ? gold : muted, 0);
+        int half = (autoWidth - 56) / 2;
+        label(28, 324, half, 22, string(current ? "Trade" : "Last") + " gross / net  " +
+              returns(tradeGross, tradeNet, cost, tradeMissing), white, 0);
+        label(28 + half, 324, half, 22, "Session gross / net  " +
+              returns(gross, net, st.sessionCost, missing), white, 0);
+        string detail = unknown ? "Fill data incomplete" : stale ? "Waiting for fresh bid"
+                        : !isfinite(tradeGross) ? "" : string(current ? "Trade" : "Last") +
+                          "  " + money(tradeGross) + " / " +
+                          (tradeMissing ? "pending" : money(tradeNet));
+        label(28, 350, half, 23, counts, muted, 0);
+        label(28 + half, 350, half, 23, detail, unknown || stale ? gold : white, 0);
         const auto &log = currentLog();
         int top = log.top(logAnchor(), logRows);
         int behind = log.bottom(logRows) - top;
@@ -444,11 +465,11 @@ void StonkerWindow::paintAuto() {
         label(380, 398, autoWidth - 402, 22, e.ready() ? e.broker.label(now) : "Offline",
               e.broker.fresh(now) ? mint : gold, 0, DT_RIGHT);
         label(20, 430, autoWidth - 40, 24,
-              logTab ? "Local     Ticker       Side  Shares  Price      P&L        Left"
+              logTab ? "Local     Ticker       Side  Shares  Price      Gross      Left"
                      : "Decision log  /  local time",
               muted, logTab ? 5 : 0);
         if (logTab)
-            label(autoWidth - 137, 430, 95, 24, "Return", muted, 5, DT_RIGHT);
+            label(autoWidth - 137, 430, 95, 24, "Gross %", muted, 5, DT_RIGHT);
         if (log.lines->empty())
             label(20, logY, autoWidth - 50, 24,
                   logTab ? "No fills in this mode yet." : "No decisions yet.", muted, 1);
@@ -471,7 +492,7 @@ void StonkerWindow::paintAuto() {
             "", "Entry uses trades. Set watch timeout to 0 to keep watching.",
             "MACD 12/26/9 and EMA use completed 1-minute bars. HOD starts at 04:00 ET.",
             "All sizing modes enforce risk, value and share caps. Stops run locally.",
-            "R = fill minus initial stop. Trailing starts after the first scale-out."};
+            "R includes estimated fees. Trailing starts after the first scale-out."};
         label(20, 53, 620, 30, help[autoTab], blue, 0);
     }
     label(20, autoHeight - 91, autoWidth - 40, 30,

@@ -1,4 +1,4 @@
-# stonker 0.14.10 · Pullback automation
+# stonker 0.14.11 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -10,7 +10,7 @@ This is an experimental build. The Windows binary was cross-compiled. Automated 
 4. **Stop** ends monitoring, or requests cancellation of the unfilled part of an entry. A filled position stays managed. **Exit all** requests a managed exit. **Take over** ends local management and leaves any working orders in place. Immediately check TWS for outstanding orders and shares. Closing the popup just hides it.
 5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
 
-Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It omits latency, queue position, fees and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
+Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It estimates fees and omits latency, queue position and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
 
 ## Checking settings during automation
 
@@ -46,20 +46,28 @@ With the timer off, stonker continues evaluating new setups until you stop it, i
 - **Preview** shows a possible trade, even when a filter blocks entry. **SIM BUY** and **SIM SELL** are simulated fills. **PAPER** or **LIVE** followed by **BUY sent** or **SELL sent** means an order was submitted. Check the order and position for fills.
 - Scroll the decision log with the wheel or scrollbar. It keeps 500 entries across activations on the current connection. Scroll to the bottom to follow new rows. Hover over a clipped row for the full message when tooltips are enabled.
 
+## Commission settings
+
+Under **Risk**, Fee per share per side defaults to **0.5045 cents** ($0.005045). Minimum fee per order defaults to **$0**. Each buy or sale costs the larger of the minimum and shares times the rate. A 1,000-share buy followed by two 500-share sales costs $10.09 at the defaults. This estimate applies to existing INI files without these settings. Set both fields to zero to disable simulated fees and fee adjustments to planning. Reported broker fees remain visible.
+
+All modes use this model before entering a trade. Fixed risk sizing reserves the entry and a single full exit plus the exit allowance. The first target includes the entry fee per share and the target sale fee per share, plus the chosen multiple of risk. One R includes the fill-to-initial-stop distance and round-trip fees. The breakeven stop covers estimated entry and exit costs for remaining shares and rounds up to a valid tick. A gap or execution below the stop can still produce a loss.
+
 ## Automation performance
 
-The monitor tracks gross USD results for the current connection. Shadow, Paper and Live each have their own totals and execution history. Changing tickers or restarting monitoring preserves them. Disconnecting resets them. Manual orders are excluded.
+The monitor tracks gross and net USD results for the current connection. Shadow, Paper and Live each have their own totals and execution history. Changing tickers or restarting monitoring preserves them. Disconnecting resets them. Manual orders are excluded.
 
-- **Auto position** shows the shares under automation and their weighted average fill. **Unrealized** marks the remaining shares at the bid. A stale bid or halt hides that value and the combined total.
-- **Realized** includes partial sales at their fill price minus the average entry price. **Session P&L** adds realized and unrealized results before fees. A trade counts once when it closes, including any scale-outs. A takeover ends tracking of the open quantity and leaves earlier realized results intact.
+- **Auto position** shows the shares under automation and their weighted average fill. **Open gross** marks the remaining shares at the bid. A stale bid or halt hides that value and the combined total.
+- **Realized** includes partial sales at their fill price minus the average entry price. **Session gross** adds realized and unrealized results before fees. A trade counts once when it closes, including any scale-outs. A takeover ends tracking of the open quantity and leaves earlier realized results intact.
 - **Executions** shows up to 500 fill updates for this mode. Each row lists local time, symbol, side, shares, price, realized P&L for that sale and remaining shares. A broker update can combine fills. The price is the incremental average derived from cumulative quantity and value. An order submission by itself adds no row.
 - Switch to **Decisions** to review setups and rejections. Enlarge or maximize the window to see more rows. Each view keeps its own scroll position.
 
-## Gross returns
+Shadow charges each simulated order, counts wins after fees and uses net losing trades for the daily cap. Paper and Live show actual IBKR fees on automation executions only. While waiting for fees the monitor shows Pending and leaves net values unavailable. Broker win counts and the broker daily loss ledger remain gross. The main Orders panel includes manual and automated broker orders and excludes Shadow.
+
+## Gross and net returns
 
 The Monitor shows the current trade return while holding shares and the last completed trade return while flat. The final sale in Executions shows the return for the whole trade. Earlier sales show realized dollars for that sale.
 
-Trade return divides realized P&L from all sales plus unrealized P&L at the current bid by the cost of all shares bought for the trade. Session return uses the same calculation across all automated trades in the current mode since connecting. It measures gross P&L per dollar bought, so reusing capital counts each purchase. Shares handed over to manual control leave the calculation at their original cost. Fees are excluded. Missing data can make returns unavailable.
+Trade return divides realized P&L from all sales plus unrealized P&L at the current bid by the cost of all shares bought for the trade. Session return uses the same calculation across all automated trades in the current mode since connecting. It measures gross P&L per dollar bought, so reusing capital counts each purchase. Shares handed over to manual control leave the calculation at their original cost. Net return subtracts fees using the same purchase cost as denominator. Open net P&L also estimates one more order to liquidate the position. The fee column includes only fees already incurred. Missing data can make returns unavailable.
 
 For example, buying 182 shares at $0.7393 and selling 91 each at $0.7690 and $0.8078 gives $8.9362 gross on $134.5526 of purchases, or +6.64%. Calculations use unrounded amounts.
 
@@ -95,9 +103,9 @@ One activation watches one ticker and manages one position at a time. To watch a
 
 All automated orders are ordinary outside-hours DAY limits. No stop, stop-limit, bracket or trailing order is submitted to IBKR. The initial stop is the pullback low minus its buffer. A live bid or eligible trade at or below the stop latches the exit. stonker prices a sell from the fresh bid minus the exit allowance. A sell limit can remain unfilled. The allowance is per order and further attempts use the new bid.
 
-Position size is bounded by share cap, dollar cap and dollar risk. Fixed risk divides the smaller of remaining daily and per-trade budget by the entry limit minus stop plus exit allowance. Fixed shares and fixed dollars use the corresponding cap as the requested size and skip if the risk budget would be exceeded. The daily cap counts gross losing trades, without commissions or manual trading. Gains do not replenish it. Actual losses can exceed these estimates.
+Position size is bounded by share cap, dollar cap and dollar risk. Fixed risk selects the largest size that fits both budgets including the limit-to-stop distance, exit allowance and estimated fees. Fixed shares and fixed dollars use the corresponding cap as the requested size and skip if the risk budget would be exceeded. The daily cap excludes manual trades. It counts Shadow losses after simulated fees and broker losses before fees. Gains do not replenish it. Actual losses can exceed these estimates.
 
-The first target uses average fill minus the original stop as 1R. The target sale rounds down to whole shares with a minimum of one. After that quantity fills the stop can rise to breakeven and trail the previous candle low. Optional time, MACD cross and no-progress exits operate on the remainder. Progress is measured by the highest observed bid relative to entry. stonker starts a session exit at **19:59:45 ET**. The clock gate has no holiday or early-close calendar and does not guarantee a flat account.
+The first target uses the fee-adjusted risk described above. The target sale rounds down to whole shares with a minimum of one. After that quantity fills the stop can rise to breakeven and trail the previous candle low. Optional time, MACD cross and no-progress exits operate on the remainder. Progress is measured by the highest observed bid relative to entry after estimated fees. stonker starts a session exit at **19:59:45 ET**. The clock gate has no holiday or early-close calendar and does not guarantee a flat account.
 
 - Entry timeout requests cancellation once. No blind entry retry. stonker reconciles cumulative fills, terminal status and account position before a replacement exit. A cancel notice alone does not prove cancellation. If a stop triggers during an unfinished buy or trim, stonker waits for cancellation and reconciliation. Protection can be delayed during that wait.
 - A trim or full exit has up to four submissions per phase. Replacement requires a terminal prior order and matched shares. Rejected exits, missing cancellation confirmations and mismatches need review in TWS. Other orders in the same stock can block management. Avoid changing the position in another client during automation.

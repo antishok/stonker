@@ -35,6 +35,9 @@ inline string brokerText(string text, const string &account) {
 struct TradeLog {
     struct Report {
         string identity, fill, fees, emitted;
+        string perm, symbol, day;
+        int order = -1, client = -1;
+        double amount = NAN, shares = 0;
         void emitFees() {
             if (identity.empty() || fees.empty() || emitted == fees) return;
             stonkerLog.add("BrokerFees " + identity + fees);
@@ -46,6 +49,7 @@ struct TradeLog {
         string key = m.t(1);
         if (key.empty()) return;
         auto &r = reports[key];
+        r.amount = m.t(3) == "USD" ? m.real(2) : NAN;
         r.fees = " commissionAndFees=" + logNumber(m.real(2)) + " currency=" + m.t(3) +
                  " brokerRealizedPnL=" + logNumber(m.real(4));
         r.emitFees();
@@ -63,6 +67,12 @@ struct TradeLog {
             return;
         }
         auto &r = reports[key];
+        r.perm = x.ints[9] ? to_string(x.ints[9]) : "";
+        r.order = x.ints.count(1) ? x.n(1) : -1;
+        r.client = x.n(10);
+        r.symbol = symbol;
+        r.day = x.t(3).substr(0, 8);
+        r.shares = decimal(x.t(7), 0);
         if (r.fill != details) {
             r.identity = identity;
             r.fill = details;
