@@ -45,6 +45,7 @@ void StonkerWindow::showAuto() {
             SendMessage(child, WM_SETFONT, (WPARAM)fonts[1], 0);
             return child;
         };
+        decisionScroll = control("SCROLLBAR", "", 112, 622, 300, 17, 150, SBS_VERT);
         const char *titles[] = {"Monitor", "Entry",    "Filters",   "Risk", "Exit",    "Start  /  F6",
                                 "Buy now", "Exit all", "Take over", "Save", "Discard", "Acknowledge"};
         for (int j = 0; j < 12; j++) {
@@ -71,7 +72,9 @@ void StonkerWindow::showAuto() {
                     while (getline(items, item, '|'))
                         SendMessageA(autoFields[i], CB_ADDSTRING, 0, (LPARAM)item.c_str());
                 }
-                if (!autoConfig.set(i, readIni("auto." + string(f.name), numberText(f.initial))))
+                auto saved = readIni("auto." + string(f.name), i == ktimeout ? "" : numberText(f.initial));
+                if (!(i == ktimeout ? autoConfig.loadWatch(saved, readIni("auto.timeout", "0"))
+                                    : autoConfig.set(i, saved)))
                     autoConfig.v[kmode] = 0;
             }
         resetAuto();
@@ -84,6 +87,7 @@ void StonkerWindow::showAuto() {
 }
 void StonkerWindow::autoPage(int page) {
     autoTab = page;
+    ShowWindow(decisionScroll, page ? SW_HIDE : SW_SHOW);
     for (int i = 0; i < 40; i++) {
         bool visible = page && i >= tabs[page - 1] && i < tabs[page];
         ShowWindow(autoLabels[i], visible ? SW_SHOW : SW_HIDE);
@@ -216,6 +220,12 @@ void StonkerWindow::autoAction(int id) {
     resetAuto();
     autoPage(0);
 }
+void StonkerWindow::scrollDecisions(int top) {
+    const auto &log = e.automation.log;
+    decisionAnchor = top >= log.bottom() ? 0 : log.total - log.lines->size() + max(0, top) + 1;
+    hideHelp();
+    InvalidateRect(autoWin, nullptr, FALSE);
+}
 void StonkerWindow::paintAuto() {
     PAINTSTRUCT ps;
     auto out = BeginPaint(autoWin, &ps);
@@ -239,23 +249,38 @@ void StonkerWindow::paintAuto() {
                        : gold,
               3);
         box(16, 103, 626, 165, panel, 12);
-        label(28, 110, 602, 32, d.status, d.alarm ? red : d.active ? mint : white, 2);
+        label(28, 110, 602, 32, d.status, d.alarm ? red : d.active ? mint : white,
+              d.status.size() > 46 ? 1 : 2);
         label(28, 149, 602, 24,
               d.metrics.empty() ? "Extended hours   /   1-minute trend   /   One entry per activation"
                                 : d.metrics,
               white, 0);
         label(28, 178, 602, 24, d.filters, muted, 0);
-        label(28, 207, 602, 24, d.plan, gold, 0);
-        label(28, 235, 602, 24, d.position, mint, 1);
-        label(20, 275, 300, 22, "DECISION LOG   /   LOCAL TIME", muted, 0);
+        label(28, 207, 602, 24, d.feed.empty() ? d.plan : d.feed, gold, 0);
+        label(28, 235, 602, 24, d.watch.empty() ? d.position : d.watch, mint, 1);
+        const auto &log = d.log;
+        int top = log.top(decisionAnchor);
+        int behind = log.bottom() - top;
+        if (!behind)
+            decisionAnchor = 0;
+        SCROLLINFO si{sizeof(SCROLLINFO), SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL,
+                      0, max(0, int(log.lines->size()) - 1), 6, top};
+        SetScrollInfo(decisionScroll, SB_CTL, &si, TRUE);
+        label(20, 275, 300, 22, behind ? "DECISION LOG   /   " + to_string(behind) + " newer"
+                                       : "DECISION LOG   /   LOCAL TIME", behind ? gold : muted, 0);
         auto now = GetTickCount64();
         label(325, 275, 307, 22, e.ready() ? e.broker.label(now) : "Offline",
               e.broker.fresh(now) ? mint : gold, 0, DT_RIGHT);
-        for (int i = 0; i < 6; ++i)
-            label(20, 300 + i * 25, 616, 24, d.log[i], i == 5 ? white : muted, 5);
+        for (int i = 0; i < 6 && top + i < int(log.lines->size()); ++i) {
+            const auto &row = (*log.lines)[top + i];
+            auto color = row.find("SIM BUY ") != string::npos ? mint
+                       : row.find("SIM SELL ") != string::npos ? gold
+                       : top + i + 1 == int(log.lines->size()) ? white : muted;
+            label(20, 300 + i * 25, 598, 24, row, color, 5);
+        }
     } else {
         const char *help[] = {
-            "", "Entry uses trades. Longer candles need a longer lookback and timeout.",
+            "", "Entry uses trades. Set watch timeout to 0 to keep watching.",
             "MACD 12/26/9 and EMA use completed 1-minute bars. HOD starts at 04:00 ET.",
             "All sizing modes enforce risk, value and share caps. Stops run locally.",
             "R = fill minus initial stop. Trailing starts after the first scale-out."};
@@ -281,6 +306,37 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (!p)
         return DefWindowProcA(h, m, w, l);
     switch (m) {
+    case WM_MOUSEWHEEL: {
+        POINT pt{short(LOWORD(l)), short(HIWORD(l))};
+        ScreenToClient(h, &pt);
+        if (!p->autoTab && pt.x >= 16 && pt.x < 642 && pt.y >= 275 && pt.y < 450) {
+            p->autoWheel += GET_WHEEL_DELTA_WPARAM(w);
+            int steps = p->autoWheel / WHEEL_DELTA;
+            p->autoWheel %= WHEEL_DELTA;
+            if (steps)
+                p->scrollDecisions(p->e.automation.log.top(p->decisionAnchor) - steps * 3);
+        }
+        return 0;
+    }
+    case WM_VSCROLL: {
+        if ((HWND)l != p->decisionScroll)
+            return 0;
+        const auto &log = p->e.automation.log;
+        int top = log.top(p->decisionAnchor);
+        switch (LOWORD(w)) {
+        case SB_LINEUP: --top; break;
+        case SB_LINEDOWN: ++top; break;
+        case SB_PAGEUP: top -= 6; break;
+        case SB_PAGEDOWN: top += 6; break;
+        case SB_TOP: top = 0; break;
+        case SB_BOTTOM: top = log.bottom(); break;
+        case SB_THUMBTRACK:
+        case SB_THUMBPOSITION: top = HIWORD(w); break;
+        default: return 0;
+        }
+        p->scrollDecisions(top);
+        return 0;
+    }
     case WM_CLOSE:
         ShowWindow(h, SW_HIDE);
         return 0;

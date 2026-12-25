@@ -74,6 +74,67 @@ struct Run {
 };
 int main() {
     {
+        Config settings;
+        assert(settings.v[ktimeout] == 0);
+        assert(settings.loadWatch("", "120") && settings.v[ktimeout] == 0);
+        assert(settings.loadWatch("", "600") && settings.v[ktimeout] == 600);
+        assert(settings.loadWatch("120", "600") && settings.v[ktimeout] == 120);
+        assert(!settings.set(ktimeout, "-1") && settings.set(ktimeout, "0"));
+    }
+    for (bool shadow : {true, false}) {
+        Run r(shadow);
+        r.history();
+        r.c.step(601000, utc + 600);
+        assert(r.c.d.active && r.c.d.watch.find("timer off") != string::npos);
+        r.c.s.cfg.v[ktimeout] = 601;
+        r.c.step(601500, utc + 600);
+        assert(r.c.d.active && r.c.d.watch.find("1s left") != string::npos);
+        r.c.step(602000, utc + 601);
+        assert(!r.c.d.active && r.c.d.status.find("watch timer expired") != string::npos);
+        assert(r.e.rows.empty());
+    }
+    {
+        Run r(true);
+        r.c.step(22000, utc + 21);
+        assert(!r.c.d.active && r.c.d.status.find("history") != string::npos);
+    }
+    {
+        Run r(true);
+        r.history();
+        r.tick(4.90);
+        r.c.step(1020, utc);
+        assert(r.c.d.plan.find("Preview") == 0 && !r.c.d.exposed);
+        auto total = r.c.d.log.total;
+        r.e.at = 4000;
+        r.c.step(4000, utc + 3);
+        assert(r.c.d.feed.find("bid trade") != string::npos && r.c.d.plan.empty());
+        assert(r.c.d.log.total == total && r.c.d.active);
+        r.book(4.93, 4010);
+        r.c.lastTrade = 4010;
+        r.c.step(4010, utc);
+        assert(r.c.d.feed.empty() && r.c.d.log.total == total);
+        auto check = [&](int k, double limit, string reason) {
+            double saved = r.c.s.cfg.v[k];
+            r.c.s.cfg.v[k] = limit;
+            auto plan = r.c.s.evaluate(4.93, 4.94, .01, 100, 5.02);
+            assert(plan.reason == reason && plan.detail.find("%") != string::npos);
+            r.c.s.cfg.v[k] = saved;
+        };
+        check(krun, 99, "Run too small");
+        check(kdepth, 1, "Pullback too deep");
+        check(kdistance, 1, "Stop too far");
+    }
+    {
+        DecisionLog log;
+        for (int n = 0; n < 500; ++n)
+            log.append(to_string(n));
+        auto snapshot = log;
+        assert(log.top(0) == 494 && log.top(51) == 50);
+        log.append("500");
+        assert(log.lines->size() == 500 && log.top(51) == 49 && log.top(1) == 0);
+        assert(snapshot.lines->front() == "0" && log.lines->front() == "1");
+    }
+    {
         Run r(true);
         r.e.halts.watch(r.e.feed, r.e.con, r.e.symbol);
         r.in(45, i(1, r.e.feed) + i(2, 49) + d(3, 2));
@@ -115,9 +176,16 @@ int main() {
         Run r(true);
         r.buy();
         assert(r.e.rows.empty());
+        assert(r.c.d.status.find("SIM BUY") == 0 && r.c.d.plan.empty());
         r.book(4.8);
         r.c.step(1030, utc);
         assert(!r.c.d.active && r.c.loss > 0 && r.e.rows.empty());
+        auto &lines = *r.c.d.log.lines;
+        assert(lines[lines.size()-2].find("SIM SELL") != string::npos);
+        assert(r.c.d.position == "Simulation flat");
+        auto count = r.c.d.log.total;
+        r.c.start(r.cfg, "SMART", 20000, utc + 19);
+        assert(r.c.d.log.total > count && r.c.d.active);
     }
     {
         Run r;

@@ -133,7 +133,10 @@ class StonkerWindow {
     static LRESULT CALLBACK tipProc(HWND, UINT, WPARAM, LPARAM);
 
     HWND autoWin = nullptr, autoFields[40]{}, autoLabels[40]{}, autoButtons[12]{};
-    int autoTab = 0;
+    int autoTab = 0, autoWheel = 0;
+    HWND decisionScroll = nullptr;
+    uint64_t decisionAnchor = 0;
+    void scrollDecisions(int top);
     bool autoDirty = false, autoLoading = false;
     autom::Config autoConfig;
     string autoError;

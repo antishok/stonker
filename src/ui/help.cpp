@@ -67,14 +67,20 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
             if (y >= 178 && y < 203)
                 return "Spread is measured against the bid. Retracement is the percentage of the "
                        "preceding run given back. Loss used excludes the current reservation.";
+            if (y >= 207 && y < 232 && !d.feed.empty())
+                return "Still watching. Entry needs recent bid, ask and Last updates. Check Max quote "
+                       "age on Risk. Last trades must also be within two seconds of broker time.";
             if (y >= 207 && y < 232 && !d.plan.empty())
-                return "Trigger is the breakout price. Limit is the most stonker can pay. Estimated risk "
+                return "Preview only. Trigger is the breakout price. Limit is the most stonker can pay. Estimated risk "
                        "includes the exit allowance.";
             if (y >= 235 && y < 260 && !d.position.empty())
                 return "Current R measures the bid's gain or loss from the average fill in units of the "
                        "original risk per share.";
-            if (y >= 300 && y < 450)
-                return d.log[(y - 300) / 25];
+            if (y >= 300 && y < 450 && x < 622) {
+                auto row = d.log.top(decisionAnchor) + (y - 300) / 25;
+                if (row < int(d.log.lines->size()))
+                    return (*d.log.lines)[row];
+            }
         }
         return {};
     }

@@ -66,13 +66,16 @@ struct Controller {
     Plan candidate;
     bool signal = false;
     function<time_t()> logTime = [] { return time(nullptr); };
-    void log(string x) {
-        if (x.empty() || d.status == x)
+    string lastReason;
+    void log(string x, const string &detail = {}) {
+        if (x.empty())
             return;
+        d.status = detail.empty() ? x : x + "   " + detail;
+        if (lastReason == x)
+            return;
+        lastReason = x;
         d.haltAlert = false;
-        d.status = x;
-        stonkerLog.add("Automation " + e.symbol + " " + x);
-        move(d.log.begin() + 1, d.log.end(), d.log.begin());
+        stonkerLog.add("Automation " + e.symbol + " " + d.status);
         time_t now = logTime();
         tm t{};
 #ifdef _WIN32
@@ -82,7 +85,7 @@ struct Controller {
 #endif
         char stamp[16];
         strftime(stamp, sizeof stamp, "%H:%M:%S ", &t);
-        d.log.back() = stamp + x;
+        d.log.append(stamp + e.symbol + "  " + d.status);
     }
     void alarm(string reason) {
         d.alarm = true;
@@ -91,6 +94,9 @@ struct Controller {
     void end(string reason) {
         d.active = false;
         d.exposed = false;
+        d.watch.clear();
+        d.feed.clear();
+        d.plan.clear();
         manual = false;
         log(reason);
         if (ticks && e.ready())
@@ -106,7 +112,10 @@ struct Controller {
     void start(Config cfg, string venue, uint64_t now, Stamp utc) {
         if (d.active)
             return;
+        auto historyLog = std::move(d.log);
         d = Display{};
+        d.log = std::move(historyLog);
+        lastReason.clear();
         d.shadow = !cfg.v[kmode];
         if (!cfg.valid() || !e.allowArm() || !e.liveBook() || !e.con || !clean() ||
             !contains(e.venues, venue) || venue.find(',') != string::npos) {
@@ -161,7 +170,7 @@ struct Controller {
         buffer.clear();
         candidate = {};
         d.active = true;
-        log("Loading candles and live trades");
+        log(string(d.shadow ? "Shadow" : e.live ? "Live" : "Paper") + " - loading candles and trades");
         using namespace wire;
 
         auto contract = wire::s(2, stock(e.symbol, "SMART", e.con));
@@ -300,7 +309,7 @@ struct Controller {
             return;
         }
         orders.push_back(order);
-        log(string(buy ? "Buy " : "Sell ") + to_string(count) + " @ " + price(px));
+        log(string(e.live ? "LIVE " : "PAPER ") + (buy ? "BUY sent " : "SELL sent ") + to_string(count) + " @ " + price(px));
     }
     void cancel(uint64_t now) {
         if (order < 0 || cancelling)
@@ -335,6 +344,7 @@ struct Controller {
         }
         if (d.shadow)
             ledger.lost += max(0., loss);
+        d.position = d.shadow ? "Simulation flat" : "Flat";
         end(!initial ? "Entry closed without fill - check decision log"
                      : "Finished / gross P&L $" + fmt(-loss));
     }
@@ -454,10 +464,19 @@ struct Controller {
                 d.haltAlert = halt;
                 return;
             }
-            if (now - armed >= v[ktimeout] * 1000 || (!warm && now - armed > 20000)) {
-                end("Monitoring timed out");
+            if (!warm && now - armed > 20000) {
+                end("Stopped - candle history did not load in 20s");
                 return;
             }
+            if (v[ktimeout] > 0 && now - armed >= v[ktimeout] * 1000) {
+                end("No entry in " + to_string(int(v[ktimeout])) + "s - watch timer expired");
+                return;
+            }
+            d.watch = "Watching / ";
+            d.watch += v[ktimeout] > 0
+                           ? to_string(int(v[ktimeout]) - int((now - armed) / 1000)) + "s left"
+                           : "watch timer off";
+            d.watch += d.shadow ? " / simulated trades only" : " / no order sent";
             if (!warm || !lastTrade) {
                 if (warm && now - armed > 10000)
                     log("No fresh Last trades - check tick permissions and IBKR clock");
@@ -465,9 +484,16 @@ struct Controller {
             }
             if (!fresh(now) || now - lastTrade > v[kage] || utc - s.latest > 2 || utc < s.latest - 1) {
                 signal = manual = false;
-                log("Waiting for fresh book and trades");
+                d.plan.clear();
+                string missing;
+                if (now - e.bt > v[kage]) missing += " bid";
+                if (now - e.at > v[kage]) missing += " ask";
+                if (now - lastTrade > v[kage] || utc - s.latest > 2 || utc < s.latest - 1)
+                    missing += " trade";
+                d.feed = "Entry paused - waiting for fresh" + missing;
                 return;
             }
+            d.feed.clear();
             if (manual) {
                 manual = false;
                 candidate = s.evaluate(e.bid, e.ask, e.tick, v[kloss] - ledger.lost, prior, true);
@@ -475,12 +501,13 @@ struct Controller {
             }
             auto &p = candidate;
             d.plan = p.trigger
-                         ? "Trigger " + price(p.trigger) + "    Limit " + price(p.limit) + "    Stop " +
-                               price(p.stop) + "    " + to_string(p.qty) + " shares    Risk $" +
-                               fmt(p.qty * (p.limit - p.stop + v[kslip] / 100))
+                         ? "Preview   Trigger " + price(p.trigger) + "   Limit " + price(p.limit) +
+                               "   Stop " + price(p.stop) +
+                               (p.qty ? "   " + to_string(p.qty) + " sh   Risk $" +
+                                            fmt(p.qty * (p.limit - p.stop + v[kslip] / 100)) : "")
                          : "";
             if (!signal) {
-                log(p.reason);
+                log(p.reason, p.detail);
                 return;
             }
             signal = false;
@@ -506,9 +533,12 @@ struct Controller {
                 return;
             }
             d.exposed = true;
+            d.plan.clear();
+            d.watch.clear();
             if (d.shadow) {
                 position(p.qty, e.ask, now);
-                log("Shadow fill @ " + price(avg));
+                d.position = "Simulated long   " + to_string(qty) + " shares @ " + price(avg);
+                log("SIM BUY " + to_string(qty) + " @ " + price(avg));
             } else
                 submit(true, p.qty, p.limit, now);
             return;
@@ -538,7 +568,9 @@ struct Controller {
         if (closing && order >= 0 && !exiting)
             cancel(now);
         bool settled = reconcile(now);
-        d.position = to_string(qty) + " shares    Avg " + price(avg) + "    Stop " + price(stop) +
+        if (!d.active)
+            return;
+        d.position = string(d.shadow ? "SIM   " : "") + to_string(qty) + " shares    Avg " + price(avg) + "    Stop " + price(stop) +
                      "    Target " + price(target) + "    " +
                      fmt(risk > 0 ? (e.bid - avg) / risk : NAN) + " R";
         if (!settled)
@@ -582,10 +614,11 @@ struct Controller {
         if (d.shadow) {
             loss += (avg - e.bid) * count;
             qty -= count;
+            log("SIM SELL " + to_string(count) + " @ " + price(e.bid) +
+                " / " + to_string(qty) + " left");
+            d.position = qty ? "Simulated long   " + to_string(qty) + " shares" : "Simulation flat";
             if (!qty)
                 complete();
-            else
-                log("Shadow trim @ " + price(e.bid));
             return;
         }
         auto ticket = e.plan(1, to_string(count), false, fmt(v[kslip], 4), route, now);

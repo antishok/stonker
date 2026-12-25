@@ -1,6 +1,10 @@
-# stonker 0.13.6 | Windows x64
+# stonker 0.13.7 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Automation in 0.13.7
+
+The watch timer defaults to off in every mode. Existing 120-second settings migrate to off. Set a positive timeout in Entry to enable it. Monitor separates feed pauses, trade previews and simulated fills, with 500 scrollable decisions. See [AUTOMATION.md](AUTOMATION.md).
 
 ## Upgrading to 0.13.4
 

@@ -34,7 +34,7 @@ inline constexpr const char *automation[] = {
     "zero.",
     "Maximum cents above the trigger stonker may pay. At a $5 trigger and 3 cents, the buy limit is "
     "$5.03.",
-    "Stop looking for an entry after this many seconds from activation. An open position stays managed.",
+    "Seconds from F6 to wait for an entry in any mode. Zero disables the timer. Open trades stay managed.",
     "Require the 12-period EMA to be above the 26-period EMA on completed one-minute candles.",
     "Require MACD above its 9-period signal line. This means a positive histogram, even if MACD itself "
     "is negative.",

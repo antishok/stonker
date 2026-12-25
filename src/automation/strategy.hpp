@@ -46,6 +46,7 @@ struct Plan {
     double trigger = 0, stop = 0, limit = 0, depth = 0;
     int count = 0, qty = 0;
     Stamp pattern = 0;
+    string detail;
     string reason = "Waiting for pullback";
 };
 struct Strategy {
@@ -121,17 +122,24 @@ struct Strategy {
             if (++p.count > v[kmaxBars])
                 return block("Pullback too long");
         }
-        if (p.count < v[kminBars])
+        if (p.count < v[kminBars]) {
+            p.detail = to_string(p.count) + "/" + to_string(int(v[kminBars])) + " closed bars";
             return p;
+        }
         double base = b[peak].l;
         for (int j = peak - 1; j >= 0 && b[peak].t - b[j].t <= v[klook]; --j)
             base = min(base, b[j].l);
         double top = b[peak].h;
-        if (top <= base || 100 * (top - base) / base < v[krun])
+        double run = 100 * (top - base) / base;
+        if (top <= base || run < v[krun]) {
+            p.detail = fmt(run) + "% / min " + fmt(v[krun]) + "%";
             return block("Run too small");
+        }
         p.depth = 100 * (top - low) / (top - base);
-        if (p.depth > v[kdepth])
+        if (p.depth > v[kdepth]) {
+            p.detail = fmt(p.depth, 1) + "% / max " + fmt(v[kdepth], 1) + "%";
             return block("Pullback too deep");
+        }
         double level = v[ktrigger] == 1   ? red
                        : v[ktrigger] == 2 ? resistance
                        : v[ktrigger] == 3 ? priorHigh
@@ -146,8 +154,12 @@ struct Strategy {
         p.stop = down(low - v[kstop] / 100);
         p.limit = down(p.trigger + v[kchase] / 100);
         double risk = p.limit - p.stop;
-        if (p.stop <= 0 || risk <= 0 || 100 * risk / p.limit > v[kdistance])
-            return block("Stop distance");
+        if (p.stop <= 0 || risk <= 0)
+            return block("Invalid stop price");
+        if (100 * risk / p.limit > v[kdistance]) {
+            p.detail = fmt(100 * risk / p.limit) + "% / max " + fmt(v[kdistance]) + "%";
+            return block("Stop too far");
+        }
         double budget = min(available, v[krisk]);
         double cap = min(v[kshares], floor(v[kvalue] / p.limit));
         if (v[ksize] == 0)
@@ -183,8 +195,10 @@ struct Strategy {
             return block("Missed trigger - wait for next bar");
         if (cur.c > p.limit + 1e-8 || ask > p.limit + 1e-8)
             return block("Chase cap");
-        if (!force && cur.c + 1e-8 < p.trigger)
+        if (!force && cur.c + 1e-8 < p.trigger) {
+            p.detail = price(cur.c) + " / trigger " + price(p.trigger);
             return block("Waiting for break");
+        }
         if (force && ask <= p.stop)
             return block("Below stop");
         return block("");

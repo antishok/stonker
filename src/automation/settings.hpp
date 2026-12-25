@@ -1,5 +1,8 @@
 #pragma once
 #include <array>
+#include <deque>
+#include <memory>
+#include <cstdint>
 #include <string>
 #include <cmath>
 #include <cstdlib>
@@ -28,7 +31,7 @@ inline constexpr Field fields[] = {
     CH(trigger, "Break above", 0, 3, "Previous high|Last red high|Pullback resistance|High of day"),
     NUM(buffer, "Entry buffer (cents)", 1, 0, 100),
     NUM(chase, "Max chase (cents)", 3, 0, 100),
-    INT(timeout, "Watch timeout (seconds)", 120, 10, 14400),
+    INT(watchSeconds, "Watch timeout (seconds, 0 off)", 0, 0, 14400),
     YES(macd, "MACD above zero", 1),
     YES(signal, "MACD above signal", 1),
     YES(rising, "Histogram rising", 0),
@@ -127,12 +130,46 @@ struct Config {
         v[k] = x;
         return true;
     }
+    bool loadWatch(const std::string &current, const std::string &legacy) {
+        if (!current.empty())
+            return set(ktimeout, current);
+        if (!set(ktimeout, legacy))
+            return false;
+        if (v[ktimeout] == 120)
+            v[ktimeout] = 0;
+        return true;
+    }
     bool valid() const { return v[4] <= v[5] && v[3] >= seconds(); }
+};
+struct DecisionLog {
+    using Lines = std::deque<std::string>;
+    std::shared_ptr<Lines> lines = std::make_shared<Lines>();
+    uint64_t total = 0;
+    void append(std::string line) {
+        // Worker snapshots share the history until the next decision.
+        if (lines.use_count() != 1)
+            lines = std::make_shared<Lines>(*lines);
+        if (lines->size() == 500)
+            lines->pop_front();
+        lines->push_back(std::move(line));
+        ++total;
+    }
+    int bottom() const { return lines->size() > 6 ? int(lines->size()) - 6 : 0; }
+    int top(uint64_t anchor) const {
+        auto dropped = total - lines->size();
+        if (!anchor || anchor > total)
+            return bottom();
+        if (anchor <= dropped)
+            return 0;
+        int at = int(anchor - dropped - 1);
+        return at < bottom() ? at : bottom();
+    }
 };
 struct Display {
     bool haltAlert = false;
     bool active = false, exposed = false, alarm = false, shadow = true;
     std::string status = "Idle", metrics, plan, position, filters;
-    std::array<std::string, 6> log{};
+    DecisionLog log;
+    std::string feed, watch;
 };
 } // namespace autom

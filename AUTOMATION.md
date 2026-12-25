@@ -1,4 +1,4 @@
-# stonker 0.13.6 · Pullback automation
+# stonker 0.13.7 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -11,6 +11,18 @@ This is an experimental build. The Windows binary was cross-compiled. Automated 
 5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
 
 Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It omits latency, queue position, fees and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
+
+## Reading the monitor
+
+**Entry → Watch timeout (seconds, 0 off)** defaults to 0 in Shadow, Paper and Live. A positive value counts from F6 until entry. It never closes a position. The previous default of 120 seconds migrates to 0, including if you deliberately chose 120. Other saved limits carry over. To restore two minutes, enter 120 and save.
+
+With the timer off, stonker continues evaluating new setups until you stop it, it enters, or a session, data or account check stops it. History must still load within 20 seconds. The clock, trading halt and session checks remain active.
+
+- **Waiting for pullback** counts completed entry bars with equal or lower highs after a peak. **Waiting for break** means the latest trade has yet to reach the trigger.
+- **Entry paused** names the stale bid, ask or trade. The previous strategy decision stays visible. Fresh data resumes the checks automatically. The default age limit is 2,500 ms. Last trades also need a broker timestamp within the previous two seconds, allowing one second ahead.
+- **Run too small** compares the peak with the lookback low. **Pullback too deep** measures the fraction of that rise given back, including the forming candle. **Stop too far** compares the limit-to-stop gap with the buy limit.
+- **Preview** shows a possible trade, even when a filter blocks entry. **SIM BUY** and **SIM SELL** are simulated fills. **PAPER** or **LIVE** followed by **BUY sent** or **SELL sent** means an order was submitted. Check the order and position for fills.
+- Scroll the decision log with the wheel or scrollbar. It keeps 500 entries across activations on the current connection. Scroll to the bottom to follow new rows. Hover over a clipped row for the full message when tooltips are enabled.
 
 ## Signal rules
 
