@@ -66,7 +66,7 @@ struct Controller {
         stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.9 execution=";
+        string line = "activation version=0.14.10 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
         line += " route=" + route + " tick=" + fmt(market().tick, 6) +
@@ -274,7 +274,7 @@ struct Controller {
                 return;
             if (req == hist || req == fine || req == ticks || req == market().feed ||
                 (order >= 0 && req == order) || req <= 0) {
-                warningText = "IB " + to_string(code) + " " + m.t(4);
+                warningText = "IB " + to_string(code) + " " + brokerText(m.t(4), e.account);
                 if (order >= 0 && req == order &&
                     (code == 10147 || code == 10148 || code == 135 || code == 103 || code == 201))
                     d.alarm = true;

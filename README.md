@@ -1,6 +1,10 @@
-# stonker 0.14.9 | Windows x64
+# stonker 0.14.10 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account with a manual ticket and a separate automation ticker. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.10
+
+The log now keeps the full numeric precision of execution prices and order averages. It records IBKR commission and realized P&L reports, account and ticker P&L snapshots, and order rejection messages. Order entry and execution behavior are unchanged.
 
 ## Changes in 0.14.9
 
@@ -109,7 +113,16 @@ The executable includes the stonker icon in eight sizes for Explorer, the taskba
 
 stonker appends UTC events with millisecond timestamps next to stonker.exe. A dedicated writer rotates at 2 MiB and keeps one backup named stonker.log.1. If the queue fills, the writer reports the count of dropped events. Logging failures do not stop trading.
 
-The log records connections, contract IDs and venues, quote requests, retries, first valid bid/ask, missing confirmation after three seconds, feed-type callbacks, IB codes, order submissions and blocks, cancellations and fills. Order changes include the callback source and whyHeld when supplied. Duplicate status snapshots are suppressed. It skips individual quote updates. It omits account IDs, credentials and raw IB error text. It contains trading details including symbols, prices and quantities. For debugging, share only the relevant section.
+The log records connections, contract IDs and venues, quote requests, retries, first valid bid/ask, missing confirmation after three seconds, feed-type callbacks, IB codes, order submissions and blocks, cancellations and fills. Order changes include the callback source and whyHeld when supplied. Duplicate status snapshots are suppressed. It skips individual quote updates. Order messages include broker rejection text with the connected account number and common U/DU account patterns masked. The advanced rejection JSON is excluded. It contains trading details including symbols, prices and quantities. For debugging, share only the relevant section.
+
+### Reconciling manual trades
+
+- **Submit** identifies manual or automated orders independently of manual or automatic price selection. Account mode and quote feed type are separate.
+- **BrokerFill** gives execution ID, side, individual shares and price, cumulative shares and average, exchange and broker time. Use individual shares and price for gross cash flow. Cumulative quantities include earlier fills.
+- **BrokerFees** uses the same execution ID. Commission and fees, currency and realized P&L come directly from the broker. A missing value appears as --. Fees can arrive later. Use the latest report per execution ID, including across restarts. Avoid subtracting fees again from a broker figure that already includes them.
+- **BrokerPnL** records account and ticker daily, realized and unrealized values on receipt. Changes in position size or realized P&L log immediately. Market-only changes log at most every 30 seconds. Disconnect logs the last available account snapshot. These are levels, not amounts to add across lines.
+- **replay=1** marks requested history. Reconnecting can recover earlier fills and fees when IBKR supplies them. An existing order may lack its original source after restart. Shadow fills stay in the separate automation log entries.
+- **OrderMessage** and **OrderReject** include the available broker explanation. Check messages for sensitive details before sharing a log.
 
 ## Quote diagnostics
 

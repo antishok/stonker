@@ -126,6 +126,9 @@ struct Link {
     bool active() { return fd != INVALID_SOCKET; }
     void stop(string why) {
         if (active()) {
+            if (isfinite(e.daily) || isfinite(e.realized) || isfinite(e.unrealized))
+                stonkerLog.add("BrokerPnL account final realized=" + logNumber(e.realized) +
+                               " daily=" + logNumber(e.daily) + " unrealized=" + logNumber(e.unrealized));
             stonkerLog.add("Connection closed " + e.streamInfo());
             closesocket(fd);
         }

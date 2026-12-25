@@ -3,6 +3,7 @@
 #include "ibkr/clock.hpp"
 #include "automation/performance.hpp"
 #include "stonker_log.hpp"
+#include "trading/trade_log.hpp"
 #include <functional>
 #include <cctype>
 #include <ctime>
@@ -23,7 +24,7 @@ struct Row {
     string symbol, side, status, route, stamp, perm;
     double qty = NAN, filled = 0, left = NAN, limit = NAN, avg = NAN, base = NAN;
     bool done = false;
-    string held, reported, source;
+    string held, reported, source, rejection;
     bool restored = false, inferredQty = false;
     uint64_t completedAt = 0, lastExecution = 0;
     int executionOrder = -1;
@@ -201,7 +202,9 @@ struct Engine : Market {
     void reportOrder(Row &r, const string &kind) {
         string line = "Order " + r.symbol + " id=" + to_string(r.id) + " status=" + r.status +
                       " filled=" + shares(r.filled) + " left=" + shares(r.left) +
-                      " avg=" + price(r.avg) + (r.held.empty() ? "" : " whyHeld=" + r.held);
+                      " avg=" + logNumber(r.avg) + " side=" + r.side +
+                      " source=" + (r.source.empty() ? "existing" : r.source) +
+                      (r.held.empty() ? "" : " whyHeld=" + brokerText(r.held, account));
         if (r.reported == line)
             return;
         r.reported = line;
@@ -262,7 +265,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.14.9 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.14.10 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -367,6 +370,7 @@ struct Engine : Market {
     uint64_t watchAfter = 0;
     map<int, double> pos;
     vector<Row> rows;
+    shared_ptr<TradeLog> tradeLog = make_shared<TradeLog>();
     int executionRequest = 0;
     // Request executions after completedOrderEnd so their target rows already exist.
     // Replay enriches historical rows only, never working orders or automation accounting.
@@ -626,8 +630,9 @@ struct Engine : Market {
         r.route = route;
         rows.push_back(r);
         stonkerLog.add("Submit id=" + to_string(r.id) + " " + r.side + " " + shares(r.qty) + " " +
-                       r.symbol + " limit=" + price(r.limit) + " route=" + route +
-                       (t.manual ? " manual" : " auto") + " " + target.feedLabel());
+                       r.symbol + " limit=" + logNumber(r.limit) + " route=" + route +
+                       " source=" + r.source + " pricing=" + (t.manual ? "manual" : "auto") +
+                       " accountMode=" + (live ? "LIVE" : "PAPER") + " feed=" + target.feedLabel());
         actionEvent(r, "submit");
         send(3, wire::limit(client, r.id, account, wire::stock(r.symbol, route, r.con), r.side, t.qty,
                             t.px));
@@ -687,6 +692,8 @@ struct Engine : Market {
         for (auto &[key, p] : portfolio) {
             if (id == 95 && req == p.pnlReq) {
                 double reported = decimal(m.t(2)), dailyValue = m.real(3);
+                tradeLog->pnl(key, "ticker=" + p.symbol, dailyValue, m.real(5), m.real(4), now,
+                              " shares=" + logNumber(reported));
                 // P&L can lead or trail the authoritative position message.
                 if (reported == 0 && isfinite(dailyValue))
                     p.finalDay = dailyValue;
@@ -744,6 +751,21 @@ struct Engine : Market {
             return;
         }
         Msg m(data);
+        if (id == 59) {
+            tradeLog->fees(m);
+            return;
+        }
+        if (id == 11) {
+            Msg x(m.t(3)), contract(m.t(2));
+            if (!account.empty() && x.t(4) == account && contract.t(3) == "STK" &&
+                contract.t(10) == "USD") {
+                bool replay = executionRequest && m.n(1) == executionRequest;
+                string perm = x.ints[9] ? to_string(x.ints[9]) : "";
+                auto row = find(x.n(1), x.n(10), perm);
+                tradeLog->execution(x, contract.t(2),
+                                    row && !row->source.empty() ? row->source : "existing", replay);
+            }
+        }
         if (executionRequest && m.n(1) == executionRequest) {
             if (id == 11) {
                 restoreExecution(m);
@@ -865,6 +887,7 @@ struct Engine : Market {
             daily = m.real(2);
             unrealized = m.real(3);
             realized = m.real(4);
+            tradeLog->pnl(0, "account", daily, realized, unrealized, now);
         }
         if (id == 10 && req > 0 && req == lookup) {
             Msg c(m.t(2)), details(m.t(3));
@@ -961,6 +984,9 @@ struct Engine : Market {
         }
         if (id == 4) {
             int code = m.n(3);
+            if ((code == 201 || code == 202 || (req >= 0 && find(req, client, ""))) && !m.t(4).empty())
+                stonkerLog.add("OrderMessage id=" + to_string(req) + " code=" + to_string(code) +
+                               " text=" + brokerText(m.t(4), account));
             if ((code != 2104 || !marketFarmSeen) && (code != 2106 || !historyFarmSeen))
                 stonkerLog.add("IB code=" + to_string(code) + " req=" + to_string(req) +
                                (req == feed && subscribed ? " " + symbol : ""));
@@ -1001,7 +1027,7 @@ struct Engine : Market {
                     "IB 326  /  API client ID 37 already in use. Close the other client.");
             if (code == 1100 || code == 1101 || code == 1102 || code == 1300 || code == 2110 ||
                 code == 2103)
-                throw runtime_error("IB " + to_string(code) + "  /  " + m.t(4));
+                throw runtime_error("IB " + to_string(code) + "  /  " + brokerText(m.t(4), account));
             if (code == 2104 || code == 2106 || code == 2158 || code == 2107 || code == 2108)
                 return;
             notice = "IB " + to_string(code) + "  " + m.t(4);
@@ -1055,6 +1081,11 @@ struct Engine : Market {
             r->con = c.n(1);
             r->side = o.t(5);
             r->route = c.t(8);
+            if (!state.t(26).empty() && r->rejection != state.t(26)) {
+                r->rejection = state.t(26);
+                stonkerLog.add("OrderReject " + r->symbol + " id=" + to_string(oid) +
+                               " text=" + brokerText(r->rejection, account));
+            }
             r->status = state.t(1);
             if (r->status.empty())
                 r->status = state.t(30);
