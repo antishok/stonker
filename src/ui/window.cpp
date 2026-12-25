@@ -460,7 +460,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     wchar_t exe[32768]{};
     if (GetModuleFileNameW(nullptr, exe, 32768))
         stonkerLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
-    stonkerLog.add("stonker 0.14.0 started");
+    stonkerLog.add("stonker 0.14.1 started");
     try {
         service.start();
     } catch (...) {
@@ -487,7 +487,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     RECT r{0, 0, W, H};
     AdjustWindowRect(&r, style, FALSE);
     HWND h =
-        CreateWindowA(wc.lpszClassName, "stonker 0.14.0   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowA(wc.lpszClassName, "stonker 0.14.1   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
                       r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
     if (!h) {
         service.shutdown();

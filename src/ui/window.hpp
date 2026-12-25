@@ -21,6 +21,8 @@ class StonkerWindow {
     Service service;
     HWND recWin = nullptr, recInputs[3]{};
     string recError;
+    bool downloadExpanded = false;
+    void expandDownload(bool expand);
     void showRecorder();
     void updateRecorder();
     void recAction(int id);

@@ -2,7 +2,7 @@
 
 ## Historical download
 
-Connect to TWS or Gateway and open **Record**. In the lower section enter a US ticker, date (YYYY-MM-DD), start and end (24-hour HH:MM) in New York time. Use a completed interval on one trading day between 04:00 and 20:00 ET. The first second is included and the end is exclusive. Click **Download**. Market data permissions for both trades and quotes are required.
+Connect to TWS or Gateway and open **Record**. Click **Historical download** to expand the section. Click again to collapse it. The section starts collapsed each time you reopen the recorder. Collapsing it keeps any download running. Enter a US ticker, date (YYYY-MM-DD), start and end (24-hour HH:MM) in New York time. Use a completed interval on one trading day between 04:00 and 20:00 ET. The first second is included and the end is exclusive. Click **Download**. Market data permissions for both trades and quotes are required.
 
 The downloader resolves the contract and requests two days of one-minute candles and one hour of five-second candles ending at the start of the interval. Only completed warm-up bars are retained. It then pages through extended-hours trades and top-of-book bid/ask changes including sizes. Progress and ETA use elapsed market time. Busy periods and IBKR request limits can slow a download considerably. The request budget is local to this downloader. Other clients and live subscriptions can also affect IBKR pacing.
 

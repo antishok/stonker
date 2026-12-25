@@ -1,10 +1,10 @@
-# stonker 0.14.0 | Windows x64
+# stonker 0.14.1 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
 
-## Changes in 0.14.0
+## Changes in 0.14.1
 
-Open **Record → Historical download** to fetch past trades and quotes from TWS or Gateway. Enter a ticker, trading date and completed interval in New York time. See [RECORDING.md](RECORDING.md) for timing and replay limitations.
+Open **Record** and click the **Historical download** heading to fetch past trades and quotes from TWS or Gateway. Enter a ticker, trading date and completed interval in New York time. See [RECORDING.md](RECORDING.md) for timing and replay limitations.
 
 Click any of the three bindings at the top of **Settings → Hotkeys**, press a new combination, then save. Arm defaults to F5, Automation to F6 and Ticker to F1. These shortcuts work locally. Automation and Ticker also work in the automation monitor. Existing preset conflicts must be resolved before saving. Restore defaults resets the three bindings and the trading presets.
 

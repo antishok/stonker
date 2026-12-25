@@ -58,7 +58,7 @@ struct Request {
 struct Display {
     bool busy = false, error = false;
     int percent = 0;
-    string folder, status = "Trades and bid/ask with sizes   /   04:00 to 20:00 ET", detail;
+    string folder, status, detail;
 };
 class Download {
     Engine &e;

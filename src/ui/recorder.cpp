@@ -1,5 +1,25 @@
 #include "ui/window.hpp"
 
+namespace {
+constexpr int compactHeight = 465, fullHeight = 649;
+}
+void StonkerWindow::expandDownload(bool expand) {
+    downloadExpanded = expand;
+    for (int id : {210, 211, 212, 213, 105, 106, 107})
+        ShowWindow(GetDlgItem(recWin, id), expand ? SW_SHOWNA : SW_HIDE);
+    RECT window{}, client{};
+    GetWindowRect(recWin, &window);
+    GetClientRect(recWin, &client);
+    int height = window.bottom - window.top - client.bottom + (expand ? fullHeight : compactHeight);
+    int y = window.top;
+    MONITORINFO info{sizeof(MONITORINFO)};
+    if (expand && GetMonitorInfo(MonitorFromWindow(recWin, MONITOR_DEFAULTTONEAREST), &info))
+        y = max(info.rcWork.top, min(window.top, info.rcWork.bottom - height));
+    SetWindowPos(recWin, nullptr, window.left, y, window.right - window.left, height,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    InvalidateRect(GetDlgItem(recWin, 108), nullptr, FALSE);
+    InvalidateRect(recWin, nullptr, FALSE);
+}
 void StonkerWindow::showRecorder() {
     if (!recWin) {
         WNDCLASSA wc{};
@@ -9,7 +29,7 @@ void StonkerWindow::showRecorder() {
         wc.lpszClassName = "stonkerRecorder";
         wc.hIcon = appIcon(32);
         RegisterClassA(&wc);
-        RECT r{0, 0, 640, 639};
+        RECT r{0, 0, 640, compactHeight};
         DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
         AdjustWindowRect(&r, style, FALSE);
         recWin = CreateWindowA(wc.lpszClassName, "stonker   /   Market recorder", style, CW_USEDEFAULT,
@@ -34,19 +54,22 @@ void StonkerWindow::showRecorder() {
         add("BUTTON", 102, "Stop", 163, 369, 133, 36, BS_OWNERDRAW);
         add("BUTTON", 103, "Open folder", 314, 369, 154, 36, BS_OWNERDRAW);
         add("BUTTON", 104, "Hide", 478, 369, 142, 36, BS_OWNERDRAW);
+        add("BUTTON", 108, "Historical download", 20, 417, 600, 36, BS_OWNERDRAW);
         string values[] = {e.symbol, hist::easternDate(e.broker.seconds(GetTickCount64())), "07:00",
                            "09:30"};
         int x[] = {20, 152, 348, 489}, widths[] = {120, 184, 129, 131}, limits[] = {12, 10, 5, 5};
         for (int j = 0; j < 4; ++j) {
-            auto input = add("EDIT", 210 + j, values[j], x[j], 474, widths[j], 30,
+            auto input = add("EDIT", 210 + j, values[j], x[j], 484, widths[j], 30,
                              ES_AUTOHSCROLL | WS_BORDER | (j ? 0 : ES_UPPERCASE));
             SendMessage(input, EM_SETLIMITTEXT, limits[j], 0);
         }
-        add("BUTTON", 105, "Download", 20, 585, 190, 36, BS_OWNERDRAW);
-        add("BUTTON", 106, "Cancel", 222, 585, 176, 36, BS_OWNERDRAW);
-        add("BUTTON", 107, "Open download", 410, 585, 210, 36, BS_OWNERDRAW);
+        add("BUTTON", 105, "Download", 20, 595, 190, 36, BS_OWNERDRAW);
+        add("BUTTON", 106, "Cancel", 222, 595, 176, 36, BS_OWNERDRAW);
+        add("BUTTON", 107, "Open download", 410, 595, 210, 36, BS_OWNERDRAW);
         SetTimer(recWin, 1, 300, nullptr);
     }
+    if (!IsWindowVisible(recWin))
+        expandDownload(false);
     updateRecorder();
     ShowWindow(recWin, SW_SHOW);
     SetForegroundWindow(recWin);
@@ -72,6 +95,10 @@ void StonkerWindow::updateRecorder() {
     InvalidateRect(recWin, nullptr, FALSE);
 }
 void StonkerWindow::recAction(int id) {
+    if (id == 108) {
+        expandDownload(!downloadExpanded);
+        return;
+    }
     auto &r = view.recordingInfo;
     string dir = ini.substr(0, ini.find_last_of("\\/") + 1);
     recError.clear();
@@ -135,11 +162,12 @@ void StonkerWindow::paintRecorder() {
     auto out = BeginPaint(recWin, &ps);
     auto oldDC = dc;
     dc = CreateCompatibleDC(out);
-    auto bitmap = CreateCompatibleBitmap(out, 640, 639);
+    int height = downloadExpanded ? fullHeight : compactHeight;
+    auto bitmap = CreateCompatibleBitmap(out, 640, height);
     auto old = SelectObject(dc, bitmap);
     SetBkMode(dc, TRANSPARENT);
     auto &r = view.recordingInfo;
-    box(0, 0, 640, 639, bg);
+    box(0, 0, 640, height, bg);
     label(20, 9, 196, 36, "Market recorder", white, 3);
     auto now = GetTickCount64();
     label(220, 10, 270, 34, e.ready() ? e.broker.label(now) : "Offline",
@@ -194,22 +222,23 @@ void StonkerWindow::paintRecorder() {
           muted, 0);
     label(20, 332, 600, 23, "Hide keeps recording. Disconnecting or quitting stonker ends the session.",
           muted, 0);
-    auto &h = view.downloadInfo;
-    box(20, 417, 600, 1, line);
-    label(20, 420, 300, 30, "Historical download", white, 2);
-    label(310, 420, 310, 30, "New York time   /   Whole seconds", muted, 0, DT_RIGHT);
-    label(20, 450, 120, 22, "Ticker", muted, 0);
-    label(152, 450, 185, 22, "Date  (YYYY-MM-DD)", muted, 0);
-    label(348, 450, 130, 22, "From  (HH:MM)", muted, 0);
-    label(489, 450, 130, 22, "Until  (HH:MM)", muted, 0);
-    label(20, 507, 600, 28, h.status, h.error ? gold : white, 1);
-    box(20, 538, 600, 4, line);
-    if (h.percent)
-        box(20, 538, 6 * h.percent, 4, mint);
-    label(20, 547, 600, 27,
-          h.detail.empty() ? "Includes warm-up candles. Hide keeps the download running." : h.detail,
-          muted, 0);
-    BitBlt(out, 0, 0, 640, 639, dc, 0, 0, SRCCOPY);
+    if (downloadExpanded) {
+        auto &h = view.downloadInfo;
+        label(20, 460, 120, 22, "Ticker", muted, 0);
+        label(152, 460, 185, 22, "Date  (YYYY-MM-DD)", muted, 0);
+        label(348, 460, 130, 22, "From  (ET)", muted, 0);
+        label(489, 460, 130, 22, "Until  (ET)", muted, 0);
+        if (!h.status.empty()) {
+            label(20, 517, 600, 28, h.status, h.error ? gold : white, 1);
+            box(20, 548, 600, 4, line);
+            if (h.percent)
+                box(20, 548, 6 * h.percent, 4, mint);
+        }
+        label(20, 557, 600, 27,
+              h.detail.empty() ? "Includes warm-up candles. Hide keeps the download running." : h.detail,
+              muted, 0);
+    }
+    BitBlt(out, 0, 0, 640, height, dc, 0, 0, SRCCOPY);
     SelectObject(dc, old);
     DeleteObject(bitmap);
     DeleteDC(dc);
@@ -254,7 +283,13 @@ LRESULT CALLBACK StonkerWindow::recProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                      : item->CtlID == 102 || item->CtlID == 106 ? red
                                                                 : white;
         p->box(0, 0, w, 36, item->itemState & (ODS_SELECTED | ODS_FOCUS) ? line : field);
-        p->label(0, 0, w, 36, title, color, 1, DT_CENTER);
+        if (item->CtlID == 108) {
+            p->label(12, 0, w - 55, 36, title, white, 1);
+            p->box(w - 30, 17, 14, 2, mint);
+            if (!p->downloadExpanded)
+                p->box(w - 24, 11, 2, 14, mint);
+        } else
+            p->label(0, 0, w, 36, title, color, 1, DT_CENTER);
         p->dc = previous;
         return TRUE;
     }
