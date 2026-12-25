@@ -1,4 +1,4 @@
-# stonker 0.14.3 · Pullback automation
+# stonker 0.14.4 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -89,6 +89,6 @@ The first target uses average fill minus the original stop as 1R. The target sal
 
 ## Verification and extension
 
-Run tests/run.cmd with Zig 0.14.3. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
+Run tests/run.cmd with Zig 0.14.4. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
 
 The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. A future replay adapter can drive Strategy directly or feed simulated events and clocks to Controller with an in-memory transport.

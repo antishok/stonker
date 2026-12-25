@@ -285,7 +285,9 @@ LRESULT CALLBACK StonkerWindow::tipProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 void StonkerWindow::hideHelp() {
     if (tipWindow && IsWindowVisible(tipWindow))
-        ShowWindow(tipWindow, SW_HIDE);
+        SetWindowPos(tipWindow, nullptr, 0, 0, 0, 0,
+                     SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
+                         SWP_NOZORDER | SWP_NOOWNERZORDER);
     tip.text.clear();
 }
 // Sample the actual window beneath the pointer, including native child controls.
@@ -321,9 +323,11 @@ void StonkerWindow::updateHelp() {
         wc.hInstance = GetModuleHandle(nullptr);
         wc.lpszClassName = "stonkerHoverHelp";
         RegisterClassA(&wc);
+        // Shared by independent top-level windows. Raising an owned popup can
+        // raise its owner over the window whose tab is being described.
         tipWindow =
             CreateWindowExA(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT, wc.lpszClassName,
-                            "", WS_POPUP, 0, 0, 0, 0, win, nullptr, wc.hInstance, this);
+                            "", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, wc.hInstance, this);
         if (!tipWindow)
             return;
     }
@@ -361,6 +365,6 @@ void StonkerWindow::updateHelp() {
     LONG x = clamp(cursor.x + 12, area.left, area.right - width), y = cursor.y + 23;
     if (y + height > area.bottom)
         y = max(area.top, cursor.y - height - 10);
-    SetWindowPos(tipWindow, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetWindowPos(tipWindow, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
     InvalidateRect(tipWindow, nullptr, FALSE);
 }
