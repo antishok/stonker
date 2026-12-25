@@ -1,0 +1,335 @@
+#include "ui/window.hpp"
+using namespace autom;
+static string numberText(double n) {
+    string x = fmt(n, 4);
+    while (x.back() == '0')
+        x.pop_back();
+    if (x.back() == '.')
+        x.pop_back();
+    return x;
+}
+void PulseWindow::resetAuto() {
+    autoLoading = true;
+    for (int i = 0; i < 40; ++i) {
+        if (*autom::fields[i].choices)
+            SendMessage(autoFields[i], CB_SETCURSEL, int(autoConfig.v[i]), 0);
+        else
+            SetWindowTextA(autoFields[i], numberText(autoConfig.v[i]).c_str());
+    }
+    autoLoading = autoDirty = false;
+    autoError.clear();
+}
+void PulseWindow::showAuto() {
+    if (!autoWin) {
+        WNDCLASSA wc{};
+        wc.lpfnWndProc = autoProc;
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        wc.hInstance = GetModuleHandle(nullptr);
+        wc.lpszClassName = "PulseAuto";
+        wc.hIcon = appIcon(32);
+        RegisterClassA(&wc);
+        RECT r{0, 0, 658, 548};
+        DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
+        AdjustWindowRect(&r, style, FALSE);
+        autoWin = CreateWindowA(wc.lpszClassName, "stonker   /   Pullback automation", style,
+                                CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, win,
+                                nullptr, wc.hInstance, this);
+        if (!autoWin) {
+            note = "Cannot open automation.";
+            return;
+        }
+        auto control = [&](const char *type, string title, int id, int x, int y, int w, int h,
+                           DWORD flags) {
+            HWND child = CreateWindowExA(0, type, title.c_str(), WS_CHILD | flags, x, y, w, h, autoWin,
+                                         (HMENU)(INT_PTR)id, wc.hInstance, nullptr);
+            SendMessage(child, WM_SETFONT, (WPARAM)fonts[1], 0);
+            return child;
+        };
+        const char *titles[] = {"Monitor", "Entry",    "Filters",   "Risk", "Exit",    "Start  /  F6",
+                                "Buy now", "Exit all", "Take over", "Save", "Discard", "Acknowledge"};
+        for (int j = 0; j < 12; j++) {
+            int x = j < 5     ? 18 + j * 125
+                    : j < 9   ? 18 + (j - 5) * 155
+                    : j == 9  ? 365
+                    : j == 10 ? 505
+                              : 18;
+            autoButtons[j] = control("BUTTON", titles[j], 100 + j, x, j < 5 ? 14 : 493,
+                                     j < 5 ? 119 : 135, 36, WS_TABSTOP | BS_OWNERDRAW);
+        }
+        for (int tab = 0; tab < 4; tab++)
+            for (int i = tabs[tab]; i < tabs[tab + 1]; ++i) {
+                auto f = autom::fields[i];
+                int y = 88 + 33 * (i - tabs[tab]);
+                autoLabels[i] = control("STATIC", f.title, 300 + i, 25, y, 300, 26, SS_CENTERIMAGE);
+                bool choice = *f.choices;
+                autoFields[i] = control(
+                    choice ? "COMBOBOX" : "EDIT", "", 200 + i, 335, y, 295, choice ? 240 : 25,
+                    WS_TABSTOP | (choice ? CBS_DROPDOWNLIST | WS_VSCROLL : ES_AUTOHSCROLL | WS_BORDER));
+                if (choice) {
+                    istringstream items(f.choices);
+                    string item;
+                    while (getline(items, item, '|'))
+                        SendMessageA(autoFields[i], CB_ADDSTRING, 0, (LPARAM)item.c_str());
+                }
+                if (!autoConfig.set(i, readIni("auto." + string(f.name), numberText(f.initial))))
+                    autoConfig.v[kmode] = 0;
+            }
+        resetAuto();
+        autoPage(0);
+    }
+    if (e.automation.active || e.automation.alarm)
+        autoPage(0);
+    ShowWindow(autoWin, SW_SHOW);
+    SetForegroundWindow(autoWin);
+}
+void PulseWindow::autoPage(int page) {
+    autoTab = page;
+    for (int i = 0; i < 40; i++) {
+        bool visible = page && i >= tabs[page - 1] && i < tabs[page];
+        ShowWindow(autoLabels[i], visible ? SW_SHOW : SW_HIDE);
+        ShowWindow(autoFields[i], visible ? SW_SHOW : SW_HIDE);
+    }
+    auto &d = e.automation;
+    for (int i = 0; i < 12; i++) {
+        bool visible = i < 5 || (page ? i == 9 || i == 10 : i >= 5 && i <= 8);
+        if (i == 11)
+            visible = !page && !d.active && d.status.find("Unresolved") == 0;
+        if (i == 5 && d.status.find("Unresolved") == 0)
+            visible = false;
+        ShowWindow(autoButtons[i], visible ? SW_SHOW : SW_HIDE);
+        EnableWindow(autoButtons[i], i < 5              ? (!d.active || !i)
+                                     : i == 6           ? d.active && !d.exposed
+                                     : i == 7 || i == 8 ? d.exposed
+                                                        : true);
+        InvalidateRect(autoButtons[i], nullptr, TRUE);
+    }
+    SetWindowTextA(autoButtons[5], !d.active   ? "Start  /  F6"
+                                   : d.exposed ? "Stop buying"
+                                               : "Stop  /  F6");
+    InvalidateRect(autoWin, nullptr, FALSE);
+}
+void PulseWindow::autoToggle() {
+    if (settings)
+        return;
+    showAuto();
+    if (!autoWin)
+        return;
+    autoPage(0);
+    autoError.clear();
+    if (e.automation.active || service.channel.automating) {
+        submit(Command(Op::Unwatch));
+        return;
+    }
+    if (autoDirty) {
+        autoError = "Save or discard your automation edits first.";
+        return;
+    }
+    if (!e.ready() || !e.subscribed || typingTicker || value(0) != e.symbol ||
+        e.selection != service.channel.selection.load()) {
+        autoError = "Load the ticker and wait for connection first.";
+        return;
+    }
+    const auto expectedSession = view.session;
+    const auto expectedSymbol = e.symbol;
+    const auto expectedAccount = e.account;
+    if (autoConfig.v[kmode] && e.live &&
+        MessageBoxA(autoWin,
+                    ("Send LIVE orders for " + e.symbol + " on " + e.account + " via " + routeChoice +
+                     "?\nStops run only while stonker and its IBKR feeds work.")
+                        .c_str(),
+                    "Start live automation", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
+        return;
+    if (view.session != expectedSession || expectedSymbol != e.symbol || expectedAccount != e.account ||
+        !e.ready()) {
+        autoError = "Connection changed. Review and start again.";
+        return;
+    }
+    Command c(Op::Watch);
+    c.directory = ini.substr(0, ini.find_last_of("\\/") + 1);
+    c.config = autoConfig;
+    c.account = e.account;
+    c.live = e.live;
+    c.symbol = e.symbol;
+    c.route = routeChoice;
+    c.pressed = GetTickCount64();
+    submit(std::move(c));
+}
+void PulseWindow::autoAction(int id) {
+    if (id < 100 || id > 111)
+        return;
+    autoError.clear();
+    if (id < 105) {
+        autoPage(id - 100);
+        return;
+    }
+    if (id == 105) {
+        autoToggle();
+        return;
+    }
+    if (id == 106 || id == 107) {
+        Command c(id == 106 ? Op::BuyNow : Op::AutoExit);
+        c.pressed = inputTime();
+        submit(std::move(c));
+        return;
+    }
+    if (id == 108 || id == 111) {
+        if (MessageBoxA(autoWin,
+                        id == 108 ? "Disable local management? Existing broker orders remain active. "
+                                    "Manage them in TWS."
+                                  : "Have you reconciled the account, positions and orders in TWS? The "
+                                    "risk reservation will remain charged.",
+                        "Manual control", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES) {
+            Command c(id == 108 ? Op::Release : Op::Acknowledge);
+            c.account = e.account;
+            submit(std::move(c));
+        }
+        return;
+    }
+    if (id == 110) {
+        resetAuto();
+        autoPage(0);
+        return;
+    }
+    Config next;
+    for (int i = 0; i < 40; i++) {
+        auto f = autom::fields[i];
+        char raw[100]{};
+        GetWindowTextA(autoFields[i], raw, 100);
+        if (!next.set(i, *f.choices ? to_string(SendMessage(autoFields[i], CB_GETCURSEL, 0, 0))
+                                    : string(raw))) {
+            autoError = string(f.title) + " must be " + numberText(f.lo) + " to " + numberText(f.hi) +
+                        (f.integer ? " (whole number)" : "");
+            return;
+        }
+    }
+    if (!next.valid()) {
+        autoError = "Check bar min/max and use at least one candle of run lookback.";
+        return;
+    }
+    for (int i = 0; i < 40; i++)
+        if (!WritePrivateProfileStringA("Pulse", ("auto." + string(autom::fields[i].name)).c_str(),
+                                        numberText(next.v[i]).c_str(), ini.c_str())) {
+            autoError = "Cannot save Pulse.ini";
+            return;
+        }
+    autoConfig = next;
+    resetAuto();
+    autoPage(0);
+}
+void PulseWindow::paintAuto() {
+    PAINTSTRUCT ps;
+    auto out = BeginPaint(autoWin, &ps);
+    auto oldDC = dc;
+    dc = CreateCompatibleDC(out);
+    auto bmp = CreateCompatibleBitmap(out, 658, 548);
+    auto old = SelectObject(dc, bmp);
+    SetBkMode(dc, TRANSPARENT);
+    box(0, 0, 658, 548, bg);
+    auto &d = e.automation;
+    if (!autoTab) {
+        bool shadow = d.active ? d.shadow : !autoConfig.v[kmode];
+        label(20, 60, 620, 35,
+              (e.symbol.empty() ? "No ticker" : e.symbol) + "   /   " +
+                  (shadow   ? "SHADOW"
+                   : e.live ? "LIVE"
+                            : "PAPER") +
+                  "   /   " + routeChoice + "   /   " + to_string(autoConfig.seconds()) + "s",
+              shadow   ? blue
+              : e.live ? red
+                       : gold,
+              3);
+        box(16, 103, 626, 165, panel, 12);
+        label(28, 110, 602, 32, d.status, d.alarm ? red : d.active ? mint : white, 2);
+        label(28, 149, 602, 24,
+              d.metrics.empty() ? "Extended hours   /   1-minute trend   /   One entry per activation"
+                                : d.metrics,
+              white, 0);
+        label(28, 178, 602, 24, d.filters, muted, 0);
+        label(28, 207, 602, 24, d.plan, gold, 0);
+        label(28, 235, 602, 24, d.position, mint, 1);
+        label(20, 275, 300, 22, "DECISION LOG   /   LOCAL TIME", muted, 0);
+        auto now = GetTickCount64();
+        label(325, 275, 307, 22, e.ready() ? e.broker.label(now) : "Offline",
+              e.broker.fresh(now) ? mint : gold, 0, DT_RIGHT);
+        for (int i = 0; i < 6; ++i)
+            label(20, 300 + i * 25, 616, 24, d.log[i], i == 5 ? white : muted, 5);
+    } else {
+        const char *help[] = {
+            "", "Entry uses trades. Longer candles need a longer lookback and timeout.",
+            "MACD 12/26/9 and EMA use completed 1-minute bars. HOD starts at 04:00 ET.",
+            "All sizing modes enforce risk, value and share caps. Stops run locally.",
+            "R = fill minus initial stop. Trailing starts after the first scale-out."};
+        label(20, 53, 620, 30, help[autoTab], blue, 0);
+    }
+    label(20, 454, 620, 30,
+          !autoError.empty() ? autoError
+          : autoDirty        ? "Unsaved changes"
+          : autoTab          ? "Save applies to all automation tabs."
+                             : "Local stops need live data. Session exit starts at 19:59:45 ET.",
+          autoError.empty() ? gold : red, 0);
+    BitBlt(out, 0, 0, 658, 548, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, old);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+    dc = oldDC;
+    EndPaint(autoWin, &ps);
+}
+LRESULT CALLBACK PulseWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCCREATE)
+        SetWindowLongPtr(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT *)l)->lpCreateParams);
+    auto p = (PulseWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
+    if (!p)
+        return DefWindowProcA(h, m, w, l);
+    switch (m) {
+    case WM_CLOSE:
+        ShowWindow(h, SW_HIDE);
+        return 0;
+    case WM_PAINT:
+        p->paintAuto();
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_DRAWITEM: {
+        auto item = (DRAWITEMSTRUCT *)l;
+        auto old = p->dc;
+        p->dc = item->hDC;
+        SetBkMode(p->dc, TRANSPARENT);
+        char title[80]{};
+        GetWindowTextA(item->hwndItem, title, 80);
+        int width = item->rcItem.right;
+        bool focus =
+            item->CtlID == unsigned(100 + p->autoTab) || item->itemState & (ODS_SELECTED | ODS_FOCUS);
+        p->box(0, 0, width, 36, focus ? line : field);
+        p->label(0, 0, width, 36, title,
+                 item->itemState & ODS_DISABLED ? muted
+                 : item->CtlID == 107           ? red
+                 : focus                        ? mint
+                                                : white,
+                 1, DT_CENTER);
+        p->dc = old;
+        return TRUE;
+    }
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORLISTBOX: {
+        auto dc = (HDC)w;
+        SetTextColor(dc, white);
+        SetBkColor(dc, m == WM_CTLCOLORSTATIC ? bg : field);
+        SetDCBrushColor(dc, m == WM_CTLCOLORSTATIC ? bg : field);
+        return (LRESULT)GetStockObject(DC_BRUSH);
+    }
+    case WM_COMMAND:
+        if (LOWORD(w) == IDCANCEL) {
+            ShowWindow(h, SW_HIDE);
+            return 0;
+        }
+        if (LOWORD(w) >= 200 && !p->autoLoading &&
+            (HIWORD(w) == EN_CHANGE || HIWORD(w) == CBN_SELCHANGE))
+            p->autoDirty = true;
+        if (!HIWORD(w))
+            p->autoAction(LOWORD(w));
+        InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    }
+    return DefWindowProcA(h, m, w, l);
+}

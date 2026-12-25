@@ -1,0 +1,47 @@
+# Market recorder
+
+## First session
+
+1. Open stonker and connect to TWS or Gateway. Recording works while disarmed. Use a writable location for stonker.exe and keep the PC awake.
+2. Click **Record** at the bottom of the ticket. Enter one to three different US stock symbols, one per field. Start a little before your intended window to allow for contract lookup and subscriptions. The fields are remembered.
+3. Click **Start**. Check each row for **Live**, a changing L1 count and a trade count. Both the ticket and automation remain available. Switching the ticket symbol leaves the recording list alone. Hide or close the recorder window to return to the ticket. The footer shows **REC** while active.
+4. Click **REC** to reopen the window. Press **Stop**, wait for **Saved**, then **Open folder**. Keep all four files together. Each Start creates a fresh folder under Recordings next to stonker.exe. Folder names use UTC.
+
+Recording runs until Stop, disconnection or stonker shutdown. A disconnect ends the session. Reconnect and start a new recording to continue. No schedule, automatic restart, backfill of live gaps or playback is included. Abrupt termination can lose recent events. Check session.txt for an end marker.
+
+## Clock source
+
+Check the clock beside Market recorder before starting. A positive IBKR offset means the PC is behind. With a fresh sample, the UTC folder name and start_utc_us come from the synchronized clock. If sync is unavailable, recording still starts and shows PC start time. This origin stays fixed, including if the clock syncs later. All tracks continue using the same monotonic microsecond timer.
+
+session.txt records clock_source (ibkr_ms, ibkr_sec or pc), start_pc_utc_us and clock_offset_us (recording origin minus PC time). Broker-based sessions include sample age and round-trip time in milliseconds. The microsecond format does not imply microsecond accuracy. Files from older versions retain their original PC timestamps.
+
+## Coverage
+
+Each stock requests SMART USD stock contract details, streaming Level 1 market data and tick-by-tick Last. Level 1 includes the price, size and other standard updates IBKR delivers. It can aggregate changes. Last is the same trade stream used by stonker automation. This build does not request Level 2 depth, tick-by-tick BidAsk or AllLast. No direct connection to other charting platforms is used.
+
+stonker requests two days of one-minute trade bars and one hour of five-second bars per symbol, including extended hours, so future replay can initialize indicators. The two historical streams are tagged separately. Their bars can overlap the start of the live session. Historical request failures do not stop the other feeds.
+
+- **Unconfirmed**, **DELAYED** or **FROZEN** means live Level 1 coverage is unverified or unavailable. Check TWS market data subscriptions for the symbol and API session. The files retain the actual callbacks and feed type.
+- **Need bid/ask** means one or both positive quotes have yet to arrive. **No trades yet** can mean an inactive stock. **Quiet** means no Level 1 price, size or Last update for over 15 seconds. The last event column is the age of the most recent of those updates.
+- **Last pacing** means a recent request for that stock needs time to expire. stonker waits up to 16 seconds and shares an active Last subscription with automation when possible.
+- **REC !** means inspect the recorder. An IB code identifies the affected stream. Healthy streams keep recording. Data requires permissions and market data capacity. Counts show what arrived and cannot prove completeness.
+- A file error or full writer queue stops capture and marks the session incomplete. Check free space and write permissions. A dedicated thread flushes the three event files about once per second and drains pending data on a normal stop. stonker.log is independent.
+
+## File format v2
+
+The market, action and halt tracks are tab-separated UTF-8-compatible ASCII for normal US ticker and numeric fields. Each starts with a header. Merge by the shared increasing seq field. elapsed_us measures local receipt or submission time from the start using a monotonic clock. Add start_utc_us for approximate UTC microseconds. A broker trade timestamp inside a message can have lower resolution. Use seq for ties.
+
+| File | Contents |
+| --- | --- |
+| session.txt | Format version, UTC start, selected symbols, API version, account mode, final per-symbol coverage, total event count and end reason |
+| market.tsv | Symbol, stream, incoming TWS message ID and raw protobuf payload encoded in hex. IDs omit the wire offset of 200. For broker errors, only the request ID and code are kept. |
+| halts.tsv | HALTED, ALREADY_HALTED, HALT_TYPE, INDICATIVE, INDICATIVE_CLEARED and RESUMED events. detected_ms measures milliseconds since local detection. The indicative auction price can change. |
+| actions.tsv | Initial position at contract resolution, working stonker orders, submissions, cancellation requests, order state and cumulative fill changes. Includes side, size, route, limit, order ID, filled, remaining, average fill, whyHeld and source. |
+
+Earlier v1 recordings have no halts.tsv. In v2, include this track when checking sequence continuity. Raw halt markers on the Last stream do not increment the trade counter.
+
+Streams are contract, l1, last, 1min and 5sec. Decode the hex into bytes and use wire::Msg on the payload. Use the repeated-bar reader for message 17. For playback, map the recorded request IDs to each symbol and stream. Feed historical data only into initialization, never as new trades. Use Last for live trade bars to avoid counting Level 1 last prices twice.
+
+The action track covers orders sent through stonker for the selected symbols, including manual and broker-connected strategy orders. The position column is the starting share count on position rows and the order's initial position where available on order rows. Missing fields use -- or an empty value. Fill snapshots are cumulative. Repeated snapshots must not be summed. A submit is an attempt, not evidence of execution. Orders from other clients, blocked keystrokes and local Shadow simulations are excluded. The action count includes position snapshots.
+
+A future replay can omit actions.tsv or overlay it in sequence. Recordings are local files and contain trading details. Keep them separate from live order entry.

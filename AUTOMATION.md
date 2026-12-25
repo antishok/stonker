@@ -1,0 +1,42 @@
+# stonker 0.13.3 · Pullback automation
+
+This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
+
+## First run
+
+1. Start TWS Paper or Gateway. Connect stonker and load a flat USD stock with no working orders. Check the default route. stonker uses this route throughout the trade. Manual ticket quantity, price, preset overrides and F5 arming are independent.
+2. Click **Auto** at the bottom of the ticket. In **Entry**, leave Execution on **Shadow**. Review **Filters**, **Risk** and **Exit**. Save applies all four tabs. The popup can be hidden without stopping the worker.
+3. Press **F6** with stonker or its automation window focused. The monitor requests historical data and live Last trades. Watch the decision log, trigger, estimated risk and stop. The log uses local time. stonker.log uses UTC. F7 focuses the main ticker. Old bare F7 bindings are cleared.
+4. **F6** stops watching, or requests cancellation of the unfilled part of an entry. A filled position stays managed. **Exit all** requests a managed exit. **Take over** ends local management and leaves any working orders in place. Immediately check TWS for outstanding orders and shares. Closing the popup just hides it.
+5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
+
+Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It omits latency, queue position, fees and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
+
+## Signal rules
+
+One activation watches one ticker and permits one long entry. To watch a larger pullback try 1-minute bars, 600 seconds of run lookback, 2 to 8 pullback bars and a 1,200 second watch. Defaults are experimental.
+
+- Candle choices are 5, 10, 15, 30, 60 and 300 seconds. A pullback consists of consecutive completed bars with non-increasing highs after the peak. The run is measured from the lowest low within the lookback up to and including the peak bar. Retracement includes the forming reversal bar. Gaps through the pullback invalidate the signal.
+- A fresh Last print must cross the selected high plus the entry buffer, at least one tick. The choices are previous bar, latest red pullback bar, highest pullback bar and HOD before the reversal bar. The order limit includes the maximum chase above the trigger. A blocked break is skipped for that candle. **Buy now** waives only the crossing requirement. It still needs a valid pullback, filters, fresh quotes and risk checks.
+- HOD and VWAP start at 04:00 New York time. VWAP uses historical WAP weighted by volume, falling back to close if unavailable, then real-time trade prices. EMA 9 and MACD 12/26/9 update on completed one-minute bars when the next minute trades. MACD filters require at least 35 completed observations. The reversal volume filter compares the forming bar with the prior whole bar.
+- stonker asks for two days of minute bars and one hour of five-second bars at activation, then builds candles locally. The newest partial historical bar, differences between historical and streaming trade filters, missing prints and volume units can cause differences from a chart. stonker uses the IBKR clock for session boundaries, daily risk tracking and Last trade freshness. The monitor displays the last measured IBKR minus PC offset. If no valid time sample is available, wait for sync and press F6 again. A stale clock stops waiting for new entries after five minutes. Open trades continue using the last synchronized clock advanced by elapsed time. Repeated starts on the same contract are paced by 16 seconds.
+
+## Orders and recovery
+
+All automated orders are ordinary outside-hours DAY limits. No stop, stop-limit, bracket or trailing order is submitted to IBKR. The initial stop is the pullback low minus its buffer. A live bid or eligible trade at or below the stop latches the exit. stonker prices a sell from the fresh bid minus the exit allowance. A sell limit can remain unfilled. The allowance is per order and further attempts use the new bid.
+
+Position size is bounded by share cap, dollar cap and dollar risk. Fixed risk divides the smaller of remaining daily and per-trade budget by the entry limit minus stop plus exit allowance. Fixed shares and fixed dollars use the corresponding cap as the requested size and skip if the risk budget would be exceeded. The daily cap counts gross losing trades, without commissions or manual trading. Gains do not replenish it. Actual losses can exceed these estimates.
+
+The first target uses average fill minus the original stop as 1R. The target sale rounds down to whole shares with a minimum of one. After that quantity fills the stop can rise to breakeven and trail the previous candle low. Optional time, MACD cross and no-progress exits operate on the remainder. Progress is measured by the highest observed bid relative to entry. stonker starts a session exit at **19:59:45 ET**. The clock gate has no holiday or early-close calendar and does not guarantee a flat account.
+
+- Entry timeout requests cancellation once. No blind entry retry. stonker reconciles cumulative fills, terminal status and account position before a replacement exit. A cancel notice alone does not prove cancellation. If a stop triggers during an unfinished buy or trim, stonker waits for cancellation and reconciliation. Protection can be delayed during that wait.
+- A trim or full exit has up to four submissions per phase. Replacement requires a terminal prior order and matched shares. Rejected exits, missing cancellation confirmations and mismatches need review in TWS. Other orders in the same stock can block management. Avoid changing the position in another client during automation.
+- F5 controls manual actions. While automation owns the ticker, manual Buy and Sell are blocked, a manual Exit requests managed exit, and cancel shortcuts stop buying. Use the automation window for control. Take over before manually cancelling a working exit. Manual shortcuts can resume after automation finishes if F5 is still armed.
+- **If stonker stops, the connection drops or quotes go stale, local protection can stop.** Check TWS immediately. Reconcile positions and all working orders. stonker does not reconnect and resume a trade automatically. An alarm may be accompanied by a sound and taskbar flash. A stale bid or halt can suspend a triggered sell until the feed recovers.
+- Keep Pulse.ini and Pulse-ACCOUNT.risk beside the executable in a writable directory. Before submission stonker reserves planned risk. A pending reservation blocks further broker automation on this account after a crash or takeover. After verifying the account in TWS, start again with a flat symbol and use **Acknowledge** on the unresolved-trade message. The reservation remains charged for the day. Actual manual recovery P&L is not imported. Shadow accounting is in memory.
+
+## Verification and extension
+
+Run tests/run.cmd with Zig 0.14.1. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
+
+The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. A future replay adapter can drive Strategy directly or feed simulated events and clocks to Controller with an in-memory transport.

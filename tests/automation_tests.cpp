@@ -1,0 +1,250 @@
+#include "automation/controller.hpp"
+#include <cassert>
+#include <iostream>
+using namespace autom;
+using namespace wire;
+constexpr Stamp utc = 1735826400; // Jan 2, 2025 14:00 UTC
+struct Run {
+    Engine e;
+    Controller c{e};
+    vector<int> sent;
+    Config cfg;
+    Run(bool shadow = false) {
+        e.synced = e.positions = e.orders = e.history = e.subscribed = true;
+        e.account = "DU123";
+        e.symbol = "ABC";
+        e.venues = "SMART";
+        e.feed = 100;
+        e.type = 1;
+        e.tick = .01;
+        e.con = 51;
+        e.next = 17;
+        book(4.93);
+        e.transmit = [&](string x) {
+            int id = number(x.substr(4)) - 200;
+            sent.push_back(id);
+            if (id == 3) {
+                Msg m(x.substr(8)), o(m.t(3));
+                assert(o.t(8) == "LMT" && o.n(19) && !o.dbl.count(10));
+            }
+        };
+        cfg.v[kmode] = !shadow;
+        cfg.v[kmacd] = cfg.v[ksignal] = cfg.v[kvwap] = cfg.v[kema] = 0;
+        cfg.v[kdistance] = 5;
+        c.start(cfg, "SMART", 1000, utc);
+        assert(c.d.active);
+    }
+    void book(double bid, uint64_t now = 1000) {
+        e.bid = bid;
+        e.ask = bid + .01;
+        e.bt = e.at = now;
+    }
+    void in(int id, string body, uint64_t t = 1010) {
+        c.observe(id, body, t, utc);
+        e.receive(id, body, t);
+    }
+    void history() {
+        auto bar = [](int offset, double o, double h, double l, double close) {
+            return s(2, s(1, to_string(utc - offset)) + d(2, o) + d(3, h) + d(4, l) + d(5, close) +
+                            s(6, "100") + s(7, fmt(close)));
+        };
+        in(17, i(1, c.hist) + bar(120, 4, 4.3, 4, 4.2) + bar(60, 4.2, 4.5, 4.2, 4.5));
+        in(108, i(1, c.hist));
+        in(17, i(1, c.fine) + bar(60, 4.4, 4.5, 4.4, 4.5) + bar(30, 4.5, 5.02, 4.5, 4.98) +
+                   bar(20, 4.98, 4.99, 4.88, 4.9) + bar(10, 4.9, 4.93, 4.84, 4.86));
+        in(108, i(1, c.fine));
+        assert(c.warm && c.s.high == 5.02 && c.s.vol == 500);
+    }
+    void tick(double px, Stamp stamp = utc) {
+        in(99, i(1, c.ticks) + i(2, 1) + s(3, i(1, stamp) + d(3, px) + s(4, "50")));
+    }
+    void buy() {
+        history();
+        tick(4.94);
+        tick(4.94);
+        c.step(1020, utc);
+        assert(c.d.exposed && abs(c.stop - 4.83) < 1e-7 && c.candidate.count == 2);
+    }
+    void status(int id, string status, int qty, double px) {
+        in(3, i(1, id) + s(2, status) + s(3, to_string(qty)) + s(4, "0") + d(5, px) + i(9, 37));
+    }
+    void pos(int qty) {
+        in(61, s(1, e.account) + s(2, stock("ABC", "SMART", 51)) + s(3, to_string(qty)) + d(4, 4.94));
+    }
+};
+int main() {
+    {
+        Run r(true);
+        r.e.halts.watch(r.e.feed, r.e.con, r.e.symbol);
+        r.in(45, i(1, r.e.feed) + i(2, 49) + d(3, 2));
+        r.c.step(1020, utc);
+        assert(!r.c.d.active && r.c.d.haltAlert);
+        r.c.start(r.cfg, "SMART", 1030, utc);
+        assert(!r.c.d.active && r.c.d.haltAlert);
+        r.in(45, i(1, r.e.feed) + i(2, 49) + d(3, 0));
+        assert(!r.c.d.active && !r.e.halts.get(r.e.con).active());
+    }
+    {
+        Run r(true);
+        r.history();
+        auto &clock = r.e.broker;
+        assert(clock.poll(1000) == 105);
+        assert(clock.accept(109, utc * 1000, 1000, (utc - 18) * 1000000));
+        auto tick = i(1, r.c.ticks) + i(2, 1) + s(3, i(1, utc) + d(3, 4.94) + s(4, "50"));
+        r.c.observe(99, tick, 1010, utc - 18);
+        assert(!r.c.lastTrade);
+        r.c.observe(99, tick, 1011, clock.seconds(1011));
+        assert(r.c.lastTrade == 1011);
+        r.c.observe(99, tick, 5011, clock.seconds(5011));
+        assert(r.c.lastTrade == 1011);
+    }
+    assert(opening(utc) == utc - 5 * 3600);
+    Config cfg;
+    assert(!cfg.set(kperiod, "1.2") && !cfg.set(krisk, "nan") && !cfg.set(kminBars, "0"));
+    for (int k = 0; k < 6; k++) {
+        cfg.v[kperiod] = k;
+        cfg.v[klook] = 300;
+        Strategy st;
+        st.seed(utc, cfg);
+        for (int n = 0; n < 3600; ++n)
+            st.add({utc + n, 5, 5, 5, 5, 1, 5});
+        assert(st.entry.bars.size() == 3600u / cfg.seconds() && st.samples == 59 && st.ema == 5 &&
+               st.vw() == 5);
+    }
+    {
+        Run r(true);
+        r.buy();
+        assert(r.e.rows.empty());
+        r.book(4.8);
+        r.c.step(1030, utc);
+        assert(!r.c.d.active && r.c.loss > 0 && r.e.rows.empty());
+    }
+    {
+        Run r;
+        r.history();
+        r.tick(4.94, utc - 10);
+        r.c.step(1020, utc);
+        assert(r.e.rows.empty());
+        r.book(4.7);
+        r.tick(4.94);
+        r.c.step(5000, utc);
+        assert(r.e.rows.empty());
+    }
+    {
+        Run r;
+        r.buy();
+        r.status(17, "Submitted", 12, 4.94);
+        r.status(17, "Submitted", 12, 4.94);
+        r.pos(12);
+        r.book(4.8);
+        r.c.step(1040, utc);
+        assert(r.sent.back() == 4);
+        r.c.step(1050, utc);
+        assert(count(r.sent.begin(), r.sent.end(), 4) == 1);
+        r.status(17, "Cancelled", 12, 4.94);
+        r.c.step(1060, utc);
+        // Late execution during cancel, then delayed position.
+        r.in(11, s(3, i(1, 17) + s(4, "DU123") + i(10, 37) + s(12, "15") + d(13, 4.94)));
+        r.c.step(1500, utc);
+        assert(r.e.rows.size() == 1);
+        r.pos(15);
+        r.c.step(1510, utc);
+        assert(r.e.rows.size() == 2 && r.e.rows.back().qty == 15);
+        r.status(18, "Cancelled", 7, 4.8);
+        r.pos(8);
+        r.c.step(1520, utc);
+        r.c.step(1860, utc);
+        assert(r.e.rows.size() == 3 && r.e.rows.back().qty == 8);
+        r.status(19, "Filled", 8, 4.8);
+        r.pos(0);
+        r.c.step(1900, utc);
+        assert(!r.c.d.active && !r.c.ledger.pending && abs(r.c.ledger.lost - 2.1) < 1e-6);
+    }
+    {
+        Run r;
+        r.buy();
+        r.c.step(2600, utc);
+        r.c.step(4300, utc);
+        assert(r.c.d.alarm && r.e.rows.size() == 1 && r.c.ledger.pending);
+    }
+    {
+        Run r;
+        r.buy();
+        r.in(4, i(1, 17) + i(3, 201) + s(4, "Rejected"));
+        r.c.step(1100, utc);
+        assert(!r.c.d.active && r.c.ledger.lost == 0);
+    }
+    {
+        Run r;
+        r.buy();
+        int n = r.e.rows[0].qty;
+        r.status(17, "Filled", n, 4.94);
+        r.pos(n);
+        r.book(5.1);
+        r.c.step(1100, utc);
+        int trim = n / 2;
+        assert(r.e.rows.back().qty == trim);
+        r.status(18, "Filled", trim, 5.1);
+        r.pos(n - trim);
+        r.c.step(1200, utc);
+        r.c.step(1300, utc);
+        assert(r.c.stop >= 4.94 && !r.c.closing && r.e.rows.size() == 2 && abs(r.c.risk - .11) < 1e-6);
+        r.book(4.93);
+        r.c.step(1400, utc);
+        assert(r.e.rows.size() == 3);
+        r.in(4, i(1, 19) + i(3, 201) + s(4, "No permission"));
+        r.c.step(1500, utc);
+        assert(r.c.d.alarm && r.c.failed && r.e.rows.size() == 3);
+    }
+    {
+        Run r;
+        r.history();
+        r.in(4, i(1, r.c.ticks) + i(3, 354) + s(4, "No data"));
+        r.tick(4.94);
+        r.c.step(1020, utc);
+        assert(!r.c.d.active && r.c.d.alarm && r.e.rows.empty());
+    }
+    {
+        Run r;
+        r.history();
+        r.c.disarm(1050);
+        r.tick(4.94);
+        r.c.step(1080, utc);
+        assert(!r.c.d.active && r.e.rows.empty());
+    }
+    {
+        Run r;
+        r.buy();
+        r.c.disarm(1060);
+        r.c.disarm(1070);
+        assert(count(r.sent.begin(), r.sent.end(), 4) == 1);
+        r.in(4, i(1, 17) + i(3, 202) + s(4, "Cancel notice"));
+        r.c.step(1100, utc);
+        assert(r.c.d.exposed && r.c.ledger.pending);
+    }
+    {
+        Run r;
+        r.buy();
+        int n = r.e.rows.front().qty;
+        r.status(17, "Filled", n, 4.94);
+        r.pos(n);
+        r.c.step(4000, utc);
+        assert(r.c.d.alarm && r.e.rows.size() == 1);
+        r.book(4.70, 4100);
+        r.c.step(4100, utc);
+        assert(r.e.rows.size() == 2);
+    }
+    {
+        auto path = (filesystem::temp_directory_path() /
+                     ("pulse-test-" + to_string(chrono::steady_clock::now().time_since_epoch().count())))
+                        .string();
+        Ledger first, second;
+        assert(first.read(path, utc) && first.save(true, 18.5));
+        assert(second.read(path, utc) && second.pending && second.lost == 18.5);
+        assert(second.save(false, 7.5));
+        assert(first.read(path, utc) && first.lost == 7.5 && !first.pending);
+        assert(second.read(path, utc + 86400) && second.lost == 0);
+        filesystem::remove(path);
+    }
+    cout << "Automation scenarios passed\n";
+}
