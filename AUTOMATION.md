@@ -1,4 +1,4 @@
-# stonker 0.14.6 · Pullback automation
+# stonker 0.14.7 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -11,6 +11,16 @@ This is an experimental build. The Windows binary was cross-compiled. Automated 
 5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
 
 Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It omits latency, queue position, fees and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
+
+## Checking settings during automation
+
+Open Entry, Filters, Risk or Exit to see the values used at Start, including the selected units. These pages stay read-only until automation ends. Return to Monitor for trade controls and logs.
+
+## Spread limits
+
+In Filters, **Max spread (%)** measures the gap between ask and bid relative to the bid. **Always allow spread up to (c)** accepts gaps up to that many cents regardless of the percentage. Both limits are inclusive. The new setting defaults to 1 cent, including when loading a configuration without an auto.spreadCents entry. Set it to 0 to use only the percentage limit.
+
+For example, with 0.8% and 1 cent, a $0.74 bid and $0.75 ask passes the spread check. A $0.76 ask at the same bid fails. A $5.00 bid and $5.03 ask passes because the gap is 0.6%. All other entry checks still apply. stonker checks the spread again before entry and logs the measured gap and enabled limits if it fails.
 
 ## Continuous monitoring
 
@@ -97,6 +107,6 @@ The first target uses average fill minus the original stop as 1R. The target sal
 
 ## Verification and extension
 
-Run tests/run.cmd with Zig 0.14.6. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
+Run tests/run.cmd with Zig 0.14.1. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
 
 The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. A future replay adapter can drive Strategy directly or feed simulated events and clocks to Controller with an in-memory transport.

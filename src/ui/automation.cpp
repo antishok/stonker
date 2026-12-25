@@ -10,7 +10,7 @@ static string numberText(double n) {
 }
 void StonkerWindow::resetAuto() {
     autoLoading = true;
-    for (int i = 0; i < 40; ++i) {
+    for (int i = 0; i < autom::fieldCount; ++i) {
         if (autoUnits[i])
             SendMessage(autoUnits[i], CB_SETCURSEL, autoConfig.percent[i], 0);
         if (*autom::fields[i].choices)
@@ -72,6 +72,7 @@ void StonkerWindow::showAuto() {
                 auto f = autom::fields[i];
                 int y = 88 + 33 * (i - tabs[tab]);
                 autoLabels[i] = control("STATIC", f.title, 300 + i, 25, y, 300, 26, SS_CENTERIMAGE);
+                autoValues[i] = control("STATIC", "", 500 + i, 335, y, 295, 26, SS_CENTERIMAGE);
                 bool choice = *f.choices;
                 if (Config::allowance(i)) {
                     autoUnits[i] = control("COMBOBOX", "", 400 + i, 531, y, 99, 110,
@@ -132,22 +133,36 @@ void StonkerWindow::autoPage(int page) {
     for (auto tab : logTabs)
         ShowWindow(tab, page ? SW_HIDE : SW_SHOW);
     ShowWindow(decisionScroll, page ? SW_HIDE : SW_SHOW);
-    for (int i = 0; i < 40; i++) {
+    for (int i = 0; i < autom::fieldCount; i++) {
         bool visible = page && i >= tabs[page - 1] && i < tabs[page];
+        const bool readOnly = e.automation.active;
+        if (visible && readOnly) {
+            const auto &cfg = e.automation.activeConfig;
+            const auto &f = autom::fields[i];
+            string value = numberText(cfg.v[i]);
+            if (*f.choices) {
+                istringstream items(f.choices);
+                for (int j = 0; j <= int(cfg.v[i]); ++j)
+                    getline(items, value, '|');
+            } else if (Config::allowance(i))
+                value += cfg.percent[i] ? "%" : " cents";
+            SetWindowTextA(autoValues[i], value.c_str());
+        }
         if (autoUnits[i])
-            ShowWindow(autoUnits[i], visible ? SW_SHOW : SW_HIDE);
+            ShowWindow(autoUnits[i], visible && !readOnly ? SW_SHOW : SW_HIDE);
         ShowWindow(autoLabels[i], visible ? SW_SHOW : SW_HIDE);
-        ShowWindow(autoFields[i], visible ? SW_SHOW : SW_HIDE);
+        ShowWindow(autoFields[i], visible && !readOnly ? SW_SHOW : SW_HIDE);
+        ShowWindow(autoValues[i], visible && readOnly ? SW_SHOW : SW_HIDE);
     }
     auto &d = e.automation;
     for (int i = 0; i < 12; i++) {
-        bool visible = i < 5 || (page ? i == 9 || i == 10 : i >= 5 && i <= 8);
+        bool visible = i < 5 || (page ? !d.active && (i == 9 || i == 10) : i >= 5 && i <= 8);
         if (i == 11)
             visible = !page && !d.active && d.status.find("Unresolved") == 0;
         if (i == 5 && d.status.find("Unresolved") == 0)
             visible = false;
         ShowWindow(autoButtons[i], visible ? SW_SHOW : SW_HIDE);
-        EnableWindow(autoButtons[i], i < 5              ? (!d.active || !i)
+        EnableWindow(autoButtons[i], i < 5              ? true
                                      : i == 6           ? d.active && !d.exposed
                                      : i == 7 || i == 8 ? d.exposed
                                                         : true);
@@ -244,13 +259,15 @@ void StonkerWindow::autoAction(int id) {
         }
         return;
     }
+    if (e.automation.active || service.channel.automating)
+        return;
     if (id == 110) {
         resetAuto();
         autoPage(0);
         return;
     }
     Config next;
-    for (int i = 0; i < 40; i++) {
+    for (int i = 0; i < autom::fieldCount; i++) {
         auto f = autom::fields[i];
         char raw[100]{};
         GetWindowTextA(autoFields[i], raw, 100);
@@ -280,7 +297,7 @@ void StonkerWindow::autoAction(int id) {
         autoError = "Check bar min/max and use at least one candle of run lookback.";
         return;
     }
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < autom::fieldCount; i++)
         if (!WritePrivateProfileStringA("stonker", ("auto." + string(autom::fields[i].name)).c_str(),
                                         (numberText(next.v[i]) + (next.percent[i] ? "%" : "")).c_str(),
                                         ini.c_str())) {
@@ -460,6 +477,7 @@ void StonkerWindow::paintAuto() {
     label(20, autoHeight - 91, autoWidth - 40, 30,
           !autoError.empty() ? autoError
           : autoEditing      ? "Enter loads this ticker in both windows. Esc cancels."
+          : autoTab && d.active ? "Read-only while automation is active on " + e.autoMarket().symbol
           : autoDirty        ? "Unsaved changes"
           : autoTab          ? "Save applies to all automation tabs."
                              : "",

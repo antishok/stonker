@@ -9,7 +9,7 @@ struct Run {
     Controller c{e};
     vector<int> sent;
     Config cfg;
-    Run(bool shadow = false, bool once = false) {
+    Run(bool shadow = false, bool once = false, Config initial = {}) : cfg(initial) {
         cfg.stopAfterTrade = once;
         e.synced = e.positions = e.orders = e.history = e.subscribed = true;
         e.account = "DU123";
@@ -74,6 +74,53 @@ struct Run {
     }
 };
 int main() {
+    {
+        Config cfg;
+        assert(cfg.v[kspreadCents] == 1);
+        assert(cfg.set(kspread, "0.8"));
+        assert(cfg.spreadAllowed(.74, .75));
+        assert(cfg.spreadAllowed(.10, .1099));
+        assert(!cfg.spreadAllowed(.74, .7501));
+        assert(cfg.spreadAllowed(5., 5.04));
+        assert(!cfg.spreadAllowed(5., 5.0401));
+        assert(!cfg.spreadAllowed(0, .01) && !cfg.spreadAllowed(1, .99));
+        assert(!cfg.spreadAllowed(NAN, 1) && !cfg.spreadAllowed(1, INFINITY));
+        assert(cfg.set(kspreadCents, "0") && !cfg.spreadAllowed(.74, .75));
+        assert(!cfg.set(kspreadCents, "-1"));
+        assert(cfg.set(kspreadCents, "0.5") && cfg.spreadAllowed(.2, .205));
+        assert(!cfg.spreadAllowed(.2, .2051));
+        assert(string(fields[kspreadCents].name) == "spreadCents");
+        assert(tabs[1] <= kspreadCents && kspreadCents < tabs[2]);
+    }
+    for (bool widenLate : {false, true}) {
+        Run r(true);
+        r.history();
+        if (!widenLate)
+            r.e.bid = 4.90;
+        r.tick(4.94);
+        assert(r.c.signal == widenLate);
+        r.e.bid = 4.90;
+        r.c.step(1020, utc);
+        assert(!r.c.d.exposed && r.c.d.active);
+        auto &d = r.c.d;
+        assert(d.status.find("Spread too wide") == 0);
+        assert(d.log.lines->back().find("4.00c") != string::npos);
+        assert(d.status.find("max 0.50% or 1.00c") != string::npos);
+        auto count = d.log.total;
+        r.c.step(1021, utc);
+        assert(count == d.log.total);
+    }
+    for (bool allow : {false, true}) {
+        Config cfg;
+        cfg.v[kspread] = .1;
+        cfg.v[kspreadCents] = allow ? 1 : 0;
+        Run r(true, false, cfg);
+        assert(r.c.d.active && r.c.d.activeConfig.v[kspreadCents] == (allow ? 1 : 0));
+        r.history();
+        r.tick(4.94);
+        r.c.step(1020, utc);
+        assert(r.c.d.exposed == allow);
+    }
     // Switching tickets must not change the controller's subscription or order target.
     for (bool shadow : {true, false}) {
         Run r(shadow);

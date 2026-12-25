@@ -3,12 +3,12 @@
 string StonkerWindow::helpText(HWND owner, POINT pt) {
     int x = pt.x, y = pt.y;
     if (owner == autoWin) {
-        for (int i = 0; i < 40; ++i) {
-            if (!IsWindowVisible(autoFields[i]))
+        for (int i = 0; i < autom::fieldCount; ++i) {
+            if (!IsWindowVisible(autoLabels[i]))
                 continue;
             RECT a, b;
             GetWindowRect(autoLabels[i], &a);
-            GetWindowRect(autoUnits[i] ? autoUnits[i] : autoFields[i], &b);
+            GetWindowRect(e.automation.active ? autoValues[i] : autoUnits[i] ? autoUnits[i] : autoFields[i], &b);
             RECT row{a.left, min(a.top, b.top), b.right, max(a.bottom, b.bottom)};
             POINT screen = pt;
             ClientToScreen(owner, &screen);

@@ -44,7 +44,9 @@ inline constexpr const char *automation[] = {
     "Require the latest trade above the 9-period exponential moving average of completed one-minute "
     "closes.",
     "Skip entries farther than this percentage below the high since 04:00 ET. Zero disables the filter.",
-    "Maximum ask minus bid as a percentage of the bid. A 2-cent spread on a $4 bid is 0.5%.",
+    "Accept spreads up to this percentage of the bid or within the cents allowance below.",
+    "A spread at or below this many cents passes even when it exceeds Max spread (%). "
+    "Use 0 for percentage only. Other entry checks still apply.",
     "Each completed pullback candle must have less volume than the candle before it, starting with the "
     "peak candle.",
     "The forming reversal candle must already have traded more volume than the entire previous candle.",

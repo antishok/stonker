@@ -40,6 +40,7 @@ inline constexpr Field fields[] = {
     YES(ema, "Above EMA 9", 1),
     NUM(hod, "Max below HOD (%, 0 off)", 5, 0, 100),
     NUM(spread, "Max spread (%)", 0.5, 0.01, 25),
+    NUM(spreadCents, "Always allow spread up to (c)", 1, 0, 100),
     YES(fading, "Declining pullback volume", 0),
     YES(volume, "Reversal volume > previous", 0),
     NUM(room, "Room to HOD (R, 0 off)", 0, 0, 20),
@@ -85,6 +86,7 @@ enum Setting {
     kema,
     khod,
     kspread,
+    kspreadCents,
     kfading,
     kvolume,
     kroom,
@@ -106,9 +108,10 @@ enum Setting {
     kcross,
     kmaxTime,
     kstall,
-    kprogress
+    kprogress,
+    fieldCount
 };
-inline constexpr int tabs[] = {0, 11, 22, 32, 40};
+inline constexpr int tabs[] = {kmode, kmacd, ksize, ktarget, fieldCount};
 static_assert(sizeof(fields) / sizeof(Field) == tabs[4]);
 struct Config {
     bool stopAfterTrade = false;
@@ -116,6 +119,12 @@ struct Config {
     std::array<bool, tabs[4]> percent{};
     static bool allowance(int k) {
         return k == kbuffer || k == kchase || k == kstop || k == kslip;
+    }
+    bool spreadAllowed(double bid, double ask) const {
+        if (!(bid > 0 && ask >= bid && std::isfinite(ask)))
+            return false;
+        // Allow equality despite subtraction of binary floating-point prices.
+        return ask - bid <= std::max(v[kspreadCents], bid * v[kspread]) / 100.0 + 1e-10;
     }
     double offset(int k, double reference) const {
         return v[k] / 100 * (percent[k] ? reference : 1.);
@@ -203,6 +212,7 @@ struct SessionStats {
     }
 };
 struct Display {
+    Config activeConfig;
     std::array<SessionStats, 3> sessions;
     int mode = 0, firstOrder = -1;
     SessionStats &stats() { return sessions[mode]; }

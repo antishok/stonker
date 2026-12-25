@@ -50,6 +50,22 @@ struct Plan {
     string detail;
     string reason = "Waiting for pullback";
 };
+inline string spreadDetail(const Config &cfg, double bid, double ask) {
+    if (!(bid > 0 && ask >= bid && isfinite(ask)))
+        return "Invalid bid/ask";
+    auto compact = [](double value) {
+        string text = fmt(value, 4);
+        while (text.back() == '0' && text.size() - text.find('.') > 3)
+            text.pop_back();
+        return text;
+    };
+    double cents = (ask - bid) * 100;
+    string detail = compact(cents / bid) + "% (" + compact(cents) + "c) / max " +
+                    compact(cfg.v[kspread]) + "%";
+    if (cfg.v[kspreadCents] > 0)
+        detail += " or " + compact(cfg.v[kspreadCents]) + "c";
+    return detail;
+}
 struct Strategy {
     Config cfg;
     Series minutes, entry;
@@ -195,8 +211,10 @@ struct Strategy {
             return block("Insufficient room to HOD");
         if (v[kround] && (floor(cur.c * 2) + 1) / 2 - p.limit < v[kround] / 100)
             return block("Half-dollar resistance");
-        if (!(bid > 0 && ask >= bid && 100 * (ask - bid) / bid <= v[kspread]))
-            return block("Spread");
+        if (!cfg.spreadAllowed(bid, ask)) {
+            p.detail = spreadDetail(cfg, bid, ask);
+            return block("Spread too wide");
+        }
         if (missed == cur.t)
             return block("Missed trigger - wait for next bar");
         if (cur.c > p.limit + 1e-8 || ask > p.limit + 1e-8)

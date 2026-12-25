@@ -143,10 +143,10 @@ class StonkerWindow {
     void hideHelp();
     static LRESULT CALLBACK tipProc(HWND, UINT, WPARAM, LPARAM);
 
-    HWND autoWin = nullptr, autoFields[40]{}, autoLabels[40]{}, autoButtons[12]{};
+    HWND autoWin = nullptr, autoFields[autom::fieldCount]{}, autoLabels[autom::fieldCount]{}, autoButtons[12]{};
     int autoTab = 0, autoWheel = 0;
     HWND decisionScroll = nullptr;
-    HWND logTabs[2]{}, autoUnits[40]{};
+    HWND logTabs[2]{}, autoUnits[autom::fieldCount]{}, autoValues[autom::fieldCount]{};
     int autoWidth = 750, autoHeight = 700, logRows = 6, logTab = 0;
     static constexpr int logY = 456;
     uint64_t logAnchors[4]{};

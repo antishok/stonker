@@ -66,7 +66,7 @@ struct Controller {
         stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.6 execution=";
+        string line = "activation version=0.14.7 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
         line += " route=" + route + " tick=" + fmt(market().tick, 6) +
@@ -239,6 +239,7 @@ struct Controller {
         candidate = {};
         exitReason.clear();
         stopKind = "initial";
+        d.activeConfig = cfg;
         d.active = true;
         settingsLog();
         log(string(d.shadow ? "Shadow" : e.live ? "Live" : "Paper") + " - loading candles and trades");
@@ -653,8 +654,13 @@ struct Controller {
                 return;
             }
             signal = false;
-            if (market().ask > p.limit + 1e-8 || market().bid <= p.stop ||
-                100 * (market().ask - market().bid) / market().bid > v[kspread] || !p.qty) {
+            if (!s.cfg.spreadAllowed(market().bid, market().ask)) {
+                candidate.reason = "Spread too wide";
+                candidate.detail = spreadDetail(s.cfg, market().bid, market().ask);
+                log(candidate.reason, candidate.detail);
+                return;
+            }
+            if (market().ask > p.limit + 1e-8 || market().bid <= p.stop || !p.qty) {
                 log("Break skipped - book moved");
                 return;
             }
