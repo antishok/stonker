@@ -1,0 +1,93 @@
+# Changelog
+
+## Changes in 0.14.16
+
+Every successful automation Start records the monitored ticker under Recordings, even if no entry occurs. See [recording details](RECORDING.md). Switching the main ticket or starting a separate manual recording leaves that session intact. The Monitor ticker now shares the main ticket's recent-symbol dropdown, inline completion, mouse selection and keyboard navigation. Keep your existing stonker.ini.
+
+## Changes in 0.14.15
+
+Paper and Live now use net losses for the After a loss filter and daily risk budget. Each filled order uses the configured fee estimate until IBKR reports fees for all its filled shares. The controller recalculates losses on updated reports, including after Stop on the same connection. See AUTOMATION.md for settlement limits. Keep your existing stonker.ini.
+
+Windows File Properties, the window title, startup log, diagnostics and automation activation log read the same executable version. To bump the build, edit the version components in resources/stonker.rc and run build.cmd. The tests run without the application resource.
+
+## Changes in 0.14.14
+
+Automation settings are grouped under headings. Choose Shadow → Execution to switch between simulation and the connected account. The same tab holds the simulated fill model, delay and slippage. Estimated fees still apply to every mode under Risk. Scroll each tab independently with the mouse wheel, scrollbar or Page Up and Page Down. Save and Discard apply across all settings tabs.
+
+Keep the existing stonker.ini beside the executable. This release preserves setting keys, default values and trading behavior.
+
+## Changes in 0.14.13
+
+Automation → Filters adds an optional chop filter. Choose After a loss to check the direction of recent price movement before re-entering, or Always to check every setup. Off keeps existing behavior. See [automation details](AUTOMATION.md) for examples and replay results. Keep your current stonker.ini.
+
+## Changes in 0.14.12
+
+Automation → Exit → Trailing candles controls the previous low used after taking profit. The default follows the entry interval. Automation → Shadow → Shadow fills now defaults to delayed, size-limited simulation with a 100 ms delay and zero extra slippage. The instant model remains available. See [automation details](AUTOMATION.md).
+
+Keep the existing stonker.ini beside the new executable. The update ships without a replacement settings file.
+
+## Changes in 0.14.11
+
+Orders shows IBKR fees per order and **Day fees** for all available USD stock executions on the connected account, including orders hidden by a history filter. Each execution ID counts once. A later fee update replaces the earlier amount. In compact rows the fee follows average fill. Three dots indicate missing reports and a + after the daily total indicates incomplete coverage. The total depends on execution history available from TWS. Non-USD fees are not converted.
+
+Automation → Risk includes a fee estimate per side and an optional per-order minimum. All automation modes use estimates for sizing, targets and breakeven. Shadow uses simulated fees and Paper/Live use reported fees for net results. See [automation details](AUTOMATION.md).
+
+## Changes in 0.14.10
+
+The log now keeps the full numeric precision of execution prices and order averages. It records IBKR commission and realized P&L reports, account and ticker P&L snapshots, and order rejection messages. Order entry and execution behavior are unchanged.
+
+## Changes in 0.14.9
+
+After reconnecting, stonker requests execution reports for the account to restore fill quantities and average prices for completed orders. Working orders stay at the top. Restored history shows the newest completion first, using execution time when completion time is missing. Order IDs break ties where available.
+
+The figures can update as execution reports arrive. If IBKR omits an average from both the summary and the matching execution reports, stonker leaves it unavailable. Replayed history does not add trades to automation P&L.
+
+## Changes in 0.14.8
+
+Two-line order rows now fit details to the actual text width. Average fill comes first when available. Completed orders put the limit last and use the space otherwise reserved for Cancel.
+
+## Changes in 0.14.7
+
+While automation runs, open Entry, Filters, Risk or Exit to inspect the settings used at Start. Editing resumes when automation ends.
+
+Filters now accepts a spread that meets either the existing percentage limit or a new cents limit. The cents limit defaults to 1 even for existing installations. Set it to 0 for percentage only. Rejections show the measured spread and both enabled limits.
+
+## Changes in 0.14.6
+
+The main ticker can change during automation. The Auto button shows the automated symbol when it differs. Quotes, orders, stops and P&L stay with the original symbol. Switching back reuses its feed.
+
+## Changes in 0.14.5
+
+**Settings → General → Automation → Stop after trade** defaults to Off. A single Start can now place multiple successive trades on the same ticker in Shadow, Paper or Live. The monitor shows Continuous or One trade. The setting takes effect at Start. Use Stop or Stop buying to prevent additional entries.
+
+## Changes in 0.14.4
+
+Automation tooltips now appear and disappear independently of the main ticket to prevent tab hover from raising the main window.
+
+## Previous changes
+
+Open **Record** and click the **Historical download** heading to fetch past trades and quotes from TWS or Gateway. Enter a ticker, trading date and completed interval in New York time. See [RECORDING.md](RECORDING.md) for timing and replay limitations.
+
+Click any of the three bindings at the top of **Settings → Hotkeys**, press a new combination, then save. Arm defaults to F5, Automation to F6 and Ticker to F1. These shortcuts work locally. Automation and Ticker also work in the automation monitor. Existing preset conflicts must be resolved before saving. Restore defaults resets the three bindings and the trading presets.
+
+The recorder and automation windows now stack independently. Closing either hides it. Exiting stonker ends downloads and recordings.
+
+## Ticker entry in 0.13.11
+
+Start typing in the main window or Automation Monitor to replace the shared ticker. Press Enter to load it or Esc to cancel. While automation runs, edit the main ticker independently. The monitor follows the main ticker again when automation ends. Loading a ticker keeps the current arming state and clears any manual limit price.
+
+## Automation in 0.13.10
+
+The Monitor shows gross trade and session returns. Executions includes the full trade return on each closing sale. Entry and Risk now offer independent Cents and % selectors for the four price buffers. Existing values stay in cents. The automation log includes the settings, sizing calculation, fills, targets and exit reasons. See [Automation](AUTOMATION.md) for examples.
+
+## Earlier automation updates
+
+The monitor now counts live bid and ask size updates toward quote freshness for the selected ticker. Each side has its own timer. The Last trade check is unchanged.
+
+Enlarge the automation window to see more rows in Decisions or Executions. The monitor now tracks position, realized and unrealized P&L, total P&L and closed trade outcomes per mode across monitoring sessions on the current connection.
+
+The watch timer defaults to off in every mode. Existing 120-second settings migrate to off. Set a positive timeout in Entry to enable it. Monitor separates feed pauses, trade previews and simulated fills, with 500 scrollable decisions. See [AUTOMATION.md](AUTOMATION.md).
+
+## Upgrading to 0.13.4
+
+Close the previous app. Rename your existing settings file to `stonker.ini` and its section header to `[stonker]`. Rename each account risk file to `stonker-ACCOUNT.risk`, keeping the existing account ID and contents. Keep these files beside the executable. The single-instance lock and IBKR order reference have changed. Do not run previous versions concurrently.
