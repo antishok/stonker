@@ -59,7 +59,7 @@ inline constexpr const char *automation[] = {
     "Skip a trade when the next whole or half dollar is too close to the buy limit. Enter cents, or "
     "zero to disable.",
     "After a loss checks new entries until a non-losing trade closes or monitoring restarts. "
-    "Uses net in Shadow and gross for broker trades. Always checks every setup, including Buy now.",
+    "Uses net after fees. Pending broker fees are estimated. Always checks every setup, including Buy now.",
     "Skip sideways or falling runs. Net upward movement divided by total close-to-close movement "
     "through the peak candle. A steady rise scores 100%. Flat or falling prices score 0%.",
     "Completed entry candle changes ending at the peak, excluding the pullback. 12 changes at 5 seconds "
@@ -74,8 +74,8 @@ inline constexpr const char *automation[] = {
     "Distance in cents or percent below the pullback low, including the reversal "
     "candle. No stop is sent to IBKR.",
     "Skip trades where the distance from buy limit to stop exceeds this percentage of the limit.",
-    "Daily loss cap. Shadow includes simulated fees. Broker loss tracking excludes "
-    "commissions. Wins do not restore the budget.",
+    "Daily loss cap includes fees. Pending broker fees use estimates until "
+    "reported. Wins do not restore the budget.",
     "Cents or percent below the bid for each sell limit. Risk sizing uses the stop as reference. A retry "
     "can use a lower bid.",
     "For entry, bid, ask and Last must each be recent. A live price or positive size update "

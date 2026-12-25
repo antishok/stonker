@@ -1,4 +1,5 @@
 #include "ui/window.hpp"
+#include "ui/version.hpp"
 
 HICON StonkerWindow::appIcon(int size) {
     return (HICON)LoadImageA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(101), IMAGE_ICON, size, size,
@@ -467,7 +468,9 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     wchar_t exe[32768]{};
     if (GetModuleFileNameW(nullptr, exe, 32768))
         stonkerLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
-    stonkerLog.add("stonker 0.14.14 started");
+    appVersion = readAppVersion(exe);
+    const string title = "stonker " + appVersion;
+    stonkerLog.add(title + " started");
     try {
         service.start();
     } catch (...) {
@@ -494,7 +497,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     RECT r{0, 0, W, H};
     AdjustWindowRect(&r, style, FALSE);
     HWND h =
-        CreateWindowA(wc.lpszClassName, "stonker 0.14.14   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowA(wc.lpszClassName, (title + "   /   IBKR").c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT,
                       r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
     if (!h) {
         service.shutdown();

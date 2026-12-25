@@ -1,4 +1,4 @@
-# stonker 0.14.14 · Pullback automation
+# stonker · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -50,7 +50,7 @@ Open Entry, Filters, Risk, Exit or Shadow to see the values used at Start, inclu
 In **Automation → Filters**, choose a mode.
 
 - **Off** preserves previous behavior and is the default.
-- **After a loss** leaves the first trade unchanged. Following a losing automated trade during continuous monitoring, subsequent entries must pass the filter. A non-losing closed trade or a fresh Start clears this condition. Shadow uses net results and broker modes use gross results, consistent with loss tracking. With Stop after trade enabled there is no automatic re-entry to filter.
+- **After a loss** leaves the first trade unchanged. Following a losing automated trade during continuous monitoring, subsequent entries must pass the filter. A non-losing closed trade or a fresh Start clears this condition. All modes use net results. Paper and Live estimate unreported fees. With Stop after trade enabled there is no automatic re-entry to filter.
 - **Always** checks every entry. Buy now also respects an active filter. The filter does not manage exits.
 
 **Min upward efficiency** defaults to 30%. **Chop lookback** defaults to 12 entry-bar intervals. With five-second entries, that means 13 consecutive closes spanning one minute, ending at the completed peak before the pullback. Changing the trailing interval has no effect on this calculation.
@@ -119,7 +119,15 @@ The monitor tracks gross and net USD results for the current connection. Shadow,
 - **Executions** shows up to 500 fill updates for this mode. Each row lists local time, symbol, side, shares, price, realized P&L for that sale and remaining shares. A broker update can combine fills. The price is the incremental average derived from cumulative quantity and value. An order submission by itself adds no row.
 - Switch to **Decisions** to review setups and rejections. Enlarge or maximize the window to see more rows. Each view keeps its own scroll position.
 
-Shadow charges each simulated order, counts wins after fees and uses net losing trades for the daily cap. Paper and Live show actual IBKR fees on automation executions only. While waiting for fees the monitor shows Pending and leaves net values unavailable. Broker win counts and the broker daily loss ledger remain gross. The main Orders panel includes manual and automated broker orders and excludes Shadow.
+Shadow charges each simulated order, counts wins after fees and uses net losing trades for the daily cap. Paper and Live show actual IBKR fees on automation executions only. While waiting for fees the monitor shows Pending and leaves net values unavailable. The broker W/L display remains labeled Gross. The chop filter and daily loss ledger use net results. The main Orders panel includes manual and automated broker orders and excludes Shadow.
+
+## Broker fee corrections
+
+At close, Paper and Live use the reported USD fees for each completely covered order. An order with missing reports uses the configured rate or minimum on its total filled quantity. An unfilled order costs zero. Each separate exit order gets its own minimum. The close log uses estimated=1 if any estimate remains.
+
+Later reports replace estimates. The ledger changes only by the difference between the old and new net loss for that trade. A correction to the latest close during continuous monitoring can change the chop filter. It invalidates any unsubmitted setup so the next trade must pass the checks again. Corrections to earlier closes can affect the loss budget but cannot replace the latest trade's chop state. Look for feeCorrection in the log. Corrections do not undo submitted orders.
+
+Corrections are tracked in memory for the same broker account, connection and trading day, including after stopping monitoring. Starting Shadow, switching accounts, disconnecting or restarting ends this tracking. The risk file retains the last saved loss total including any remaining estimates. Earlier releases' gross totals are not reconstructed.
 
 ## Gross and net returns
 
@@ -140,7 +148,7 @@ Each setting has its own unit selector. Type 0.5 and select % for half a percent
 | Risk | Below pullback low | Pullback low | 0.25% |
 | Risk | Exit allowance | Initial stop when sizing, current bid when pricing each sell | 0.50% |
 
-For a sub-dollar Shadow test, keep Fixed risk and the existing dollar and share caps while comparing these example settings. At $0.74, 0.50% equals $0.0037 before tick rounding. The percentage settings can allow more shares and tighter stops. They also change when an entry qualifies. The buy limit rounds down and the sell limit rounds up to keep the allowance within its bound. At a $1 or higher price, a sub-cent allowance may round to zero. Shadow still assumes immediate fills at the ask or bid.
+For a sub-dollar Shadow test, keep Fixed risk and the existing dollar and share caps while comparing these example settings. At $0.74, 0.50% equals $0.0037 before tick rounding. The percentage settings can allow more shares and tighter stops. They also change when an entry qualifies. The buy limit rounds down and the sell limit rounds up to keep the allowance within its bound. At a $1 or higher price, a sub-cent allowance may round to zero. Shadow timing and liquidity depend on the selected fill model.
 
 ## Reading stonker.log
 
@@ -161,7 +169,7 @@ One activation watches one ticker and manages one position at a time. To watch a
 
 All automated orders are ordinary outside-hours DAY limits. No stop, stop-limit, bracket or trailing order is submitted to IBKR. The initial stop is the pullback low minus its buffer. A live bid or eligible trade at or below the stop latches the exit. stonker prices a sell from the fresh bid minus the exit allowance. A sell limit can remain unfilled. The allowance is per order and further attempts use the new bid.
 
-Position size is bounded by share cap, dollar cap and dollar risk. Fixed risk selects the largest size that fits both budgets including the limit-to-stop distance, exit allowance and estimated fees. Fixed shares and fixed dollars use the corresponding cap as the requested size and skip if the risk budget would be exceeded. The daily cap excludes manual trades. It counts Shadow losses after simulated fees and broker losses before fees. Gains do not replenish it. Actual losses can exceed these estimates.
+Position size is bounded by share cap, dollar cap and dollar risk. Fixed risk selects the largest size that fits both budgets including the limit-to-stop distance, exit allowance and estimated fees. Fixed shares and fixed dollars use the corresponding cap as the requested size and skip if the risk budget would be exceeded. The daily cap excludes manual trades. It counts losses after simulated or broker fees. Gains do not replenish it. Actual losses can exceed these estimates.
 
 The first target uses the fee-adjusted risk described above. The target sale rounds down to whole shares with a minimum of one. After that quantity fills the stop can rise to breakeven and trail the previous completed low from the selected trailing interval. Optional time, MACD cross and no-progress exits operate on the remainder. Progress is measured by the highest observed bid relative to entry after estimated fees. stonker starts a session exit at **19:59:45 ET**. The clock gate has no holiday or early-close calendar and does not guarantee a flat account.
 

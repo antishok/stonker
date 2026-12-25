@@ -1,6 +1,12 @@
-# stonker 0.14.14 | Windows x64
+# stonker | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account with a manual ticket and a separate automation ticker. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.15
+
+Paper and Live now use net losses for the After a loss filter and daily risk budget. Each filled order uses the configured fee estimate until IBKR reports fees for all its filled shares. The controller recalculates losses on updated reports, including after Stop on the same connection. See AUTOMATION.md for settlement limits. Keep your existing stonker.ini.
+
+Windows File Properties, the window title, startup log, diagnostics and automation activation log read the same executable version. To bump the build, edit the version components in resources/stonker.rc and run build.cmd. The tests run without the application resource.
 
 ## Changes in 0.14.14
 

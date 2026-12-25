@@ -451,6 +451,7 @@ template <class Platform> class Trader {
                 // Handle socket notifications before pricing. No UI callback in this path.
                 for (int batch = 0; batch < 8 && io.pollNetwork(); ++batch)
                     dirty = true;
+                bot.reconcileFees();
                 state.syncClock(io.now());
                 if (!wasSubscribed && state.subscribed && state.armed)
                     armedAt = io.now();

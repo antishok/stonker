@@ -8,6 +8,8 @@
 #include <cctype>
 #include <ctime>
 
+inline string appVersion = "unknown";
+
 inline bool contains(const string &csv, const string &val) {
     return !val.empty() && ("," + csv + ",").find("," + val + ",") != string::npos;
 }
@@ -288,7 +290,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.14.14 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker " + appVersion + " / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -400,7 +402,9 @@ struct Engine : Market {
     string feeDay;
     // Rebuild from unique execution IDs on broker updates, never on paint. A fee
     // can arrive before its execution, be revised, or be replayed on reconnect.
+    uint64_t feeRevision = 0;
     void refreshFees() {
+        ++feeRevision;
         dayFees = 0;
         feesPending = false;
         if (feeDay.empty()) feeDay = today;

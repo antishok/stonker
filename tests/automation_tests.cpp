@@ -9,10 +9,12 @@ struct Run {
     Controller c{e};
     vector<int> sent;
     Config cfg;
-    Run(bool shadow = false, bool once = false, Config initial = {}, bool realistic = false) : cfg(initial) {
+    Run(bool shadow = false, bool once = false, Config initial = {}, bool realistic = false, bool live = false) : cfg(initial) {
         cfg.stopAfterTrade = once;
         e.synced = e.positions = e.orders = e.history = e.subscribed = true;
-        e.account = "DU123";
+        e.live = live;
+        e.account = live ? "U123" : "DU123";
+        if (live) e.expected = e.account;
         e.symbol = "ABC";
         e.venues = "SMART";
         e.feed = 100;
@@ -75,6 +77,53 @@ struct Run {
     }
 };
 int main() {
+    // A penny gross gain can be a net loss. Split executions must not multiply minimum fees.
+    for (bool live : {false, true}) {
+        Config cfg;
+        cfg.v[kchopMode] = 1;
+        cfg.v[kfeeMin] = 1;
+        Run r(false, false, cfg, false, live);
+        auto &c = r.c;
+        r.buy();
+        int n = r.e.rows.front().qty;
+        r.status(17, "Submitted", 5, 4.94);
+        r.status(17, "Filled", n, 4.94);
+        r.pos(n);
+        c.step(1030, utc);
+        c.closeFor("test");
+        r.book(4.95, 1050);
+        c.step(1050, utc);
+        r.status(18, "Filled", n, 4.95);
+        r.pos(0);
+        c.step(1100, utc);
+        assert(c.d.active && !c.d.exposed && c.s.filterChop());
+        assert(abs(c.ledger.lost - (2. - n * .01)) < 1e-7);
+        auto &buy = r.e.rows.front();
+        auto &sell = r.e.rows.back();
+        buy.feeShares = n;
+        buy.fees = .01;
+        sell.feeShares = 1;
+        sell.fees = .01;
+        ++r.e.feeRevision;
+        c.reconcileFees();
+        assert(abs(c.ledger.lost - max(0., 1.01 - n * .01)) < 1e-7);
+        sell.feeShares = n;
+        ++r.e.feeRevision;
+        c.reconcileFees();
+        assert(!c.s.filterChop() && c.ledger.lost < 1e-7);
+        sell.fees = n * .01;
+        ++r.e.feeRevision;
+        c.reconcileFees();
+        ++r.e.feeRevision;
+        c.reconcileFees();
+        assert(c.s.filterChop() && abs(c.ledger.lost - .01) < 1e-7);
+        // The next connection can reuse order IDs. Its reports must never reprice this trade.
+        r.e.tradeLog = make_shared<TradeLog>();
+        sell.fees = 100;
+        ++r.e.feeRevision;
+        c.reconcileFees();
+        assert(abs(c.ledger.lost - .01) < 1e-7);
+    }
     {
         Config cfg;
         assert(!cfg.v[kchopMode] && cfg.v[kchopBars] == 12 && cfg.v[kchop] == 30);
@@ -691,7 +740,7 @@ int main() {
         r.status(19, "Filled", 8, 4.8);
         r.pos(0);
         r.c.step(1900, utc);
-        assert(!r.c.d.active && r.c.d.alarm && !r.c.d.exposed && !r.c.ledger.pending && abs(r.c.ledger.lost - 2.1) < 1e-6);
+        assert(!r.c.d.active && r.c.d.alarm && !r.c.d.exposed && !r.c.ledger.pending && abs(r.c.ledger.lost - (2.1 + 30 * .005045)) < 1e-6);
         auto &st = r.c.d.sessions[1];
         assert(st.trades == 1 && st.losses == 1 && !st.incomplete && st.fills.total == 4);
         assert(abs(st.realized + 2.1) < 1e-7);

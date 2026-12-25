@@ -66,7 +66,7 @@ struct Controller {
         stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.14 execution=";
+        string line = "activation version=" + appVersion + " execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
         line += " route=" + route + " tick=" + fmt(market().tick, 6) +
@@ -220,6 +220,15 @@ struct Controller {
             }
         } else if (ledger.day != session || !ledger.path.empty())
             ledger = {"", session};
+        lastClosed = -1;
+        if (d.shadow || feeAccount != e.account || feeSession != session ||
+            feeSource.lock() != e.tradeLog) {
+            settlements.clear();
+            feeAccount = e.account;
+            feeSession = session;
+            feeSource = e.tradeLog;
+            seenFees = e.feeRevision;
+        }
         if (ledger.lost >= cfg.v[kloss]) {
             alarm("Daily loss cap reached");
             return;
@@ -424,14 +433,103 @@ struct Controller {
             cancel(now);
         log(exit ? "Exit requested" : "Entries off - still managing position");
     }
-    void complete(uint64_t now, Stamp utc) {
-        double costs = d.shadow ? d.stats().tradeFees : 0.;
-        if (!d.shadow && !ledger.save(false, ledger.lost - reserved + max(0., loss))) {
-            d.alarm = true;
-            end("Risk file error - reconcile in TWS");
-            return;
+    // One estimate per filled order, including partial cancellations and exit retries.
+    // The broker may split an order into many executions with separate fee reports.
+    struct FeeOrder {
+        int id, shares;
+        double estimate;
+    };
+    struct Settlement {
+        int group;
+        double grossLoss, fees = 0;
+        vector<FeeOrder> legs;
+        double debit() const { return max(0., grossLoss + fees); }
+    };
+    vector<Settlement> settlements;
+    uint64_t seenFees = 0;
+    std::weak_ptr<TradeLog> feeSource;
+    Stamp feeSession = 0;
+    string feeAccount;
+    int lastClosed = -1;
+
+    double orderFees(const Settlement &trade, bool &pending) {
+        double total = 0;
+        pending = false;
+        for (auto &leg : trade.legs) {
+            auto row = e.find(leg.id, Engine::client, "");
+            if (row && row->tradeGroup == trade.group && row->source == "automation" &&
+                abs(row->feeShares - leg.shares) < 1e-7 && isfinite(row->fees))
+                total += row->fees;
+            else {
+                pending = true;
+                total += leg.estimate;
+            }
         }
-        if (d.shadow)
+        return total;
+    }
+
+    // Called after complete network batches, even while the monitor is stopped.
+    // Recompute deltas from cumulative reports so duplicates and revisions are safe.
+    void reconcileFees() {
+        if (settlements.empty() || seenFees == e.feeRevision || feeAccount != e.account ||
+            feeSource.lock() != e.tradeLog)
+            return;
+        for (auto &trade : settlements) {
+            bool pending;
+            double fees = orderFees(trade, pending);
+            if (abs(fees - trade.fees) < 1e-9)
+                continue;
+            double debit = max(0., trade.grossLoss + fees);
+            double delta = debit - trade.debit();
+            if (abs(delta) > 1e-9 && !ledger.save(ledger.pending, max(0., ledger.lost + delta))) {
+                trouble = "Fee correction could not be saved - check risk ledger";
+                alarm(trouble);
+                return;
+            }
+            trade.fees = fees;
+            bool latest = trade.group == lastClosed;
+            if (latest)
+                s.lastTradeLost = debit > 1e-8;
+            // An unsubmitted setup may now fail chop or have a different risk budget.
+            if (!d.exposed && (latest || abs(delta) > 1e-9)) {
+                signal = manual = false;
+                candidate = {};
+                d.plan.clear();
+            }
+            audit("feeCorrection firstOrder=" + to_string(trade.group) +
+                  " feesUSD=" + fmt(fees, 8) + " netUSD=" + fmt(-trade.grossLoss - fees, 8) +
+                  " dailyLossUsed=" + fmt(ledger.lost - reserved, 8) +
+                  (pending ? " estimated=1" : " estimated=0") +
+                  (latest ? string(" chopFilter=") + (s.filterChop() ? "on" : "off") : ""));
+        }
+        seenFees = e.feeRevision;
+        if (d.active && !d.exposed && ledger.lost >= s.cfg.v[kloss])
+            end("Daily loss cap reached after fees");
+    }
+
+    void complete(uint64_t now, Stamp utc) {
+        double costs = d.stats().tradeFees;
+        bool pending = false;
+        if (!d.shadow) {
+            Settlement trade{d.firstOrder, loss, 0, {}};
+            for (int id : orders) {
+                auto row = e.find(id, Engine::client, "");
+                if (row && row->filled > 0) {
+                    int shares = int(row->filled);
+                    trade.legs.push_back({id, shares, s.cfg.fee(shares)});
+                }
+            }
+            costs = trade.fees = orderFees(trade, pending);
+            if (!ledger.save(false, max(0., ledger.lost - reserved) + trade.debit())) {
+                d.alarm = true;
+                end("Risk file error - reconcile in TWS");
+                return;
+            }
+            if (initial) {
+                lastClosed = trade.group;
+                settlements.push_back(std::move(trade));
+            }
+        } else
             ledger.lost += max(0., loss + costs);
         if (initial) {
             auto &stats = d.stats();
@@ -441,7 +539,8 @@ struct Controller {
                 }));
             stats.incomplete |= missing;
             audit("closed grossUSD=" + fmt(stats.trade, 8) + " entryCost=" + fmt(stats.tradeCost, 8) +
-                  (d.shadow ? " feesUSD=" + fmt(costs, 8) + " netUSD=" + fmt(stats.trade - costs, 8) : "") +
+                  " feesUSD=" + fmt(costs, 8) + " netUSD=" + fmt(stats.trade - costs, 8) +
+                  (pending ? " estimated=1" : " estimated=0") +
                   " grossReturn=" + (missing ? "--" : returnText(stats.tradeReturn(0))) +
                   " sessionReturn=" + (stats.incomplete ? "--" : returnText(stats.sessionReturn(0))));
             stats.finish(!missing);
@@ -452,8 +551,7 @@ struct Controller {
             return;
         }
         string result = "Closed / gross " + money(-loss);
-        if (d.shadow)
-            result += " / fees $" + fmt(costs) + " / net " + money(-loss - costs);
+        result += (pending ? " / est. fees $" : " / fees $") + fmt(costs) + " / net " + money(-loss - costs);
         if (d.stopAfterTrade || failed || !trouble.empty() || d.alarm || d.stats().incomplete ||
             !clean() || e.halts.get(market().con).active() || utc < session ||
             utc >= session + 57600 - 15 || ledger.lost >= s.cfg.v[kloss]) {
@@ -464,7 +562,7 @@ struct Controller {
         if (s.cfg.v[kchopMode] == 1) {
             result += s.lastTradeLost ? " / chop filter on" : " / chop filter off";
             audit(string("chopFilter=") + (s.lastTradeLost ? "on" : "off") +
-                  (d.shadow ? " basis=net" : " basis=gross"));
+                  (pending ? " basis=estimated-net" : " basis=net"));
         }
         // Keep the subscription, indicators, session history and loss ledger.
         // Never allow the closing candle to trigger a second entry.
@@ -686,6 +784,7 @@ struct Controller {
             complete(now, utc);
     }
     void step(uint64_t now, Stamp utc, bool permitted = true) {
+        reconcileFees();
         if (!d.active)
             return;
         auto &v = s.cfg.v;
