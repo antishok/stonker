@@ -1,6 +1,10 @@
-# stonker 0.14.7 | Windows x64
+# stonker 0.14.8 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account with a manual ticket and a separate automation ticker. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.8
+
+Two-line order rows now fit details to the actual text width. Average fill comes first when available. Completed orders put the limit last and use the space otherwise reserved for Cancel.
 
 ## Changes in 0.14.7
 
@@ -156,7 +160,7 @@ stonker requests live data with delayed fallback for each ticker. A verified PAP
 
 ## Window and shortcuts
 
-Resize or maximize the window. Its normal client size is saved on exit. The minimum client area is 600 by 560 logical pixels. Narrow layouts keep the spread in the quote status line and use two lines per row, dropping average fill and route when space is tight. Extra height adds order rows. Use the wheel for orders and the arrows alongside the quick actions to change pages.
+Resize or maximize the window. Its normal client size is saved on exit. The minimum client area is 600 by 560 logical pixels. Narrow layouts keep the spread in the quote status line and use two lines per row, keeping average fill first when available. Extra height adds order rows. Use the wheel for orders and the arrows alongside the quick actions to change pages.
 
 In Settings, scroll over the preset list to change selection. Scroll over the editor to move its contents without changing presets. Save and Discard stay visible.
 

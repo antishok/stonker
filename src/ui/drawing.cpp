@@ -1,4 +1,5 @@
 #include "ui/window.hpp"
+#include "ui/order_details.hpp"
 
 Layout StonkerWindow::layout() { return {W, H}; }
 
@@ -333,15 +334,15 @@ void StonkerWindow::ticket() {
                                           : white,
                       j >= 2 && j <= 6 ? 5 : 0);
         if (!wide) {
-            string details = "Limit " + price(r.limit) + "   Filled " + shares(r.filled) + "   Left " +
-                             shares(r.left);
-            if (ow >= 445)
-                details += "   " + r.route;
-            if (ow >= 525 && r.avg > 0)
-                details += "   Avg " + price(r.avg);
-            label(ox, y + 20, ow - 66, 19, details, muted, 0);
+            SelectObject(dc, fonts[0]);
+            auto details = orderDetails(r, ow, [&](const string &text) {
+                SIZE size{};
+                return GetTextExtentPoint32A(dc, text.c_str(), int(text.size()), &size)
+                           ? int(size.cx) : ow + 1;
+            });
+            label(ox, y + 20, ow - (showOrderCancel(r) ? 66 : 0), 19, details, muted, 0);
         }
-        if (!r.done && r.client == Engine::client && r.id >= 0)
+        if (showOrderCancel(r))
             button(1000 + idx, W - pad - 62, y + (rh - 26) / 2, 62, 26, "Cancel", red, field, 0);
     }
 }
