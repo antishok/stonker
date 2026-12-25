@@ -11,6 +11,8 @@ static string numberText(double n) {
 void StonkerWindow::resetAuto() {
     autoLoading = true;
     for (int i = 0; i < 40; ++i) {
+        if (autoUnits[i])
+            SendMessage(autoUnits[i], CB_SETCURSEL, autoConfig.percent[i], 0);
         if (*autom::fields[i].choices)
             SendMessage(autoFields[i], CB_SETCURSEL, int(autoConfig.v[i]), 0);
         else
@@ -48,7 +50,7 @@ void StonkerWindow::showAuto() {
         decisionScroll = control("SCROLLBAR", "", 112, 622, 300, 17, 150, SBS_VERT);
         for (int i = 0; i < 2; ++i)
             logTabs[i] = control("BUTTON", i ? "Executions" : "Decisions", 113 + i,
-                                 18 + 126 * i, 369, 120, 36, WS_TABSTOP | BS_OWNERDRAW);
+                                 18 + 126 * i, 391, 120, 36, WS_TABSTOP | BS_OWNERDRAW);
         const char *titles[] = {"Monitor", "Entry",    "Filters",   "Risk", "Exit",    "Start  /  F6",
                                 "Buy now", "Exit all", "Take over", "Save", "Discard", "Acknowledge"};
         for (int j = 0; j < 12; j++) {
@@ -66,8 +68,14 @@ void StonkerWindow::showAuto() {
                 int y = 88 + 33 * (i - tabs[tab]);
                 autoLabels[i] = control("STATIC", f.title, 300 + i, 25, y, 300, 26, SS_CENTERIMAGE);
                 bool choice = *f.choices;
+                if (Config::allowance(i)) {
+                    autoUnits[i] = control("COMBOBOX", "", 400 + i, 531, y, 99, 110,
+                                           WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL);
+                    for (auto unit : {"Cents", "%"})
+                        SendMessageA(autoUnits[i], CB_ADDSTRING, 0, (LPARAM)unit);
+                }
                 autoFields[i] = control(
-                    choice ? "COMBOBOX" : "EDIT", "", 200 + i, 335, y, 295, choice ? 240 : 25,
+                    choice ? "COMBOBOX" : "EDIT", "", 200 + i, 335, y, autoUnits[i] ? 188 : 295, choice ? 240 : 25,
                     WS_TABSTOP | (choice ? CBS_DROPDOWNLIST | WS_VSCROLL : ES_AUTOHSCROLL | WS_BORDER));
                 if (choice) {
                     istringstream items(f.choices);
@@ -96,6 +104,8 @@ void StonkerWindow::autoPage(int page) {
     ShowWindow(decisionScroll, page ? SW_HIDE : SW_SHOW);
     for (int i = 0; i < 40; i++) {
         bool visible = page && i >= tabs[page - 1] && i < tabs[page];
+        if (autoUnits[i])
+            ShowWindow(autoUnits[i], visible ? SW_SHOW : SW_HIDE);
         ShowWindow(autoLabels[i], visible ? SW_SHOW : SW_HIDE);
         ShowWindow(autoFields[i], visible ? SW_SHOW : SW_HIDE);
     }
@@ -213,8 +223,23 @@ void StonkerWindow::autoAction(int id) {
         auto f = autom::fields[i];
         char raw[100]{};
         GetWindowTextA(autoFields[i], raw, 100);
+        bool pct = autoUnits[i] && SendMessage(autoUnits[i], CB_GETCURSEL, 0, 0) == 1;
+        string input(raw);
+        if (autoUnits[i] && input.find('%') != string::npos) {
+            autoError = "Enter a number and choose the unit in the dropdown.";
+            return;
+        }
+        if (autoUnits[i] && (input.find_first_not_of("0123456789.") != string::npos ||
+                             (input.find('.') != string::npos && input.size() - input.find('.') > 5))) {
+            autoError = string(f.title) + " accepts up to four decimal places.";
+            return;
+        }
         if (!next.set(i, *f.choices ? to_string(SendMessage(autoFields[i], CB_GETCURSEL, 0, 0))
-                                    : string(raw))) {
+                                    : string(raw) + (pct ? "%" : ""))) {
+            if (pct) {
+                autoError = string(f.title) + " must be at least 0% and below 100%.";
+                return;
+            }
             autoError = string(f.title) + " must be " + numberText(f.lo) + " to " + numberText(f.hi) +
                         (f.integer ? " (whole number)" : "");
             return;
@@ -226,7 +251,7 @@ void StonkerWindow::autoAction(int id) {
     }
     for (int i = 0; i < 40; i++)
         if (!WritePrivateProfileStringA("stonker", ("auto." + string(autom::fields[i].name)).c_str(),
-                                        numberText(next.v[i]).c_str(), ini.c_str())) {
+                                        (numberText(next.v[i]) + (next.percent[i] ? "%" : "")).c_str(), ini.c_str())) {
             autoError = "Cannot save stonker.ini";
             return;
         }
@@ -307,7 +332,7 @@ void StonkerWindow::paintAuto() {
                                GetTickCount64() - e.bt > autoConfig.v[kage]);
         double open = st.qty ? (e.bid - st.avg) * st.qty : 0;
         bool unknown = pending || st.incomplete;
-        box(16, 275, autoWidth - 32, 86, panel, 10);
+        box(16, 275, autoWidth - 32, 108, panel, 10);
         int col = (autoWidth - 52) / 4;
         auto metric = [&](int n, string title, string value, COLORREF color) {
             label(28 + col * n, 279, col - 4, 20, title, muted, 0);
@@ -325,7 +350,16 @@ void StonkerWindow::paintAuto() {
         string counts = to_string(st.trades) + " closed   /   " + to_string(st.wins) + " wins   /   " +
                         to_string(st.losses) + " losses   /   " +
                         to_string(st.trades - st.wins - st.losses) + " even";
-        label(28, 329, autoWidth - 56, 23, counts + "      " +
+        bool current = st.tradeCost > 0;
+        auto showReturn = [&](int x, string title, double pct) {
+            if (unknown || stale) pct = NAN;
+            label(x, 324, (autoWidth - 60) / 2, 22, title + returnText(pct),
+                  !isfinite(pct) || abs(pct) < .005 ? muted : pct > 0 ? mint : red, 1);
+        };
+        showReturn(28, current ? "Trade return   " : "Last trade return   ",
+                   current ? st.tradeReturn(open) : st.lastReturn);
+        showReturn(28 + col * 2, "Session return   ", st.sessionReturn(open));
+        label(28, 350, autoWidth - 56, 23, counts + "      " +
               (unknown ? "Fill data incomplete" : stale ? "Waiting for fresh bid" :
                "Gross USD  /  current connection"), unknown || stale ? gold : muted, 0);
         const auto &log = currentLog();
@@ -337,13 +371,15 @@ void StonkerWindow::paintAuto() {
                       0, max(0, int(log.lines->size()) - 1), UINT(logRows), top};
         SetScrollInfo(decisionScroll, SB_CTL, &si, TRUE);
         if (behind)
-            label(275, 376, 105, 22, to_string(behind) + " newer", gold, 0);
+            label(275, 398, 105, 22, to_string(behind) + " newer", gold, 0);
         auto now = GetTickCount64();
-        label(380, 376, autoWidth - 402, 22, e.ready() ? e.broker.label(now) : "Offline",
+        label(380, 398, autoWidth - 402, 22, e.ready() ? e.broker.label(now) : "Offline",
               e.broker.fresh(now) ? mint : gold, 0, DT_RIGHT);
-        label(20, 408, autoWidth - 40, 24,
-              logTab ? "Local     Ticker       Side  Shares   Price       P&L          Left"
+        label(20, 430, autoWidth - 40, 24,
+              logTab ? "Local     Ticker       Side  Shares  Price      P&L        Left"
                      : "Decision log  /  local time", muted, logTab ? 5 : 0);
+        if (logTab)
+            label(autoWidth - 137, 430, 95, 24, "Return", muted, 5, DT_RIGHT);
         if (log.lines->empty())
             label(20, logY, autoWidth - 50, 24, logTab ? "No fills in this mode yet."
                                                        : "No decisions yet.", muted, 1);
@@ -353,7 +389,12 @@ void StonkerWindow::paintAuto() {
                        : row.find("SIM BUY ") != string::npos ? mint
                        : row.find("SIM SELL ") != string::npos ? gold
                        : top + i + 1 == int(log.lines->size()) ? white : muted;
-            label(20, logY + i * 25, autoWidth - 60, 24, row, color, 5);
+            if (logTab) {
+                auto split = row.find_last_of(' ');
+                label(20, logY + i * 25, autoWidth - 147, 24, row.substr(0, split), color, 5);
+                label(autoWidth - 137, logY + i * 25, 95, 24, row.substr(split + 1), white, 5, DT_RIGHT);
+            } else
+                label(20, logY + i * 25, autoWidth - 60, 24, row, color, 5);
         }
     } else {
         const char *help[] = {
@@ -384,7 +425,7 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return DefWindowProcA(h, m, w, l);
     switch (m) {
     case WM_GETMINMAXINFO: {
-        RECT r{0, 0, 658, 610};
+        RECT r{0, 0, 658, 632};
         AdjustWindowRect(&r, DWORD(GetWindowLongPtr(h, GWL_STYLE)), FALSE);
         ((MINMAXINFO *)l)->ptMinTrackSize = {r.right - r.left, r.bottom - r.top};
         return 0;

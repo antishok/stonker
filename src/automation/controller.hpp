@@ -1,6 +1,7 @@
 #pragma once
 #include "automation/strategy.hpp"
 #include <iomanip>
+#include <sstream>
 namespace autom {
 // A pending reservation survives a crash. Recovery never infers a fill or resends.
 struct Ledger {
@@ -59,7 +60,66 @@ struct Controller {
     Stamp session = 0, barTime = 0;
     double initialStop = 0, avg = 0, stop = 0, target = 0, peak = 0, risk = 0, loss = 0, prior = 0,
            reserved = 0;
-    string trouble, warningText;
+    string trouble, warningText, exitReason, stopKind;
+    void audit(const string &message) const {
+        stonkerLog.add("Automation " + e.symbol + " " + message);
+    }
+    void settingsLog() const {
+        string line = "activation version=0.13.10 execution=";
+        line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
+        line += " route=" + route + " tick=" + fmt(e.tick, 6) +
+                " candleSeconds=" + to_string(s.cfg.seconds()) + " dailyLossUsed=" + fmt(ledger.lost, 6);
+        for (int i = 0; i < tabs[4]; ++i) {
+            const auto &f = fields[i];
+            string value = fmt(s.cfg.v[i], 8);
+            while (value.back() == '0') value.pop_back();
+            if (value.back() == '.') value.pop_back();
+            if (Config::allowance(i)) value += s.cfg.percent[i] ? "%" : "c";
+            if (*f.choices) {
+                istringstream choices(f.choices);
+                string item;
+                for (int j = 0; j <= int(s.cfg.v[i]); ++j)
+                    getline(choices, item, '|');
+                value += "[" + item + "]";
+            }
+            line += " " + string(f.name) + "=" + value;
+        }
+        audit(line);
+    }
+    void entryLog(const Plan &p, bool forced) const {
+        auto &v = s.cfg.v;
+        string limits;
+        auto add = [&](string name) { limits += (limits.empty() ? "" : "+") + name; };
+        if (p.qty == v[kshares]) add("shares");
+        if (p.qty == p.byValue) add("value");
+        if (!v[ksize] && p.qty == p.byRisk) {
+            if (p.budget == v[krisk]) add("riskBudget");
+            if (p.budget == v[kloss] - ledger.lost) add("dailyRemaining");
+        }
+        audit(string("entry source=") + (forced ? "BuyNow" : "breakout") +
+              " trigger=" + fmt(p.trigger, 6) + " buyLimit=" + fmt(p.limit, 6) +
+              " pullbackLow=" + fmt(p.low, 6) + " initialStop=" + fmt(p.stop, 6) +
+              " bid=" + fmt(e.bid, 6) + " ask=" + fmt(e.ask, 6) +
+              " riskBudget=" + fmt(v[krisk], 6) + " dailyRemaining=" + fmt(v[kloss] - ledger.lost, 6) +
+              " effectiveBudget=" + fmt(p.budget, 6) + " exitAllowance=" + fmt(p.exitAllowance, 8) +
+              " riskPerShare=" + fmt(p.perShare, 8) + " byRisk=" + fmt(p.byRisk, 0) +
+              " byValue=" + fmt(p.byValue, 0) + " byShares=" + fmt(v[kshares], 0) +
+              " chosen=" + to_string(p.qty) + " limitedBy=" + limits +
+              " plannedRisk=" + fmt(p.qty * p.perShare, 8));
+    }
+    void closeFor(const string &why) {
+        if (!closing) {
+            exitReason = why;
+            audit("exitTriggered reason=" + why + " stop=" + fmt(stop, 6) + " bid=" + fmt(e.bid, 6));
+        }
+        closing = true;
+    }
+    void logSale(int count, double limit) const {
+        audit("exit reason=" + (closing ? exitReason : "first-target") +
+              " shares=" + to_string(count) + " bid=" + fmt(e.bid, 6) +
+              " stop=" + fmt(stop, 6) + " target=" + fmt(target, 6) +
+              (d.shadow ? " simulatedFill=" : " sellLimit=") + fmt(limit, 6));
+    }
     map<Stamp, Bar> coarse, small;
     vector<Bar> buffer;
     vector<int> orders;
@@ -174,7 +234,10 @@ struct Controller {
         small.clear();
         buffer.clear();
         candidate = {};
+        exitReason.clear();
+        stopKind = "initial";
         d.active = true;
+        settingsLog();
         log(string(d.shadow ? "Shadow" : e.live ? "Live" : "Paper") + " - loading candles and trades");
         using namespace wire;
 
@@ -219,7 +282,7 @@ struct Controller {
 
         if (id == 1 && req == e.feed && m.n(2) == 1 && m.real(3) > 0 && stop > 0 && m.real(3) <= stop &&
             e.type == 1 && d.exposed)
-            closing = true;
+            closeFor(stopKind + "-stop-bid");
         if ((req == hist || req == fine) && !warm) {
             if (id == 17)
                 for (auto &raw : bars) {
@@ -284,7 +347,7 @@ struct Controller {
         s.add(tick);
         if (d.exposed) {
             if (px <= stop)
-                closing = true;
+                closeFor(stopKind + "-stop-trade");
             return;
         }
         candidate = s.evaluate(e.bid, e.ask, e.tick, s.cfg.v[kloss] - ledger.lost, prior);
@@ -337,7 +400,7 @@ struct Controller {
             return;
         }
         if (exit)
-            closing = true;
+            closeFor("exit-all");
         auto r = e.find(order, Engine::client, "");
         if (r && (exit || r->side == "BUY"))
             cancel(now);
@@ -358,24 +421,32 @@ struct Controller {
                     return !row || row->counted != row->filled;
                 }));
             stats.incomplete |= missing;
+            audit("closed grossUSD=" + fmt(stats.trade, 8) + " entryCost=" + fmt(stats.tradeCost, 8) +
+                  " grossReturn=" + (missing ? "--" : returnText(stats.tradeReturn(0))) +
+                  " sessionReturn=" + (stats.incomplete ? "--" : returnText(stats.sessionReturn(0))));
             stats.finish(!missing);
         }
         d.position = d.shadow ? "Simulation flat" : "Flat";
         end(!initial ? "Entry closed without fill - check decision log"
                      : "Finished / gross P&L $" + fmt(-loss));
     }
-    void position(int count, double fill, uint64_t now) {
+    void position(int count, double fill, uint64_t now, bool estimated = false) {
+        bool changed = count != initial || avg != fill;
         qty = count;
         initial = count;
         avg = fill;
         risk = avg - initialStop;
         target = avg + risk * s.cfg.v[ktarget];
+        if (changed)
+            audit("position shares=" + to_string(count) +
+                  (estimated ? " provisionalAvg=" : " avgFill=") + fmt(avg, 8) +
+                  " initialStop=" + fmt(initialStop, 6) + " target=" + fmt(target, 8));
         if (!first) {
             first = now;
             peak = avg;
         }
         if (risk <= 0)
-            closing = true;
+            closeFor("fill-at-or-below-stop");
     }
     // Use cumulative totals, including late executions, and wait for the independent position callback.
     bool reconcile(uint64_t now) {
@@ -383,6 +454,7 @@ struct Controller {
             return true;
         int buys = 0, sells = 0;
         double cost = 0, proceeds = 0;
+        bool estimated = false;
         Row *active = nullptr;
         for (int oid : orders) {
             auto r = e.find(oid, Engine::client, "");
@@ -398,6 +470,7 @@ struct Controller {
                 continue;
             double fill = r->avg > 0 ? r->avg : r->limit;
             if (r->side == "BUY") {
+                estimated = !(r->avg > 0) || r->counted != r->filled;
                 buys += int(r->filled);
                 cost += fill * r->filled;
             } else {
@@ -406,7 +479,7 @@ struct Controller {
             }
         }
         if (buys) {
-            position(buys, cost / buys, now);
+            position(buys, cost / buys, now, estimated);
             qty -= sells;
             loss = avg * sells - proceeds;
         }
@@ -510,6 +583,7 @@ struct Controller {
                 return;
             }
             d.feed.clear();
+            bool forced = manual;
             if (manual) {
                 manual = false;
                 candidate = s.evaluate(e.bid, e.ask, e.tick, v[kloss] - ledger.lost, prior, true);
@@ -520,7 +594,7 @@ struct Controller {
                          ? "Preview   Trigger " + price(p.trigger) + "   Limit " + price(p.limit) +
                                "   Stop " + price(p.stop) +
                                (p.qty ? "   " + to_string(p.qty) + " sh   Risk $" +
-                                            fmt(p.qty * (p.limit - p.stop + v[kslip] / 100)) : "")
+                                            fmt(p.qty * p.perShare) : "")
                          : "";
             if (!signal) {
                 log(p.reason, p.detail);
@@ -533,9 +607,10 @@ struct Controller {
                 return;
             }
             initialStop = stop = p.stop;
+            entryLog(p, forced);
             auto beforeWrite = chrono::steady_clock::now();
             if (!d.shadow) {
-                reserved = p.qty * (p.limit - stop + v[kslip] / 100);
+                reserved = p.qty * p.perShare;
                 if (!ledger.save(true, ledger.lost + reserved)) {
                     end("Cannot reserve risk - entry blocked");
                     d.alarm = true;
@@ -561,7 +636,7 @@ struct Controller {
             return;
         }
         if (utc >= session + 57600 - 15 && utc < session + 57600)
-            closing = true;
+            closeFor("session-close");
         if (utc >= session + 57600 || utc < session) {
             if (order >= 0)
                 cancel(now);
@@ -574,11 +649,11 @@ struct Controller {
                 cancel(now);
         }
         if (e.liveBook() && now - e.bt <= v[kage] && e.bid <= stop)
-            closing = true;
+            closeFor(stopKind + "-stop-bid");
         if (first &&
             ((v[kmaxTime] && now - first >= 1000 * v[kmaxTime]) ||
              (v[kstall] && now - first >= 1000 * v[kstall] && peak < avg + risk * v[kprogress])))
-            closing = true;
+            closeFor(v[kmaxTime] && now - first >= 1000 * v[kmaxTime] ? "max-hold" : "no-progress");
         if (!trouble.empty()) {
             alarm(trouble);
         }
@@ -604,18 +679,25 @@ struct Controller {
         }
         peak = max(peak, e.bid);
         if (v[kcross] && s.prev >= 0 && s.macd < s.signal)
-            closing = true;
+            closeFor("macd-cross");
         int trim = max(1, int(floor(initial * v[ktrim] / 100)));
         trimmed = initial - qty >= trim;
         if (trimmed) {
-            if (v[kbe])
-                stop = max(stop, avg);
+            double previous = stop;
+            if (v[kbe] && avg > stop) {
+                stop = avg;
+                stopKind = "breakeven";
+            }
             auto &bars = s.entry.bars;
-            if (v[ktrail] && bars.size() > 1)
-                stop = max(stop, bars[bars.size() - 2].l);
+            if (v[ktrail] && bars.size() > 1 && bars[bars.size() - 2].l > stop) {
+                stop = bars[bars.size() - 2].l;
+                stopKind = "trailing";
+            }
+            if (previous != stop)
+                audit("stopChanged reason=" + stopKind + " stop=" + fmt(stop, 6));
         }
         if (e.bid <= stop)
-            closing = true;
+            closeFor(stopKind + "-stop-bid");
         if (!closing && (trimmed || e.bid < target)) {
             if (!d.alarm && (!warning || now - warning > 3000))
                 log(trimmed ? "Managing remainder" : "Local stop active");
@@ -629,6 +711,7 @@ struct Controller {
         }
         int count = closing ? qty : min(qty, trim - initial + qty);
         if (d.shadow) {
+            logSale(count, e.bid);
             d.stats().fill(false, count, e.bid, e.symbol, localStamp(logTime()));
             loss += (avg - e.bid) * count;
             qty -= count;
@@ -639,11 +722,14 @@ struct Controller {
                 complete();
             return;
         }
-        auto ticket = e.plan(1, to_string(count), false, fmt(v[kslip], 4), route, now);
+        bool pct = s.cfg.percent[kslip];
+        auto ticket = e.plan(1, to_string(count), false, pct ? "0" : fmt(v[kslip], 4), route, now,
+                             0, {}, pct ? v[kslip] : 0);
         if (!ticket.error.empty()) {
             alarm(ticket.error);
             return;
         }
+        logSale(count, ticket.px);
         exiting = closing;
         ++attempts;
         submit(false, count, ticket.px, now);

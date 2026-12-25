@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <algorithm>
 #include <deque>
 #include <memory>
 #include <cstdint>
@@ -29,8 +30,8 @@ inline constexpr Field fields[] = {
     INT(maxBars, "Maximum pullback bars", 4, 1, 30),
     NUM(depth, "Max retracement (%)", 50, 1, 100),
     CH(trigger, "Break above", 0, 3, "Previous high|Last red high|Pullback resistance|High of day"),
-    NUM(buffer, "Entry buffer (cents)", 1, 0, 100),
-    NUM(chase, "Max chase (cents)", 3, 0, 100),
+    NUM(buffer, "Entry buffer", 1, 0, 100),
+    NUM(chase, "Max chase", 3, 0, 100),
     INT(watchSeconds, "Watch timeout (seconds, 0 off)", 0, 0, 14400),
     YES(macd, "MACD above zero", 1),
     YES(signal, "MACD above signal", 1),
@@ -47,10 +48,10 @@ inline constexpr Field fields[] = {
     NUM(risk, "Risk budget ($)", 20, 0.01, 100000),
     INT(shares, "Share cap / fixed shares", 1000, 1, 1000000),
     NUM(value, "Value cap / fixed dollars", 2000, 1, 10000000),
-    NUM(stop, "Below pullback low (cents)", 1, 0, 100),
+    NUM(stop, "Below pullback low", 1, 0, 100),
     NUM(distance, "Max stop distance (%)", 3, 0.01, 50),
     NUM(loss, "Daily loss cap ($)", 100, 0.01, 1000000),
-    NUM(slip, "Exit allowance (cents)", 3, 0, 500),
+    NUM(slip, "Exit allowance", 3, 0, 500),
     INT(age, "Max quote age (ms)", 2500, 250, 10000),
     INT(wait, "Order timeout (ms)", 1500, 250, 15000),
     NUM(target, "First target (R)", 1, 0.1, 50),
@@ -111,6 +112,13 @@ inline constexpr int tabs[] = {0, 11, 22, 32, 40};
 static_assert(sizeof(fields) / sizeof(Field) == tabs[4]);
 struct Config {
     std::array<double, tabs[4]> v{};
+    std::array<bool, tabs[4]> percent{};
+    static bool allowance(int k) {
+        return k == kbuffer || k == kchase || k == kstop || k == kslip;
+    }
+    double offset(int k, double reference) const {
+        return v[k] / 100 * (percent[k] ? reference : 1.);
+    }
     Config() {
         int j = 0;
         for (auto f : fields)
@@ -124,9 +132,11 @@ struct Config {
         char *end = nullptr;
         double x = strtod(s.c_str(), &end);
         auto f = fields[k];
-        if (s.empty() || *end || !std::isfinite(x) || x < f.lo || x > f.hi ||
+        bool pct = allowance(k) && *end == '%' && end[1] == 0;
+        if (end == s.c_str() || (*end && !pct) || (pct && x >= 100) || !std::isfinite(x) || x < f.lo || x > f.hi ||
             (f.integer && x != std::floor(x)))
             return false;
+        percent[k] = pct;
         v[k] = x;
         return true;
     }
@@ -169,16 +179,26 @@ struct SessionStats {
     DecisionLog fills;
     int qty = 0, trades = 0, wins = 0, losses = 0;
     double avg = 0, realized = 0, trade = 0;
+    double tradeCost = 0, sessionCost = 0, lastReturn = NAN;
+    double tradeReturn(double open) const {
+        return tradeCost > 0 ? 100 * (trade + open) / tradeCost : NAN;
+    }
+    double sessionReturn(double open) const {
+        return sessionCost > 0 ? 100 * (realized + open) / sessionCost : NAN;
+    }
     bool incomplete = false;
     void fill(bool buy, int count, double px, const std::string &symbol, const std::string &stamp);
     void finish(bool closed) {
         if (closed && !qty) {
+            lastReturn = tradeReturn(0);
             ++trades;
             if (trade > 1e-7) ++wins;
             if (trade < -1e-7) ++losses;
         }
+        // Transferred shares leave automation with their cost basis.
+        if (!closed) sessionCost = std::max(0., sessionCost - qty * avg);
         qty = 0;
-        avg = trade = 0;
+        avg = trade = tradeCost = 0;
     }
 };
 struct Display {

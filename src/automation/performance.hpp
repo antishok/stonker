@@ -19,6 +19,9 @@ inline string money(double x) {
     if (!isfinite(x)) return "--";
     return string(x <= -.005 ? "-$" : x >= .005 ? "+$" : "$") + fmt(abs(x));
 }
+inline string returnText(double pct) {
+    return !isfinite(pct) ? "--" : (pct >= .005 ? "+" : "") + fmt(abs(pct) < .005 ? 0 : pct) + "%";
+}
 inline void SessionStats::fill(bool buy, int count, double px, const string &symbol, const string &stamp) {
     if (count <= 0 || px <= 0 || !isfinite(px) || (!buy && count > qty)) {
         incomplete = true;
@@ -26,6 +29,8 @@ inline void SessionStats::fill(bool buy, int count, double px, const string &sym
     }
     double gain = 0;
     if (buy) {
+        sessionCost += count * px;
+        tradeCost += count * px;
         avg = (avg * qty + count * px) / (qty + count);
         qty += count;
     } else {
@@ -36,7 +41,8 @@ inline void SessionStats::fill(bool buy, int count, double px, const string &sym
     }
     auto col = [](string s, size_t n) { return s + string(s.size() < n ? n - s.size() : 1, ' '); };
     fills.append(stamp + "  " + col(symbol, 13) + (buy ? "BUY   " : "SELL  ") +
-                 col(to_string(count), 9) + col("$" + fmt(px, 4), 12) +
-                 col(buy ? "--" : money(gain), 13) + to_string(qty));
+                 col(to_string(count), 8) + col("$" + fmt(px, 4), 11) +
+                 col(buy ? "--" : money(gain), 11) + col(to_string(qty), 8) +
+                 (!buy && !qty && !incomplete ? returnText(tradeReturn(0)) : "--"));
 }
 } // namespace autom

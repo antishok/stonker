@@ -30,9 +30,9 @@ inline constexpr const char *automation[] = {
     "$4 to $5 run gives back 50%.",
     "Choose the high a trade must clear. Resistance is the highest pullback bar. High of day uses the "
     "session high before the reversal candle.",
-    "Cents above the selected high required to trigger a buy. The minimum is one price tick, even at "
+    "Cents or percent of the selected high added to trigger a buy. The minimum is one price tick, even at "
     "zero.",
-    "Maximum cents above the trigger stonker may pay. At a $5 trigger and 3 cents, the buy limit is "
+    "Maximum cents or percent above the trigger. At a $5 trigger and 3 cents, the buy limit is "
     "$5.03.",
     "Seconds from F6 to wait for an entry in any mode. Zero disables the timer. Open trades stay managed.",
     "Require the 12-period EMA to be above the 26-period EMA on completed one-minute candles.",
@@ -59,12 +59,12 @@ inline constexpr const char *automation[] = {
     "Maximum whole shares to buy. In Fixed shares mode this is also the requested quantity.",
     "Maximum position value at the buy limit. Fixed dollars uses this amount and rounds down to whole "
     "shares.",
-    "Place the local stop this many cents below the lowest pullback price, including the reversal "
+    "Distance in cents or percent below the pullback low, including the reversal "
     "candle. No stop is sent to IBKR.",
     "Skip trades where the distance from buy limit to stop exceeds this percentage of the limit.",
     "Limit gross losses from automation for the day. Wins do not restore the budget. Manual trades and "
     "commissions are excluded.",
-    "Cents below the current bid for each sell limit. Also included in planned risk. A later attempt "
+    "Cents or percent below the bid for each sell limit. Risk sizing uses the stop as reference. A retry "
     "can use a lower bid.",
     "For entry, bid, ask and Last must each be recent. A live price or positive size update "
     "refreshes that side only. A stale bid can delay a local exit.",

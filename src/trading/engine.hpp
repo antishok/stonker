@@ -163,6 +163,10 @@ struct Engine : Market {
         double px = (value - r.countedValue) / count;
         if (!(px > 0 && isfinite(px)))
             return;
+        stonkerLog.add("Automation " + r.symbol + " fill order=" + to_string(r.id) +
+                       " side=" + r.side + " shares=" + to_string(count) +
+                       " price=" + fmt(px, 8) + " cumulative=" + shares(cumulative) +
+                       " average=" + fmt(average, 8));
         automation.stats().fill(r.side == "BUY", count, px, r.symbol, autom::localStamp(time(nullptr)));
         r.counted = int(cumulative);
         r.countedValue = value;
@@ -230,7 +234,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.13.9 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.13.10 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -405,7 +409,7 @@ struct Engine : Market {
     }
     double holding() const { return !positions || !con ? NAN : pos.count(con) ? pos.at(con) : 0; }
     Ticket plan(int action, string amount, bool dollars, string cents, string route, uint64_t /*now*/,
-                int basis = 0, const string &limit = {}) const {
+                int basis = 0, const string &limit = {}, double exitPercent = 0) const {
         Ticket t;
         auto fail = [&](string msg) {
             t.error = msg;
@@ -459,6 +463,8 @@ struct Engine : Market {
                          : basis == 2 ? (buy ? bid : ask)
                                       : (buy ? ask : bid);
             double raw = ref + (buy ? buffer : -buffer) / 100;
+            if (exitPercent > 0 && !buy)
+                raw = ref - ref * (exitPercent / 100);
             double step = max(tick, raw >= 1 ? .01 : .0001);
             if (!(raw > 0 && raw < 1e7 && step > 0))
                 return fail("Invalid limit price.");

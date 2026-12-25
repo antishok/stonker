@@ -1,4 +1,4 @@
-# stonker 0.13.9 · Pullback automation
+# stonker 0.13.10 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -32,6 +32,33 @@ The monitor tracks gross USD results for the current connection. Shadow, Paper a
 - **Realized** includes partial sales at their fill price minus the average entry price. **Session P&L** adds realized and unrealized results before fees. A trade counts once when it closes, including any scale-outs. A takeover ends tracking of the open quantity and leaves earlier realized results intact.
 - **Executions** shows up to 500 fill updates for this mode. Each row lists local time, symbol, side, shares, price, realized P&L for that sale and remaining shares. A broker update can combine fills. The price is the incremental average derived from cumulative quantity and value. An order submission by itself adds no row.
 - Switch to **Decisions** to review setups and rejections. Enlarge or maximize the window to see more rows. Each view keeps its own scroll position.
+
+## Gross returns
+
+The Monitor shows the current trade return while holding shares and the last completed trade return while flat. The final sale in Executions shows the return for the whole trade. Earlier sales show realized dollars for that sale.
+
+Trade return divides realized P&L from all sales plus unrealized P&L at the current bid by the cost of all shares bought for the trade. Session return uses the same calculation across all automated trades in the current mode since connecting. It measures gross P&L per dollar bought, so reusing capital counts each purchase. Shares handed over to manual control leave the calculation at their original cost. Fees are excluded. Missing data can make returns unavailable.
+
+For example, buying 182 shares at $0.7393 and selling 91 each at $0.7690 and $0.8078 gives $8.9362 gross on $134.5526 of purchases, or +6.64%. Calculations use unrounded amounts.
+
+## Cents and percent
+
+Each setting has its own unit selector. Type 0.5 and select % for half a percent. Changing the selector keeps the number you typed. Existing settings stay in cents until changed. Save applies the changes across automation modes.
+
+| Tab | Setting | Percentage reference | Shadow example |
+|---|---|---|---|
+| Entry | Entry buffer | Selected breakout level, minimum one tick | 0.25% |
+| Entry | Max chase | Entry trigger | 0.50% |
+| Risk | Below pullback low | Pullback low | 0.25% |
+| Risk | Exit allowance | Initial stop when sizing, current bid when pricing each sell | 0.50% |
+
+For a sub-dollar Shadow test, keep Fixed risk and the existing dollar and share caps while comparing these example settings. At $0.74, 0.50% equals $0.0037 before tick rounding. The percentage settings can allow more shares and tighter stops. They also change when an entry qualifies. The buy limit rounds down and the sell limit rounds up to keep the allowance within its bound. At a $1 or higher price, a sub-cent allowance may round to zero. Shadow still assumes immediate fills at the ask or bid.
+
+## Reading stonker.log
+
+Each successful activation writes all settings, units, route, mode and daily loss used. Each qualifying entry records the trigger, pullback low, limit, stop, available budget, exit allowance, per-share risk, individual share ceilings, chosen quantity and limiting constraints. A logged plan can still be blocked before submission. Confirm fills using SIM BUY or SIM SELL in Shadow, or fill records with order IDs for broker orders.
+
+Position updates include the average cost and first target. Stop adjustments, the first condition triggering a full exit, sale attempts and final gross results are logged separately. A provisional average may use an order limit pending confirmation. Detailed calculations go to the file so the decision list stays readable.
 
 ## Signal rules
 

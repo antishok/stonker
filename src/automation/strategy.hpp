@@ -45,6 +45,7 @@ struct Series {
 struct Plan {
     double trigger = 0, stop = 0, limit = 0, depth = 0;
     int count = 0, qty = 0;
+    double low = 0, perShare = 0, budget = 0, exitAllowance = 0, byRisk = 0, byValue = 0;
     Stamp pattern = 0;
     string detail;
     string reason = "Waiting for pullback";
@@ -150,9 +151,10 @@ struct Strategy {
         auto up = [&](double x) { return ceil(x / step(x) - 1e-8) * step(x); };
         auto down = [&](double x) { return floor(x / step(x) + 1e-8) * step(x); };
         p.pattern = cur.t;
-        p.trigger = up(level + max(step(level), v[kbuffer] / 100));
-        p.stop = down(low - v[kstop] / 100);
-        p.limit = down(p.trigger + v[kchase] / 100);
+        p.low = low;
+        p.trigger = up(level + max(step(level), cfg.offset(kbuffer, level)));
+        p.stop = down(low - cfg.offset(kstop, low));
+        p.limit = down(p.trigger + cfg.offset(kchase, p.trigger));
         double risk = p.limit - p.stop;
         if (p.stop <= 0 || risk <= 0)
             return block("Invalid stop price");
@@ -160,11 +162,15 @@ struct Strategy {
             p.detail = fmt(100 * risk / p.limit) + "% / max " + fmt(v[kdistance]) + "%";
             return block("Stop too far");
         }
-        double budget = min(available, v[krisk]);
-        double cap = min(v[kshares], floor(v[kvalue] / p.limit));
+        p.budget = min(available, v[krisk]);
+        p.exitAllowance = cfg.offset(kslip, p.stop);
+        p.perShare = risk + p.exitAllowance;
+        p.byRisk = floor(p.budget / p.perShare);
+        p.byValue = floor(v[kvalue] / p.limit);
+        double cap = min(v[kshares], p.byValue);
         if (v[ksize] == 0)
-            cap = min(cap, floor(budget / (risk + v[kslip] / 100)));
-        if (cap < 1 || cap * (risk + v[kslip] / 100) > budget + 1e-7)
+            cap = min(cap, p.byRisk);
+        if (cap < 1 || cap * p.perShare > p.budget + 1e-7)
             return block("Risk / size cap");
         p.qty = int(cap);
         if ((v[kmacd] || v[ksignal] || v[krising] || v[kcross]) && samples < 35)

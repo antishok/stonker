@@ -74,6 +74,76 @@ struct Run {
 };
 int main() {
     {
+        SessionStats st;
+        assert(!isfinite(st.sessionReturn(0)));
+        st.fill(true, 182, .7393, "CPHI", "18:12:39");
+        st.fill(false, 91, .769, "CPHI", "18:13:09");
+        assert(abs(st.tradeReturn(91 * (.769 - .7393)) - 100 * .0297 / .7393) < 1e-8);
+        st.fill(false, 91, .8078, "CPHI", "18:14:58");
+        assert(returnText(st.tradeReturn(0)) == "+6.64%");
+        assert(st.fills.lines->back().find("+6.64%") != string::npos);
+        st.finish(true);
+        assert(returnText(st.lastReturn) == "+6.64%");
+        st.fill(true, 100, 5, "XYZ", "18:20:00");
+        assert(abs(st.sessionReturn(-10) - (8.9362 - 10) * 100 / 634.5526) < 1e-8);
+        st.fill(false, 100, 4.9, "XYZ", "18:21:00");
+        st.finish(true);
+        assert(returnText(st.lastReturn) == "-2.00%" && returnText(st.sessionReturn(0)) == "-0.17%");
+    }
+    {
+        Config cfg;
+        assert(!cfg.set(kage, "1%") && !cfg.set(kslip, "100%") && !cfg.set(kstop, "%"));
+        assert(cfg.set(kchase, "0.5%") && abs(cfg.offset(kchase, .74) - .0037) < 1e-9);
+        assert(cfg.set(kchase, "3") && cfg.offset(kchase, .74) == .03);
+        Run r(true);
+        r.history();
+        auto &c = r.c.s.cfg;
+        assert(c.set(kbuffer, "0.25%") && c.set(kchase, "0.5%") &&
+               c.set(kstop, "0.25%") && c.set(kslip, "0.5%"));
+        r.tick(4.95);
+        auto p = r.c.candidate;
+        assert(abs(p.low - 4.84) < 1e-7 && abs(p.stop - 4.82) < 1e-7);
+        assert(abs(p.trigger - 4.95) < 1e-7 && abs(p.limit - 4.97) < 1e-7);
+        assert(abs(p.perShare - .1741) < 1e-7 && p.qty == 114);
+        auto &e = r.e;
+        e.pos[e.con] = 100;
+        e.tick = .0001;
+        r.book(.80);
+        auto sale = e.plan(1, "50", false, "0", "SMART", 2000, 0, {}, .5);
+        assert(sale.error.empty() && abs(sale.px - .796) < 1e-8);
+    }
+    {
+        auto path = filesystem::temp_directory_path() /
+            ("stonker-audit-" + to_string(chrono::steady_clock::now().time_since_epoch().count()));
+        stonkerLog.start(path);
+        Run r(true);
+        r.buy();
+        r.book(5.10);
+        r.c.step(1100, utc);
+        r.book(4.93);
+        r.c.step(1200, utc);
+        r.cfg.set(kslip, "0.5%");
+        r.c.start(r.cfg, "SMART", 19000, utc + 18);
+        Run broker;
+        broker.buy();
+        broker.status(17, "Submitted", 12, 4.94);
+        broker.status(17, "Submitted", 12, 4.94);
+        stonkerLog.stop();
+        ifstream in(path);
+        string log((istreambuf_iterator<char>(in)), {});
+        in.close();
+        filesystem::remove(path);
+        for (auto &f : fields)
+            assert(log.find(" " + string(f.name) + "=") != string::npos);
+        for (auto part : {"slip=0.5%", "trigger=4.940000", "buyLimit=4.970000", "pullbackLow=4.840000",
+                          "initialStop=4.830000", "riskBudget=20", "riskPerShare=0.170000",
+                          "limitedBy=riskBudget", "avgFill=4.940000", "target=5.050000",
+                          "reason=first-target", "reason=breakeven-stop-bid", "grossReturn=", "sessionReturn="})
+            assert(log.find(part) != string::npos);
+        auto match = log.find("fill order=17 side=BUY shares=12");
+        assert(match != string::npos && log.rfind("fill order=17 side=BUY shares=12") == match);
+    }
+    {
         Run r(true);
         auto size = [&](int field, string amount, int feed = 100) {
             r.e.receive(2, i(1, feed) + i(2, field) + s(3, amount), 4000);

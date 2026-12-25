@@ -8,7 +8,7 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
                 continue;
             RECT a, b;
             GetWindowRect(autoLabels[i], &a);
-            GetWindowRect(autoFields[i], &b);
+            GetWindowRect(autoUnits[i] ? autoUnits[i] : autoFields[i], &b);
             RECT row{a.left, min(a.top, b.top), b.right, max(a.bottom, b.bottom)};
             POINT screen = pt;
             ClientToScreen(owner, &screen);
@@ -76,10 +76,10 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
             if (y >= 235 && y < 260 && !d.position.empty())
                 return "Current R measures the bid's gain or loss from the average fill in units of the "
                        "original risk per share.";
-            if (y >= 275 && y < 361)
+            if (y >= 275 && y < 383)
                 return "Automation only, across tickers and F6 starts in this mode since connecting. "
                        "Session P&L adds realized gains and losses to the open position at the bid. "
-                       "Commissions are excluded. A partial sale realizes P&L immediately.";
+                       "Gross return divides P&L by the cost of all shares bought in that trade or session. Fees excluded.";
             if (y >= logY && y < logY + logRows * 25 && x < autoWidth - 36) {
                 const auto &log = currentLog();
                 auto row = log.top(logAnchor(), logRows) + (y - logY) / 25;

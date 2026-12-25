@@ -1,8 +1,12 @@
-# stonker 0.13.9 | Windows x64
+# stonker 0.13.10 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
 
-## Automation in 0.13.9
+## Automation in 0.13.10
+
+The Monitor shows gross trade and session returns. Executions includes the full trade return on each closing sale. Entry and Risk now offer independent Cents and % selectors for the four price buffers. Existing values stay in cents. The automation log includes the settings, sizing calculation, fills, targets and exit reasons. See [Automation](AUTOMATION.md) for examples.
+
+## Earlier automation updates
 
 The monitor now counts live bid and ask size updates toward quote freshness for the selected ticker. Each side has its own timer. The Last trade check is unchanged.
 
