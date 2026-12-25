@@ -288,7 +288,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.14.13 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.14.14 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";

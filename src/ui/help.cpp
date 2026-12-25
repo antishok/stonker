@@ -4,7 +4,7 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
     int x = pt.x, y = pt.y;
     if (owner == autoWin) {
         for (int i = 0; i < autom::fieldCount; ++i) {
-            if (!IsWindowVisible(autoLabels[i]))
+            if (y < 56 || y >= autoHeight - 96 || !IsWindowVisible(autoLabels[i]))
                 continue;
             RECT a, b;
             GetWindowRect(autoLabels[i], &a);
@@ -17,7 +17,7 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
         }
         POINT screen = pt;
         ClientToScreen(owner, &screen);
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 13; i++) {
             RECT rect;
             if (!IsWindowVisible(autoButtons[i]) || !GetWindowRect(autoButtons[i], &rect) ||
                 !PtInRect(&rect, screen))
@@ -27,7 +27,7 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
                 return "Follow the current setup, planned trade and recent decisions. Closing this "
                        "window leaves automation running.";
             case 1:
-                return "Choose Shadow or broker execution and define the pullback and breakout.";
+                return "Set monitoring, price run, pullback and breakout rules.";
             case 2:
                 return "Choose which trend, volume and price checks must pass before buying.";
             case 3:
@@ -50,6 +50,8 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
             case 8:
                 return "Stop local management, including stops. Existing broker orders remain active. "
                        "Check orders and positions in TWS.";
+            case 12:
+                return "Choose Shadow or send orders to the connected account. Set simulated fills, delay and slippage.";
             case 11:
                 return "After reconciling the account in TWS, clear the pending trade flag. Planned "
                        "risk stays charged for the day.";

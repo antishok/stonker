@@ -1,6 +1,12 @@
-# stonker 0.14.13 | Windows x64
+# stonker 0.14.14 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account with a manual ticket and a separate automation ticker. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.14
+
+Automation settings are grouped under headings. Choose Shadow → Execution to switch between simulation and the connected account. The same tab holds the simulated fill model, delay and slippage. Estimated fees still apply to every mode under Risk. Scroll each tab independently with the mouse wheel, scrollbar or Page Up and Page Down. Save and Discard apply across all settings tabs.
+
+Keep the existing stonker.ini beside the executable. This release preserves setting keys, default values and trading behavior.
 
 ## Changes in 0.14.13
 
@@ -8,7 +14,7 @@ Automation → Filters adds an optional chop filter. Choose After a loss to chec
 
 ## Changes in 0.14.12
 
-Automation → Exit → Trailing candles controls the previous low used after taking profit. The default follows the entry interval. Automation → Entry → Shadow fills now defaults to delayed, size-limited simulation with a 100 ms delay and zero extra slippage. The instant model remains available. See [automation details](AUTOMATION.md).
+Automation → Exit → Trailing candles controls the previous low used after taking profit. The default follows the entry interval. Automation → Shadow → Shadow fills now defaults to delayed, size-limited simulation with a 100 ms delay and zero extra slippage. The instant model remains available. See [automation details](AUTOMATION.md).
 
 Keep the existing stonker.ini beside the new executable. The update ships without a replacement settings file.
 

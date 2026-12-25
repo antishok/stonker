@@ -1,18 +1,30 @@
-# stonker 0.14.13 · Pullback automation
+# stonker 0.14.14 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
 ## First run
 
 1. Start TWS Paper or Gateway. Connect stonker and load a flat USD stock with no working orders. Check the default route. stonker uses this route throughout the trade. Manual ticket quantity, price, preset overrides and F5 arming are independent.
-2. Click **Auto** at the bottom of the ticket. In **Entry**, leave Execution on **Shadow**. Review **Filters**, **Risk** and **Exit**. Save applies all four tabs. The popup can be hidden without stopping the worker.
+2. Click **Auto** at the bottom of the ticket. On the **Shadow** tab, leave Execution set to **Shadow**. Review **Entry**, **Filters**, **Risk** and **Exit**. Save applies to all five settings tabs. The popup can be hidden without stopping the worker.
 3. Click **Start** or press the automation shortcut (default F6) with stonker or its automation window focused. The monitor requests historical data and live Last trades. Watch the decision log, trigger, estimated risk and stop. The log uses local time. stonker.log uses UTC. F1 focuses the ticker by default. Change either binding in Settings → Hotkeys.
 4. **Stop** ends monitoring, or requests cancellation of the unfilled part of an entry. A filled position stays managed. **Exit all** requests a managed exit. **Take over** ends local management and leaves any working orders in place. Immediately check TWS for outstanding orders and shares. Closing the popup just hides it.
-5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
+5. To test actual API orders in Paper, choose **Shadow → Execution → Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
+
+## Settings groups
+
+| Tab | Sections |
+|---|---|
+| Entry | Monitoring, price run, pullback, breakout |
+| Filters | Trend and momentum, choppy markets, volume, spread, high of day and resistance |
+| Risk | Position sizing, stops and loss limits, quotes and orders, estimated fees |
+| Exit | Profit taking, after the first sale, momentum and time limits |
+| Shadow | Execution mode, simulated fills |
+
+Use the scrollbar, mouse wheel or Page Up and Page Down. Each tab remembers its scroll position while the window stays open. The top tabs and bottom actions stay in place. The Shadow tab contains the execution selector. Opening the tab itself does not change the execution mode.
 
 ## Shadow fills
 
-**Entry → Shadow fills** defaults to **Delayed, displayed size**. Shadow sends market data requests only. The delay and extra slippage settings have no effect on Paper or Live orders.
+**Shadow → Shadow fills** defaults to **Delayed, displayed size**. Shadow sends market data requests only. The delay and extra slippage settings have no effect on Paper or Live orders.
 
 - **Shadow delay** defaults to 100 ms for each simulated order. When the delay expires, the worker checks the latest available quote. Stop cancels a pending buy.
 - Automatic entries require a fresh ask at or above the trigger and within the original limit. Buy now can bypass the trigger. The spread and stop checks still apply. A missing ask size or a failed check skips the buy and logs why. A partial buy cancels the unfilled balance and manages the actual simulated shares.
@@ -31,7 +43,7 @@ Only the previous completed trailing candle can raise the stop after the first s
 
 ## Checking settings during automation
 
-Open Entry, Filters, Risk or Exit to see the values used at Start, including the selected units. These pages stay read-only until automation ends. Return to Monitor for trade controls and logs.
+Open Entry, Filters, Risk, Exit or Shadow to see the values used at Start, including the selected units. These pages stay read-only until automation ends. Return to Monitor for trade controls and logs.
 
 ## Chop filter
 

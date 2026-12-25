@@ -4,6 +4,7 @@
 #include <sstream>
 
 #include "ui/layout.hpp"
+#include "ui/automation_layout.hpp"
 #include "ui/help.hpp"
 #include "ui/status_history.hpp"
 #include "ui/spinner.hpp"
@@ -143,7 +144,12 @@ class StonkerWindow {
     void hideHelp();
     static LRESULT CALLBACK tipProc(HWND, UINT, WPARAM, LPARAM);
 
-    HWND autoWin = nullptr, autoFields[autom::fieldCount]{}, autoLabels[autom::fieldCount]{}, autoButtons[12]{};
+    HWND autoWin = nullptr, autoFields[autom::fieldCount]{}, autoLabels[autom::fieldCount]{}, autoButtons[13]{};
+    HWND autoViewport = nullptr, autoSheet = nullptr;
+    int autoScroll[autoLayout::pageCount]{}, autoSettingsWheel = 0;
+    void scrollAutoSettings(int pos);
+    void revealAutoField(int fieldIndex);
+    static LRESULT CALLBACK autoPaneProc(HWND, UINT, WPARAM, LPARAM);
     int autoTab = 0, autoWheel = 0;
     HWND decisionScroll = nullptr;
     HWND logTabs[2]{}, autoUnits[autom::fieldCount]{}, autoValues[autom::fieldCount]{};

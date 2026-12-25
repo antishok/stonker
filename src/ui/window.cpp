@@ -467,7 +467,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     wchar_t exe[32768]{};
     if (GetModuleFileNameW(nullptr, exe, 32768))
         stonkerLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
-    stonkerLog.add("stonker 0.14.13 started");
+    stonkerLog.add("stonker 0.14.14 started");
     try {
         service.start();
     } catch (...) {
@@ -494,7 +494,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     RECT r{0, 0, W, H};
     AdjustWindowRect(&r, style, FALSE);
     HWND h =
-        CreateWindowA(wc.lpszClassName, "stonker 0.14.13   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowA(wc.lpszClassName, "stonker 0.14.14   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
                       r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
     if (!h) {
         service.shutdown();
@@ -574,6 +574,20 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
             }
         }
         if (autoWin && (msg.hwnd == autoWin || IsChild(autoWin, msg.hwnd))) {
+            if (autoTab && (msg.message == WM_MOUSEWHEEL ||
+                            (msg.message == WM_KEYDOWN && (msg.wParam == VK_PRIOR || msg.wParam == VK_NEXT)))) {
+                HWND focus = GetFocus();
+                int id = GetDlgCtrlID(focus);
+                bool combo = (id >= 400 && id < 400 + autom::fieldCount) ||
+                             (id >= 200 && id < 200 + autom::fieldCount && *autom::fields[id - 200].choices);
+                if (!combo || !SendMessage(focus, CB_GETDROPPEDSTATE, 0, 0)) {
+                    if (msg.message == WM_MOUSEWHEEL)
+                        SendMessage(autoViewport, WM_MOUSEWHEEL, msg.wParam, msg.lParam);
+                    else
+                        SendMessage(autoViewport, WM_VSCROLL, msg.wParam == VK_PRIOR ? SB_PAGEUP : SB_PAGEDOWN, 0);
+                    continue;
+                }
+            }
             if (msg.message == WM_KEYDOWN && !autoTab && (msg.hwnd == autoTicker || autoEditing) &&
                 (msg.wParam == VK_RETURN || msg.wParam == VK_ESCAPE)) {
                 if (!(msg.lParam & (1LL << 30)))

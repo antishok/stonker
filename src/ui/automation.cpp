@@ -40,9 +40,22 @@ void StonkerWindow::showAuto() {
             note = "Cannot open automation.";
             return;
         }
+        wc.lpfnWndProc = autoPaneProc;
+        wc.lpszClassName = "stonkerAutoPane";
+        RegisterClassA(&wc);
+        autoViewport = CreateWindowExA(WS_EX_CONTROLPARENT, wc.lpszClassName, "",
+            WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL, 0, 0, 1, 1, autoWin, nullptr, wc.hInstance, this);
+        autoSheet = CreateWindowExA(WS_EX_CONTROLPARENT, wc.lpszClassName, "",
+            WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 1, 1, autoViewport, nullptr, wc.hInstance, this);
+        if (!autoViewport || !autoSheet) {
+            DestroyWindow(autoWin);
+            autoWin = nullptr;
+            note = "Cannot open automation settings.";
+            return;
+        }
         auto control = [&](const char *type, string title, int id, int x, int y, int w, int h,
                            DWORD flags) {
-            HWND child = CreateWindowExA(0, type, title.c_str(), WS_CHILD | flags, x, y, w, h, autoWin,
+            HWND child = CreateWindowExA(0, type, title.c_str(), WS_CHILD | flags, x, y, w, h, id >= 200 ? autoSheet : autoWin,
                                          (HMENU)(INT_PTR)id, wc.hInstance, nullptr);
             SendMessage(child, WM_SETFONT, (WPARAM)fonts[1], 0);
             return child;
@@ -57,20 +70,16 @@ void StonkerWindow::showAuto() {
             logTabs[i] = control("BUTTON", i ? "Executions" : "Decisions", 113 + i, 18 + 126 * i, 391,
                                  120, 36, WS_TABSTOP | BS_OWNERDRAW);
         const char *titles[] = {"Monitor", "Entry",    "Filters",   "Risk", "Exit",    "Start",
-                                "Buy now", "Exit all", "Take over", "Save", "Discard", "Acknowledge"};
-        for (int j = 0; j < 12; j++) {
-            int x = j < 5     ? 18 + j * 125
-                    : j < 9   ? 18 + (j - 5) * 155
-                    : j == 9  ? 365
-                    : j == 10 ? 505
-                              : 18;
-            autoButtons[j] = control("BUTTON", titles[j], 100 + j, x, j < 5 ? 14 : 493,
-                                     j < 5 ? 119 : 135, 36, WS_TABSTOP | BS_OWNERDRAW);
-        }
-        for (int tab = 0; tab < 4; tab++)
-            for (int i = tabs[tab]; i < tabs[tab + 1]; ++i) {
+                                "Buy now", "Exit all", "Take over", "Save", "Discard", "Acknowledge", "Shadow"};
+        // Preserve existing command IDs. The new tab follows Exit in keyboard order.
+        for (int j : {0, 1, 2, 3, 4, 12, 5, 6, 7, 8, 9, 10, 11})
+            autoButtons[j] = control("BUTTON", titles[j], j == 12 ? autoLayout::shadowId : 100 + j,
+                                     0, 0, 1, 36, WS_TABSTOP | BS_OWNERDRAW);
+        for (const auto &group : autoLayout::groups)
+            for (int k = 0; k < group.count; ++k) {
+                int i = group.members[k];
                 auto f = autom::fields[i];
-                int y = 88 + (tab == 1 ? 30 : 32) * (i - tabs[tab]);
+                int y = autoLayout::layout.y[i];
                 autoLabels[i] = control("STATIC", f.title, 300 + i, 25, y, 300, 26, SS_CENTERIMAGE);
                 autoValues[i] = control("STATIC", "", 500 + i, 335, y, 295, 26, SS_CENTERIMAGE);
                 bool choice = *f.choices;
@@ -127,14 +136,19 @@ void StonkerWindow::finishAutoTicker(bool commit) {
 void StonkerWindow::autoPage(int page) {
     if (autoEditing && (page || e.automation.active))
         revertTicker();
+    if (autoTab != page) {
+        hideHelp();
+        autoSettingsWheel = 0;
+    }
     autoTab = page;
+    ShowWindow(autoViewport, SW_HIDE);
     ShowWindow(autoTicker, page ? SW_HIDE : SW_SHOW);
     SendMessage(autoTicker, EM_SETREADONLY, e.automation.active, 0);
     for (auto tab : logTabs)
         ShowWindow(tab, page ? SW_HIDE : SW_SHOW);
     ShowWindow(decisionScroll, page ? SW_HIDE : SW_SHOW);
     for (int i = 0; i < autom::fieldCount; i++) {
-        bool visible = page && i >= tabs[page - 1] && i < tabs[page];
+        bool visible = page == autoLayout::layout.page[i];
         const bool readOnly = e.automation.active;
         if (visible && readOnly) {
             const auto &cfg = e.automation.activeConfig;
@@ -155,14 +169,18 @@ void StonkerWindow::autoPage(int page) {
         ShowWindow(autoValues[i], visible && readOnly ? SW_SHOW : SW_HIDE);
     }
     auto &d = e.automation;
-    for (int i = 0; i < 12; i++) {
-        bool visible = i < 5 || (page ? !d.active && (i == 9 || i == 10) : i >= 5 && i <= 8);
+    if (page) {
+        scrollAutoSettings(autoScroll[page]);
+        ShowWindow(autoViewport, SW_SHOWNOACTIVATE);
+    }
+    for (int i = 0; i < 13; i++) {
+        bool visible = i == 12 || i < 5 || (page ? !d.active && (i == 9 || i == 10) : i >= 5 && i <= 8);
         if (i == 11)
             visible = !page && !d.active && d.status.find("Unresolved") == 0;
         if (i == 5 && d.status.find("Unresolved") == 0)
             visible = false;
         ShowWindow(autoButtons[i], visible ? SW_SHOW : SW_HIDE);
-        EnableWindow(autoButtons[i], i < 5              ? true
+        EnableWindow(autoButtons[i], i == 12 || i < 5              ? true
                                      : i == 6           ? d.active && !d.exposed && !d.pendingBuy
                                      : i == 7 || i == 8 ? d.exposed
                                                         : true);
@@ -231,6 +249,11 @@ void StonkerWindow::autoAction(int id) {
             InvalidateRect(tab, nullptr, FALSE);
         return;
     }
+    if (id == autoLayout::shadowId) {
+        autoError.clear();
+        autoPage(autoLayout::Shadow);
+        return;
+    }
     if (id < 100 || id > 111)
         return;
     autoError.clear();
@@ -276,16 +299,19 @@ void StonkerWindow::autoAction(int id) {
         bool pct = autoUnits[i] && SendMessage(autoUnits[i], CB_GETCURSEL, 0, 0) == 1;
         string input(raw);
         if (autoUnits[i] && input.find('%') != string::npos) {
+            revealAutoField(i);
             autoError = "Enter a number and choose the unit in the dropdown.";
             return;
         }
         if (autoUnits[i] && (input.find_first_not_of("0123456789.") != string::npos ||
                              (input.find('.') != string::npos && input.size() - input.find('.') > 5))) {
+            revealAutoField(i);
             autoError = string(f.title) + " accepts up to four decimal places.";
             return;
         }
         if (!next.set(i, *f.choices ? to_string(SendMessage(autoFields[i], CB_GETCURSEL, 0, 0))
                                     : string(raw) + (pct ? "%" : ""))) {
+            revealAutoField(i);
             if (pct) {
                 autoError = string(f.title) + " must be at least 0% and below 100%.";
                 return;
@@ -296,6 +322,7 @@ void StonkerWindow::autoAction(int id) {
         }
     }
     if (!next.valid()) {
+        revealAutoField(next.v[kminBars] > next.v[kmaxBars] ? kminBars : klook);
         autoError = "Check bar min/max and use at least one candle of run lookback.";
         return;
     }
@@ -326,11 +353,15 @@ void StonkerWindow::layoutAuto() {
     autoHeight = r.bottom;
     logRows = max(1, (autoHeight - 92 - logY) / 25);
     MoveWindow(decisionScroll, autoWidth - 36, logY, 17, logRows * 25, TRUE);
-    for (int j = 0; j < 12; ++j) {
-        int n = j < 5 ? 5 : 4;
-        int k = j < 5 ? j : j <= 8 ? j - 5 : j == 11 ? 0 : j - 7;
+    MoveWindow(autoViewport, 0, 56, autoWidth, autoHeight - 152, TRUE);
+    if (autoTab)
+        scrollAutoSettings(autoScroll[autoTab]);
+    for (int j = 0; j < 13; ++j) {
+        bool tab = j < 5 || j == 12;
+        int n = tab ? autoLayout::pageCount : 4;
+        int k = j == 12 ? 5 : j < 5 ? j : j <= 8 ? j - 5 : j == 11 ? 0 : j - 7;
         int w = (autoWidth - 30) / n;
-        MoveWindow(autoButtons[j], 18 + k * w, j < 5 ? 14 : autoHeight - 55, w - 6, 36, TRUE);
+        MoveWindow(autoButtons[j], 18 + k * w, tab ? 14 : autoHeight - 55, w - 6, 36, TRUE);
     }
     InvalidateRect(autoWin, nullptr, FALSE);
 }
@@ -487,13 +518,6 @@ void StonkerWindow::paintAuto() {
             } else
                 label(20, logY + i * 25, autoWidth - 60, 24, row, color, 5);
         }
-    } else {
-        const char *help[] = {
-            "", "Entry uses trades. Set watch timeout to 0 to keep watching.",
-            "MACD 12/26/9 and EMA use completed 1-minute bars. HOD starts at 04:00 ET.",
-            "All sizing modes enforce risk, value and share caps. Stops run locally.",
-            "R includes estimated fees. Trailing starts after the first scale-out."};
-        label(20, 53, 620, 30, help[autoTab], blue, 0);
     }
     label(20, autoHeight - 91, autoWidth - 40, 30,
           !autoError.empty() ? autoError
@@ -595,7 +619,7 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         char title[80]{};
         GetWindowTextA(item->hwndItem, title, 80);
         int width = item->rcItem.right;
-        bool focus = item->CtlID == unsigned(100 + p->autoTab) ||
+        bool focus = item->CtlID == unsigned(p->autoTab == autoLayout::Shadow ? autoLayout::shadowId : 100 + p->autoTab) ||
                      item->CtlID == unsigned(113 + p->logTab) ||
                      item->itemState & (ODS_SELECTED | ODS_FOCUS);
         p->box(0, 0, width, 36, focus ? line : field);
@@ -640,4 +664,108 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     return DefWindowProcA(h, m, w, l);
+}
+
+// The viewport clips the sheet, so labels, units and read-only values move together.
+void StonkerWindow::scrollAutoSettings(int pos) {
+    if (!autoTab || !autoViewport || !autoSheet)
+        return;
+    RECT r{};
+    GetClientRect(autoViewport, &r);
+    int height = autoLayout::layout.height[autoTab] + 12;
+    SCROLLINFO info{sizeof(info), SIF_RANGE | SIF_PAGE | SIF_POS};
+    info.nMax = height - 1;
+    info.nPage = UINT(r.bottom);
+    info.nPos = max(0, min(pos, height - int(r.bottom)));
+    SetScrollInfo(autoViewport, SB_VERT, &info, TRUE);
+    GetClientRect(autoViewport, &r);
+    autoScroll[autoTab] = info.nPos;
+    MoveWindow(autoSheet, 0, -info.nPos, r.right, max(height, int(r.bottom)), TRUE);
+    InvalidateRect(autoSheet, nullptr, FALSE);
+    hideHelp();
+}
+
+void StonkerWindow::revealAutoField(int i) {
+    int page = autoLayout::layout.page[i];
+    if (page != autoTab)
+        autoPage(page);
+    RECT r{};
+    GetClientRect(autoViewport, &r);
+    int y = autoLayout::layout.y[i];
+    if (y < autoScroll[page])
+        scrollAutoSettings(y - autoLayout::headingHeight);
+    else if (y + 28 > autoScroll[page] + r.bottom)
+        scrollAutoSettings(y + autoLayout::rowHeight - r.bottom);
+}
+
+LRESULT CALLBACK StonkerWindow::autoPaneProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    if (msg == WM_NCCREATE)
+        SetWindowLongPtr(h, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT *)l)->lpCreateParams);
+    auto p = (StonkerWindow *)GetWindowLongPtr(h, GWLP_USERDATA);
+    if (!p)
+        return DefWindowProcA(h, msg, w, l);
+    switch (msg) {
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLOREDIT:
+        return SendMessage(p->autoWin, msg, w, l);
+    case WM_COMMAND: {
+        int id = LOWORD(w);
+        if ((HIWORD(w) == EN_SETFOCUS || HIWORD(w) == CBN_SETFOCUS) &&
+            ((id >= 200 && id < 200 + autom::fieldCount) || (id >= 400 && id < 400 + autom::fieldCount)))
+            p->revealAutoField(id % 100);
+        return SendMessage(p->autoWin, msg, w, l);
+    }
+    case WM_MOUSEWHEEL: {
+        p->autoSettingsWheel += GET_WHEEL_DELTA_WPARAM(w);
+        int steps = p->autoSettingsWheel / WHEEL_DELTA;
+        p->autoSettingsWheel %= WHEEL_DELTA;
+        if (steps)
+            p->scrollAutoSettings(p->autoScroll[p->autoTab] - steps * autoLayout::rowHeight * 3);
+        return 0;
+    }
+    case WM_VSCROLL: {
+        SCROLLINFO info{sizeof(info), SIF_ALL};
+        GetScrollInfo(p->autoViewport, SB_VERT, &info);
+        int pos = info.nPos;
+        switch (LOWORD(w)) {
+        case SB_LINEUP: pos -= autoLayout::rowHeight; break;
+        case SB_LINEDOWN: pos += autoLayout::rowHeight; break;
+        case SB_PAGEUP: pos -= int(info.nPage); break;
+        case SB_PAGEDOWN: pos += int(info.nPage); break;
+        case SB_TOP: pos = 0; break;
+        case SB_BOTTOM: pos = info.nMax; break;
+        case SB_THUMBTRACK:
+        case SB_THUMBPOSITION: pos = info.nTrackPos; break;
+        default: return 0;
+        }
+        p->scrollAutoSettings(pos);
+        return 0;
+    }
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        auto old = p->dc;
+        p->dc = BeginPaint(h, &ps);
+        RECT r{};
+        GetClientRect(h, &r);
+        p->box(0, 0, r.right, r.bottom, bg);
+        if (h == p->autoSheet) {
+            SetBkMode(p->dc, TRANSPARENT);
+            for (auto &g : autoLayout::groups) {
+                if (g.page != p->autoTab)
+                    continue;
+                int y = autoLayout::layout.y[g.members[0]] - autoLayout::headingHeight + 4;
+                p->box(17, y, r.right - 34, 30, panel, 7);
+                p->box(17, y + 6, 3, 18, blue);
+                p->label(28, y, r.right - 56, 30, g.title, blue, 1);
+            }
+        }
+        EndPaint(h, &ps);
+        p->dc = old;
+        return 0;
+    }
+    }
+    return DefWindowProcA(h, msg, w, l);
 }
