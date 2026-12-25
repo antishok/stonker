@@ -383,39 +383,7 @@ void StonkerWindow::keypress(int key) {
             SetFocus(win);
             return;
         }
-        string sym = value(0);
-        if (!validSymbol(sym)) {
-            note = "Enter a US stock ticker.";
-            repaint();
-            return;
-        }
-        startup.cancel();
-        if (e.automation.active) {
-            revertTicker();
-            note = "Automation locked the ticker.";
-            return;
-        }
-        ++service.channel.selection;
-        endTickerEdit();
-        put(7, "");
-        note = "";
-        {
-            lastTicker = sym;
-            saveIni("lastTicker", lastTicker);
-            recent.remember(sym);
-            for (size_t i = 0; i < recent.items.size(); ++i)
-                saveIni("recent" + to_string(i), recent.items[i]);
-            if (e.ready()) {
-                Command c(Op::Load);
-                c.symbol = sym;
-                submit(std::move(c));
-            } else
-                note = "Will load " + sym + " when connected.";
-            if (prefs.advanced.options[Advanced::History] == 1)
-                page = 0;
-            focus(prefs.advanced.focusField());
-        }
-        repaint();
+        loadTicker(value(0), false);
         return;
     }
     UINT mods = (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
@@ -426,4 +394,45 @@ void StonkerWindow::keypress(int key) {
             if (!presets[j].global || !armed())
                 action(10 + j);
         }
+}
+
+void StonkerWindow::loadTicker(const string &sym, bool fromAuto) {
+    if (!validSymbol(sym)) {
+        (fromAuto ? autoError : note) = "Enter a US stock ticker.";
+        if (fromAuto)
+            InvalidateRect(autoWin, nullptr, FALSE);
+        repaint();
+        return;
+    }
+    startup.cancel();
+    if (settings || e.automation.active || service.channel.automating) {
+        revertTicker();
+        note = "Ticker locked while automation or settings are active.";
+        return;
+    }
+    ++service.channel.selection;
+    lastTicker = sym;
+    if (fromAuto)
+        setTicker(sym);
+    endTickerEdit();
+    put(7, "");
+    note.clear();
+    saveIni("lastTicker", lastTicker);
+    recent.remember(sym);
+    for (size_t i = 0; i < recent.items.size(); ++i)
+        saveIni("recent" + to_string(i), recent.items[i]);
+    if (e.ready()) {
+        Command c(Op::Load);
+        c.symbol = sym;
+        submit(std::move(c));
+    } else
+        note = "Will load " + sym + " when connected.";
+    if (prefs.advanced.options[Advanced::History] == 1)
+        page = 0;
+    if (fromAuto) {
+        autoError = note;
+        SetFocus(autoWin);
+    } else
+        focus(prefs.advanced.focusField());
+    repaint();
 }

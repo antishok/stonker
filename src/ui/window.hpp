@@ -172,6 +172,11 @@ class StonkerWindow {
     void focus(int n);
     void repaint();
     void setTicker(const string &s);
+    void loadTicker(const string &sym, bool fromAuto);
+    HWND autoTicker = nullptr;
+    bool autoEditing = false, syncingAutoTicker = false;
+    void syncAutoTicker();
+    void finishAutoTicker(bool commit);
     void hideList();
     void endTickerEdit();
     void revertTicker();

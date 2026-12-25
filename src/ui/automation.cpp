@@ -47,6 +47,11 @@ void StonkerWindow::showAuto() {
             SendMessage(child, WM_SETFONT, (WPARAM)fonts[1], 0);
             return child;
         };
+        autoTicker = control("EDIT", "", 115, 20, 62, 158, 31,
+                             ES_UPPERCASE | ES_AUTOHSCROLL | WS_TABSTOP | WS_BORDER);
+        SendMessage(autoTicker, WM_SETFONT, (WPARAM)fonts[2], 0);
+        SendMessage(autoTicker, EM_SETLIMITTEXT, 12, 0);
+        syncAutoTicker();
         decisionScroll = control("SCROLLBAR", "", 112, 622, 300, 17, 150, SBS_VERT);
         for (int i = 0; i < 2; ++i)
             logTabs[i] = control("BUTTON", i ? "Executions" : "Decisions", 113 + i,
@@ -97,8 +102,31 @@ void StonkerWindow::showAuto() {
     ShowWindow(autoWin, IsIconic(autoWin) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(autoWin);
 }
+void StonkerWindow::syncAutoTicker() {
+    if (!autoTicker || autoEditing)
+        return;
+    syncingAutoTicker = true;
+    SetWindowTextA(autoTicker, lastTicker.c_str());
+    syncingAutoTicker = false;
+    InvalidateRect(autoWin, nullptr, FALSE);
+}
+void StonkerWindow::finishAutoTicker(bool commit) {
+    if (!commit || !autoEditing) {
+        if (autoEditing)
+            revertTicker();
+        SetFocus(autoWin);
+        return;
+    }
+    char raw[32]{};
+    GetWindowTextA(autoTicker, raw, sizeof raw);
+    loadTicker(upper(raw), true);
+}
 void StonkerWindow::autoPage(int page) {
+    if (autoEditing && (page || e.automation.active))
+        revertTicker();
     autoTab = page;
+    ShowWindow(autoTicker, page ? SW_HIDE : SW_SHOW);
+    SendMessage(autoTicker, EM_SETREADONLY, e.automation.active, 0);
     for (auto tab : logTabs)
         ShowWindow(tab, page ? SW_HIDE : SW_SHOW);
     ShowWindow(decisionScroll, page ? SW_HIDE : SW_SHOW);
@@ -303,9 +331,8 @@ void StonkerWindow::paintAuto() {
     auto &d = e.automation;
     if (!autoTab) {
         bool shadow = d.active ? d.shadow : !autoConfig.v[kmode];
-        label(20, 60, autoWidth - 40, 35,
-              (e.symbol.empty() ? "No ticker" : e.symbol) + "   /   " +
-                  (shadow   ? "SHADOW"
+        label(191, 60, autoWidth - 211, 35,
+              string(shadow   ? "SHADOW"
                    : e.live ? "LIVE"
                             : "PAPER") +
                   "   /   " + routeChoice + "   /   " + to_string(autoConfig.seconds()) + "s",
@@ -406,6 +433,7 @@ void StonkerWindow::paintAuto() {
     }
     label(20, autoHeight - 91, autoWidth - 40, 30,
           !autoError.empty() ? autoError
+          : autoEditing      ? "Enter loads this ticker in both windows. Esc cancels."
           : autoDirty        ? "Unsaved changes"
           : autoTab          ? "Save applies to all automation tabs."
                              : "",
@@ -464,7 +492,13 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         p->scrollDecisions(top);
         return 0;
     }
+    case WM_ACTIVATE:
+        if (LOWORD(w) == WA_INACTIVE && p->autoEditing)
+            p->revertTicker();
+        break;
     case WM_CLOSE:
+        if (p->autoEditing)
+            p->revertTicker();
         ShowWindow(h, SW_HIDE);
         return 0;
     case WM_PAINT:
@@ -502,6 +536,15 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return (LRESULT)GetStockObject(DC_BRUSH);
     }
     case WM_COMMAND:
+        if (LOWORD(w) == 115) {
+            if (HIWORD(w) == EN_CHANGE && !p->syncingAutoTicker) {
+                p->autoEditing = true;
+                p->beginTickerEdit();
+                p->autoError.clear();
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            return 0;
+        }
         if (LOWORD(w) == IDCANCEL) {
             ShowWindow(h, SW_HIDE);
             return 0;

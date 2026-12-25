@@ -1,4 +1,4 @@
-# stonker 0.13.10 · Pullback automation
+# stonker 0.13.11 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -11,6 +11,10 @@ This is an experimental build. The Windows binary was cross-compiled. Automated 
 5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
 
 Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It omits latency, queue position, fees and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
+
+## Changing the ticker
+
+Click the ticker on Monitor or start typing a letter with the monitor focused. Enter loads the ticker in both windows and clears any manual ticket price. Esc, leaving the window or the configured idle timeout cancels an unfinished edit. Wait for the new ticker to load, then use F6 to start. While automation is active the ticker stays locked.
 
 ## Reading the monitor
 

@@ -275,6 +275,8 @@ LRESULT StonkerWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
                 repaint();
             }
             down = over(l);
+            if (down == -1 && !settings)
+                SetFocus(win);
             if (down < -1 && displayed.count(down))
                 pressedPosition = displayed.at(down);
             if (GetTickCount64() - inputTime() > 250)
@@ -453,7 +455,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     wchar_t exe[32768]{};
     if (GetModuleFileNameW(nullptr, exe, 32768))
         stonkerLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
-    stonkerLog.add("stonker 0.13.10 started");
+    stonkerLog.add("stonker 0.13.11 started");
     try {
         service.start();
     } catch (...) {
@@ -480,7 +482,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     RECT r{0, 0, W, H};
     AdjustWindowRect(&r, style, FALSE);
     HWND h =
-        CreateWindowA(wc.lpszClassName, "stonker 0.13.10   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowA(wc.lpszClassName, "stonker 0.13.11   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
                       r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
     if (!h) {
         service.shutdown();
@@ -536,11 +538,44 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
             }
             continue;
         }
+        // Bound shortcuts have already consumed their keydown before character translation.
+        if (msg.message == WM_CHAR && (msg.hwnd == win ||
+            (autoWin && !autoTab && (msg.hwnd == autoWin || IsChild(autoWin, msg.hwnd))))) {
+            HWND focused = GetFocus();
+            bool main = msg.hwnd == win;
+            bool modified = GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0 ||
+                            GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0;
+            bool editing = main ? focused != win : focused == autoTicker;
+            if (startsTicker(unsigned(msg.wParam), modified, editing,
+                             settings || e.automation.active || service.channel.automating)) {
+                HWND target = main ? ed[0] : autoTicker;
+                if (main)
+                    focus(0);
+                else {
+                    SetFocus(target);
+                    SendMessage(target, EM_SETSEL, 0, -1);
+                }
+                if (GetFocus() == target)
+                    msg.hwnd = target;
+            }
+        }
         if (autoWin && (msg.hwnd == autoWin || IsChild(autoWin, msg.hwnd))) {
+            if (msg.message == WM_KEYDOWN && !autoTab &&
+                (msg.hwnd == autoTicker || autoEditing) &&
+                (msg.wParam == VK_RETURN || msg.wParam == VK_ESCAPE)) {
+                if (!(msg.lParam & (1LL << 30)))
+                    finishAutoTicker(msg.wParam == VK_RETURN);
+                continue;
+            }
             if (msg.message == WM_KEYDOWN && msg.wParam == VK_F6 &&
                 !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_SHIFT) & 0x8000) &&
                 !(msg.lParam & (1LL << 30))) {
                 autoToggle();
+                continue;
+            }
+            if (msg.hwnd == autoTicker && msg.message == WM_LBUTTONUP && !autoEditing) {
+                DispatchMessageA(&msg);
+                SendMessage(autoTicker, EM_SETSEL, 0, -1);
                 continue;
             }
             if (IsDialogMessageA(autoWin, &msg))

@@ -1,6 +1,10 @@
-# stonker 0.13.10 | Windows x64
+# stonker 0.13.11 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Ticker entry in 0.13.11
+
+Start typing in the main window or Automation Monitor to replace the shared ticker. Press Enter to load it or Esc to cancel. While automation runs the selection is locked. Loading a ticker keeps the current arming state and clears any manual limit price.
 
 ## Automation in 0.13.10
 
@@ -91,7 +95,7 @@ The six columns show ticker, daily P&L from IBKR, signed shares, market value, a
 
 Load a ticker and press F5 to arm. Each whole-share USD stock has a Close button. Hover to preview. Clicking sends the full exit immediately using that row's bid and ask, the Exit preset's reference, buffer and route. The ticket's manual price is ignored for portfolio clicks. The loaded ticker and its shortcuts stay unchanged. A click is rejected if the quantity changed, the quote is unavailable, or a working order blocks the exit. For a manual paper exit without quotes, load the symbol, enter the limit and use Exit Position on the main ticket. Fractional positions and other instruments are marked TWS. stonker requests market data for held USD stocks, which uses additional market data lines.
 
-Click the ticker for the 20 most recent distinct symbols, or press F7 and type. The dropdown filters by prefix. Keep typing to replace the suggested suffix, use Up and Down to choose, and press Enter or click a row to load it. Esc or the configured idle timeout (three seconds by default) restores the last submitted ticker without clearing the manual price or restarting quotes. Exact matches win. F5 toggles arming in the main window. Esc no longer disarms. Old unmodified F5 bindings are cleared.
+With the main window focused and the cursor outside an input, type an English letter to replace the ticker. Click empty space to leave a numeric field. Click the ticker for the 20 most recent distinct symbols, or press F7 and type. The dropdown filters by prefix. Keep typing to replace the suggested suffix, use Up and Down to choose, and press Enter or click a row to load it. Esc or the configured idle timeout (three seconds by default) restores the last submitted ticker without clearing the manual price or restarting quotes. Exact matches win. F5 toggles arming in the main window. Esc no longer disarms. Old unmodified F5 bindings are cleared.
 
 ## Size and price arrows
 

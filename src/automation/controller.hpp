@@ -65,7 +65,7 @@ struct Controller {
         stonkerLog.add("Automation " + e.symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.13.10 execution=";
+        string line = "activation version=0.13.11 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " route=" + route + " tick=" + fmt(e.tick, 6) +
                 " candleSeconds=" + to_string(s.cfg.seconds()) + " dailyLossUsed=" + fmt(ledger.lost, 6);

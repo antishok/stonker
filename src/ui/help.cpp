@@ -59,6 +59,9 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
         }
         if (!autoTab && x >= 16 && x < autoWidth - 16) {
             auto &d = e.automation;
+            if (x < 180 && y >= 60 && y < 96)
+                return d.active ? "Stop automation before changing the ticker."
+                                : "Type a ticker and press Enter to load it in both windows. Esc cancels.";
             if (y >= 110 && y < 143)
                 return d.status;
             if (y >= 149 && y < 174)

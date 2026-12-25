@@ -5,6 +5,14 @@
 #include <cassert>
 #include <iostream>
 int main() {
+    for (unsigned key = 0; key < 256; ++key) {
+        bool letter = (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z');
+        assert(startsTicker(key, false, false, false) == letter);
+        assert(!startsTicker(key, true, false, false));
+        assert(!startsTicker(key, false, true, false));
+        assert(!startsTicker(key, false, false, true));
+    }
+    assert(!startsTicker(0x05d0, false, false, false));
     Preferences pref;
     map<string, string> ini;
     auto read = [&](string key, string def) { return ini.count(key) ? ini.at(key) : def; };

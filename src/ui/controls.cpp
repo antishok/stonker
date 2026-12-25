@@ -45,6 +45,10 @@ void StonkerWindow::endTickerEdit() {
         service.channel.tickerBlockedThrough = GetTickCount64();
     typingTicker = false;
     tickerDeadline = 0;
+    if (autoEditing)
+        autoError.clear();
+    autoEditing = false;
+    syncAutoTicker();
     repaint();
 }
 void StonkerWindow::revertTicker() {

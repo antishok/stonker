@@ -2,6 +2,11 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+// Test the translated character so non-Latin keyboard layouts keep their own input.
+inline bool startsTicker(unsigned ch, bool modified, bool editing, bool locked) {
+    return !modified && !editing && !locked &&
+           ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'));
+}
 struct Recent {
     std::vector<string> items;
     void remember(std::string sym) {
