@@ -28,8 +28,8 @@ void StonkerWindow::showAuto() {
         wc.lpszClassName = "stonkerAuto";
         wc.hIcon = appIcon(32);
         RegisterClassA(&wc);
-        RECT r{0, 0, 658, 548};
-        DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
+        RECT r{0, 0, autoWidth, autoHeight};
+        DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
         AdjustWindowRect(&r, style, FALSE);
         autoWin = CreateWindowA(wc.lpszClassName, "stonker   /   Pullback automation", style,
                                 CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, win,
@@ -46,6 +46,9 @@ void StonkerWindow::showAuto() {
             return child;
         };
         decisionScroll = control("SCROLLBAR", "", 112, 622, 300, 17, 150, SBS_VERT);
+        for (int i = 0; i < 2; ++i)
+            logTabs[i] = control("BUTTON", i ? "Executions" : "Decisions", 113 + i,
+                                 18 + 126 * i, 369, 120, 36, WS_TABSTOP | BS_OWNERDRAW);
         const char *titles[] = {"Monitor", "Entry",    "Filters",   "Risk", "Exit",    "Start  /  F6",
                                 "Buy now", "Exit all", "Take over", "Save", "Discard", "Acknowledge"};
         for (int j = 0; j < 12; j++) {
@@ -77,16 +80,19 @@ void StonkerWindow::showAuto() {
                                     : autoConfig.set(i, saved)))
                     autoConfig.v[kmode] = 0;
             }
+        layoutAuto();
         resetAuto();
         autoPage(0);
     }
     if (e.automation.active || e.automation.alarm)
         autoPage(0);
-    ShowWindow(autoWin, SW_SHOW);
+    ShowWindow(autoWin, IsIconic(autoWin) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(autoWin);
 }
 void StonkerWindow::autoPage(int page) {
     autoTab = page;
+    for (auto tab : logTabs)
+        ShowWindow(tab, page ? SW_HIDE : SW_SHOW);
     ShowWindow(decisionScroll, page ? SW_HIDE : SW_SHOW);
     for (int i = 0; i < 40; i++) {
         bool visible = page && i >= tabs[page - 1] && i < tabs[page];
@@ -159,6 +165,14 @@ void StonkerWindow::autoToggle() {
     submit(std::move(c));
 }
 void StonkerWindow::autoAction(int id) {
+    if (id == 113 || id == 114) {
+        logTab = id - 113;
+        autoWheel = 0;
+        hideHelp();
+        for (auto tab : logTabs)
+            InvalidateRect(tab, nullptr, FALSE);
+        return;
+    }
     if (id < 100 || id > 111)
         return;
     autoError.clear();
@@ -220,9 +234,35 @@ void StonkerWindow::autoAction(int id) {
     resetAuto();
     autoPage(0);
 }
+int StonkerWindow::autoMode() const {
+    return e.automation.active ? e.automation.mode : !autoConfig.v[kmode] ? 0 : e.live ? 2 : 1;
+}
+const DecisionLog &StonkerWindow::currentLog() const {
+    return logTab ? e.automation.sessions[autoMode()].fills : e.automation.log;
+}
+uint64_t &StonkerWindow::logAnchor() {
+    return logAnchors[logTab ? autoMode() + 1 : 0];
+}
+void StonkerWindow::layoutAuto() {
+    if (!autoWin || !autoButtons[0] || IsIconic(autoWin))
+        return;
+    RECT r{};
+    GetClientRect(autoWin, &r);
+    autoWidth = r.right;
+    autoHeight = r.bottom;
+    logRows = max(1, (autoHeight - 92 - logY) / 25);
+    MoveWindow(decisionScroll, autoWidth - 36, logY, 17, logRows * 25, TRUE);
+    for (int j = 0; j < 12; ++j) {
+        int n = j < 5 ? 5 : 4;
+        int k = j < 5 ? j : j <= 8 ? j - 5 : j == 11 ? 0 : j - 7;
+        int w = (autoWidth - 30) / n;
+        MoveWindow(autoButtons[j], 18 + k * w, j < 5 ? 14 : autoHeight - 55, w - 6, 36, TRUE);
+    }
+    InvalidateRect(autoWin, nullptr, FALSE);
+}
 void StonkerWindow::scrollDecisions(int top) {
-    const auto &log = e.automation.log;
-    decisionAnchor = top >= log.bottom() ? 0 : log.total - log.lines->size() + max(0, top) + 1;
+    const auto &log = currentLog();
+    logAnchor() = top >= log.bottom(logRows) ? 0 : log.total - log.lines->size() + max(0, top) + 1;
     hideHelp();
     InvalidateRect(autoWin, nullptr, FALSE);
 }
@@ -231,14 +271,14 @@ void StonkerWindow::paintAuto() {
     auto out = BeginPaint(autoWin, &ps);
     auto oldDC = dc;
     dc = CreateCompatibleDC(out);
-    auto bmp = CreateCompatibleBitmap(out, 658, 548);
+    auto bmp = CreateCompatibleBitmap(out, autoWidth, autoHeight);
     auto old = SelectObject(dc, bmp);
     SetBkMode(dc, TRANSPARENT);
-    box(0, 0, 658, 548, bg);
+    box(0, 0, autoWidth, autoHeight, bg);
     auto &d = e.automation;
     if (!autoTab) {
         bool shadow = d.active ? d.shadow : !autoConfig.v[kmode];
-        label(20, 60, 620, 35,
+        label(20, 60, autoWidth - 40, 35,
               (e.symbol.empty() ? "No ticker" : e.symbol) + "   /   " +
                   (shadow   ? "SHADOW"
                    : e.live ? "LIVE"
@@ -248,35 +288,72 @@ void StonkerWindow::paintAuto() {
               : e.live ? red
                        : gold,
               3);
-        box(16, 103, 626, 165, panel, 12);
-        label(28, 110, 602, 32, d.status, d.alarm ? red : d.active ? mint : white,
+        box(16, 103, autoWidth - 32, 165, panel, 12);
+        label(28, 110, autoWidth - 56, 32, d.status, d.alarm ? red : d.active ? mint : white,
               d.status.size() > 46 ? 1 : 2);
-        label(28, 149, 602, 24,
+        label(28, 149, autoWidth - 56, 24,
               d.metrics.empty() ? "Extended hours   /   1-minute trend   /   One entry per activation"
                                 : d.metrics,
               white, 0);
-        label(28, 178, 602, 24, d.filters, muted, 0);
-        label(28, 207, 602, 24, d.feed.empty() ? d.plan : d.feed, gold, 0);
-        label(28, 235, 602, 24, d.watch.empty() ? d.position : d.watch, mint, 1);
-        const auto &log = d.log;
-        int top = log.top(decisionAnchor);
-        int behind = log.bottom() - top;
+        label(28, 178, autoWidth - 56, 24, d.filters, muted, 0);
+        label(28, 207, autoWidth - 56, 24, d.feed.empty() ? d.plan : d.feed, gold, 0);
+        label(28, 235, autoWidth - 56, 24, d.watch.empty() ? d.position : d.watch, mint, 1);
+        const auto &st = d.sessions[autoMode()];
+        bool pending = d.active && d.exposed && !d.shadow &&
+                       any_of(e.rows.begin(), e.rows.end(), [&](const Row &r) {
+                           return r.source == "automation" && r.id >= d.firstOrder && r.con == e.con && r.filled > r.counted;
+                       });
+        bool stale = st.qty && (!e.liveBook() || e.halts.get(e.con).active() ||
+                               GetTickCount64() - e.bt > autoConfig.v[kage]);
+        double open = st.qty ? (e.bid - st.avg) * st.qty : 0;
+        bool unknown = pending || st.incomplete;
+        box(16, 275, autoWidth - 32, 86, panel, 10);
+        int col = (autoWidth - 52) / 4;
+        auto metric = [&](int n, string title, string value, COLORREF color) {
+            label(28 + col * n, 279, col - 4, 20, title, muted, 0);
+            label(28 + col * n, 299, col - 4, 25, value, color, 2);
+        };
+        auto pnl = [&](int n, string title, double amount, bool unavailable) {
+            metric(n, title, unavailable ? "--" : money(amount),
+                   unavailable || abs(amount) < .005 ? white : amount < 0 ? red : mint);
+        };
+        metric(0, "Auto position", pending ? "Pending" : st.qty ? to_string(st.qty) + " @ " + price(st.avg)
+                                                          : "0 shares", white);
+        pnl(1, "Realized", st.realized, unknown);
+        pnl(2, "Unrealized", open, unknown || stale);
+        pnl(3, "Session P&L", st.realized + open, unknown || stale);
+        string counts = to_string(st.trades) + " closed   /   " + to_string(st.wins) + " wins   /   " +
+                        to_string(st.losses) + " losses   /   " +
+                        to_string(st.trades - st.wins - st.losses) + " even";
+        label(28, 329, autoWidth - 56, 23, counts + "      " +
+              (unknown ? "Fill data incomplete" : stale ? "Waiting for fresh bid" :
+               "Gross USD  /  current connection"), unknown || stale ? gold : muted, 0);
+        const auto &log = currentLog();
+        int top = log.top(logAnchor(), logRows);
+        int behind = log.bottom(logRows) - top;
         if (!behind)
-            decisionAnchor = 0;
+            logAnchor() = 0;
         SCROLLINFO si{sizeof(SCROLLINFO), SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL,
-                      0, max(0, int(log.lines->size()) - 1), 6, top};
+                      0, max(0, int(log.lines->size()) - 1), UINT(logRows), top};
         SetScrollInfo(decisionScroll, SB_CTL, &si, TRUE);
-        label(20, 275, 300, 22, behind ? "DECISION LOG   /   " + to_string(behind) + " newer"
-                                       : "DECISION LOG   /   LOCAL TIME", behind ? gold : muted, 0);
+        if (behind)
+            label(275, 376, 105, 22, to_string(behind) + " newer", gold, 0);
         auto now = GetTickCount64();
-        label(325, 275, 307, 22, e.ready() ? e.broker.label(now) : "Offline",
+        label(380, 376, autoWidth - 402, 22, e.ready() ? e.broker.label(now) : "Offline",
               e.broker.fresh(now) ? mint : gold, 0, DT_RIGHT);
-        for (int i = 0; i < 6 && top + i < int(log.lines->size()); ++i) {
+        label(20, 408, autoWidth - 40, 24,
+              logTab ? "Local     Ticker       Side  Shares   Price       P&L          Left"
+                     : "Decision log  /  local time", muted, logTab ? 5 : 0);
+        if (log.lines->empty())
+            label(20, logY, autoWidth - 50, 24, logTab ? "No fills in this mode yet."
+                                                       : "No decisions yet.", muted, 1);
+        for (int i = 0; i < logRows && top + i < int(log.lines->size()); ++i) {
             const auto &row = (*log.lines)[top + i];
-            auto color = row.find("SIM BUY ") != string::npos ? mint
+            auto color = logTab ? (row.substr(23, 3) == "BUY" ? mint : gold)
+                       : row.find("SIM BUY ") != string::npos ? mint
                        : row.find("SIM SELL ") != string::npos ? gold
                        : top + i + 1 == int(log.lines->size()) ? white : muted;
-            label(20, 300 + i * 25, 598, 24, row, color, 5);
+            label(20, logY + i * 25, autoWidth - 60, 24, row, color, 5);
         }
     } else {
         const char *help[] = {
@@ -286,13 +363,13 @@ void StonkerWindow::paintAuto() {
             "R = fill minus initial stop. Trailing starts after the first scale-out."};
         label(20, 53, 620, 30, help[autoTab], blue, 0);
     }
-    label(20, 454, 620, 30,
+    label(20, autoHeight - 91, autoWidth - 40, 30,
           !autoError.empty() ? autoError
           : autoDirty        ? "Unsaved changes"
           : autoTab          ? "Save applies to all automation tabs."
-                             : "Local stops need live data. Session exit starts at 19:59:45 ET.",
+                             : "",
           autoError.empty() ? gold : red, 0);
-    BitBlt(out, 0, 0, 658, 548, dc, 0, 0, SRCCOPY);
+    BitBlt(out, 0, 0, autoWidth, autoHeight, dc, 0, 0, SRCCOPY);
     SelectObject(dc, old);
     DeleteObject(bmp);
     DeleteDC(dc);
@@ -306,30 +383,39 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (!p)
         return DefWindowProcA(h, m, w, l);
     switch (m) {
+    case WM_GETMINMAXINFO: {
+        RECT r{0, 0, 658, 610};
+        AdjustWindowRect(&r, DWORD(GetWindowLongPtr(h, GWL_STYLE)), FALSE);
+        ((MINMAXINFO *)l)->ptMinTrackSize = {r.right - r.left, r.bottom - r.top};
+        return 0;
+    }
+    case WM_SIZE:
+        p->layoutAuto();
+        return 0;
     case WM_MOUSEWHEEL: {
         POINT pt{short(LOWORD(l)), short(HIWORD(l))};
         ScreenToClient(h, &pt);
-        if (!p->autoTab && pt.x >= 16 && pt.x < 642 && pt.y >= 275 && pt.y < 450) {
+        if (!p->autoTab && pt.x >= 16 && pt.x < p->autoWidth - 16 && pt.y >= logY && pt.y < logY + p->logRows * 25) {
             p->autoWheel += GET_WHEEL_DELTA_WPARAM(w);
             int steps = p->autoWheel / WHEEL_DELTA;
             p->autoWheel %= WHEEL_DELTA;
             if (steps)
-                p->scrollDecisions(p->e.automation.log.top(p->decisionAnchor) - steps * 3);
+                p->scrollDecisions(p->currentLog().top(p->logAnchor(), p->logRows) - steps * 3);
         }
         return 0;
     }
     case WM_VSCROLL: {
         if ((HWND)l != p->decisionScroll)
             return 0;
-        const auto &log = p->e.automation.log;
-        int top = log.top(p->decisionAnchor);
+        const auto &log = p->currentLog();
+        int top = log.top(p->logAnchor(), p->logRows);
         switch (LOWORD(w)) {
         case SB_LINEUP: --top; break;
         case SB_LINEDOWN: ++top; break;
-        case SB_PAGEUP: top -= 6; break;
-        case SB_PAGEDOWN: top += 6; break;
+        case SB_PAGEUP: top -= p->logRows; break;
+        case SB_PAGEDOWN: top += p->logRows; break;
         case SB_TOP: top = 0; break;
-        case SB_BOTTOM: top = log.bottom(); break;
+        case SB_BOTTOM: top = log.bottom(p->logRows); break;
         case SB_THUMBTRACK:
         case SB_THUMBPOSITION: top = HIWORD(w); break;
         default: return 0;
@@ -354,7 +440,7 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         GetWindowTextA(item->hwndItem, title, 80);
         int width = item->rcItem.right;
         bool focus =
-            item->CtlID == unsigned(100 + p->autoTab) || item->itemState & (ODS_SELECTED | ODS_FOCUS);
+            item->CtlID == unsigned(100 + p->autoTab) || item->CtlID == unsigned(113 + p->logTab) || item->itemState & (ODS_SELECTED | ODS_FOCUS);
         p->box(0, 0, width, 36, focus ? line : field);
         p->label(0, 0, width, 36, title,
                  item->itemState & ODS_DISABLED ? muted

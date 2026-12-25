@@ -57,7 +57,7 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
                 return {};
             }
         }
-        if (!autoTab && x >= 16 && x < 642) {
+        if (!autoTab && x >= 16 && x < autoWidth - 16) {
             auto &d = e.automation;
             if (y >= 110 && y < 143)
                 return d.status;
@@ -76,10 +76,15 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
             if (y >= 235 && y < 260 && !d.position.empty())
                 return "Current R measures the bid's gain or loss from the average fill in units of the "
                        "original risk per share.";
-            if (y >= 300 && y < 450 && x < 622) {
-                auto row = d.log.top(decisionAnchor) + (y - 300) / 25;
-                if (row < int(d.log.lines->size()))
-                    return (*d.log.lines)[row];
+            if (y >= 275 && y < 361)
+                return "Automation only, across tickers and F6 starts in this mode since connecting. "
+                       "Session P&L adds realized gains and losses to the open position at the bid. "
+                       "Commissions are excluded. A partial sale realizes P&L immediately.";
+            if (y >= logY && y < logY + logRows * 25 && x < autoWidth - 36) {
+                const auto &log = currentLog();
+                auto row = log.top(logAnchor(), logRows) + (y - logY) / 25;
+                if (row < int(log.lines->size()))
+                    return (*log.lines)[row];
             }
         }
         return {};

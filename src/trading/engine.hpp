@@ -1,7 +1,7 @@
 #pragma once
 #include "trading/halts.hpp"
 #include "ibkr/clock.hpp"
-#include "automation/settings.hpp"
+#include "automation/performance.hpp"
 #include "stonker_log.hpp"
 #include <functional>
 #include <cctype>
@@ -17,6 +17,8 @@ struct Ticket {
     bool manual = false;
 };
 struct Row {
+    int counted = 0;
+    double countedValue = 0;
     int id = -1, client = -1, con = 0;
     string symbol, side, status, route, stamp, perm;
     double qty = NAN, filled = 0, left = NAN, limit = NAN, avg = NAN, base = NAN;
@@ -136,6 +138,23 @@ struct Engine : Market {
         if (recordAction && r.client == client)
             recordAction(r, kind);
     }
+    // Status and execution messages can describe the same cumulative fill.
+    void automationFill(Row &r, double cumulative, double average) {
+        if (!automation.active || !automation.exposed || automation.shadow ||
+            automation.firstOrder < 0 || r.id < automation.firstOrder ||
+            r.source != "automation" || r.client != client || r.con != con ||
+            !(cumulative > r.counted && cumulative <= r.qty && cumulative <= 1000000) ||
+            trunc(cumulative) != cumulative || !(average > 0 && isfinite(average)))
+            return;
+        double value = average * cumulative;
+        int count = int(cumulative) - r.counted;
+        double px = (value - r.countedValue) / count;
+        if (!(px > 0 && isfinite(px)))
+            return;
+        automation.stats().fill(r.side == "BUY", count, px, r.symbol, autom::localStamp(time(nullptr)));
+        r.counted = int(cumulative);
+        r.countedValue = value;
+    }
     void reportOrder(Row &r, const string &kind) {
         string line = "Order " + r.symbol + " id=" + to_string(r.id) + " status=" + r.status +
                       " filled=" + shares(r.filled) + " left=" + shares(r.left) +
@@ -199,7 +218,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.13.7 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.13.8 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -860,6 +879,7 @@ struct Engine : Market {
                 done || r->status == "Filled" || r->status == "Cancelled" || r->status == "ApiCancelled";
             r->left = r->done ? 0 : r->qty - r->filled;
             r->avg = state.real(31, r->avg);
+            automationFill(*r, r->filled, state.real(31));
             r->stamp = stamp;
             if (r->status.empty())
                 r->status = state.t(30);
@@ -888,6 +908,7 @@ struct Engine : Market {
                              " cumulative=" + shares(filled));
             r->filled = filled;
             r->avg = x.real(13, r->avg);
+            automationFill(*r, filled, x.real(13));
             if (r->filled == r->qty) {
                 r->done = true;
                 r->status = "Filled";
@@ -915,6 +936,7 @@ struct Engine : Market {
             r->status = status;
             r->filled = max(r->filled, decimal(m.t(3), 0));
             r->left = decimal(m.t(4));
+            automationFill(*r, decimal(m.t(3)), m.real(5));
             if (decimal(m.t(3), 0) >= r->filled && m.real(5) > 0)
                 r->avg = m.real(5);
             r->done = status == "Filled" || status == "Cancelled" || status == "ApiCancelled";

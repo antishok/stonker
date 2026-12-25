@@ -154,18 +154,37 @@ struct DecisionLog {
         lines->push_back(std::move(line));
         ++total;
     }
-    int bottom() const { return lines->size() > 6 ? int(lines->size()) - 6 : 0; }
-    int top(uint64_t anchor) const {
+    int bottom(int page = 6) const { return int(lines->size()) > page ? int(lines->size()) - page : 0; }
+    int top(uint64_t anchor, int page = 6) const {
         auto dropped = total - lines->size();
         if (!anchor || anchor > total)
-            return bottom();
+            return bottom(page);
         if (anchor <= dropped)
             return 0;
         int at = int(anchor - dropped - 1);
-        return at < bottom() ? at : bottom();
+        return at < bottom(page) ? at : bottom(page);
+    }
+};
+struct SessionStats {
+    DecisionLog fills;
+    int qty = 0, trades = 0, wins = 0, losses = 0;
+    double avg = 0, realized = 0, trade = 0;
+    bool incomplete = false;
+    void fill(bool buy, int count, double px, const std::string &symbol, const std::string &stamp);
+    void finish(bool closed) {
+        if (closed && !qty) {
+            ++trades;
+            if (trade > 1e-7) ++wins;
+            if (trade < -1e-7) ++losses;
+        }
+        qty = 0;
+        avg = trade = 0;
     }
 };
 struct Display {
+    std::array<SessionStats, 3> sessions;
+    int mode = 0, firstOrder = -1;
+    SessionStats &stats() { return sessions[mode]; }
     bool haltAlert = false;
     bool active = false, exposed = false, alarm = false, shadow = true;
     std::string status = "Idle", metrics, plan, position, filters;

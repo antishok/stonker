@@ -1,4 +1,4 @@
-# stonker 0.13.7 · Pullback automation
+# stonker 0.13.8 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -23,6 +23,15 @@ With the timer off, stonker continues evaluating new setups until you stop it, i
 - **Run too small** compares the peak with the lookback low. **Pullback too deep** measures the fraction of that rise given back, including the forming candle. **Stop too far** compares the limit-to-stop gap with the buy limit.
 - **Preview** shows a possible trade, even when a filter blocks entry. **SIM BUY** and **SIM SELL** are simulated fills. **PAPER** or **LIVE** followed by **BUY sent** or **SELL sent** means an order was submitted. Check the order and position for fills.
 - Scroll the decision log with the wheel or scrollbar. It keeps 500 entries across activations on the current connection. Scroll to the bottom to follow new rows. Hover over a clipped row for the full message when tooltips are enabled.
+
+## Automation performance
+
+The monitor tracks gross USD results for the current connection. Shadow, Paper and Live each have their own totals and execution history. Changing tickers or pressing F6 preserves them. Disconnecting resets them. Manual orders are excluded.
+
+- **Auto position** shows the shares under automation and their weighted average fill. **Unrealized** marks the remaining shares at the bid. A stale bid or halt hides that value and the combined total.
+- **Realized** includes partial sales at their fill price minus the average entry price. **Session P&L** adds realized and unrealized results before fees. A trade counts once when it closes, including any scale-outs. A takeover ends tracking of the open quantity and leaves earlier realized results intact.
+- **Executions** shows up to 500 fill updates for this mode. Each row lists local time, symbol, side, shares, price, realized P&L for that sale and remaining shares. A broker update can combine fills. The price is the incremental average derived from cumulative quantity and value. An order submission by itself adds no row.
+- Switch to **Decisions** to review setups and rejections. Enlarge or maximize the window to see more rows. Each view keeps its own scroll position.
 
 ## Signal rules
 

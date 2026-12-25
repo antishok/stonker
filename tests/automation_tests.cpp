@@ -74,6 +74,54 @@ struct Run {
 };
 int main() {
     {
+        SessionStats st;
+        st.fill(true, 10, 5, "ABC", "11:00:01");
+        st.fill(true, 20, 5.3, "ABC", "11:00:02");
+        assert(st.qty == 30 && abs(st.avg - 5.2) < 1e-8);
+        st.fill(false, 10, 5.5, "ABC", "11:00:03");
+        assert(st.qty == 20 && abs(st.realized - 3) < 1e-8 && !st.trades);
+        st.fill(false, 20, 5.1, "ABC", "11:00:04");
+        st.finish(true);
+        assert(st.trades == 1 && st.wins == 1 && abs(st.realized - 1) < 1e-8);
+        st.fill(true, 2, 2, "DEF", "11:01:01");
+        st.fill(false, 2, 2, "DEF", "11:01:02");
+        st.finish(true);
+        assert(st.trades == 2 && st.wins == 1 && st.losses == 0);
+        assert(st.fills.total == 6 && st.fills.bottom(3) == 3 && st.fills.bottom(10) == 0);
+        assert(st.fills.top(2, 3) == 1 && st.fills.top(2, 8) == 0);
+    }
+    {
+        Run r(true);
+        r.buy();
+        auto &st = r.c.d.sessions[0];
+        int n = st.qty;
+        assert(n && st.fills.total == 1 && abs(st.avg - 4.94) < 1e-8);
+        r.book(5.1);
+        r.c.step(1100, utc);
+        assert(st.qty == n - n/2 && !st.trades && abs(st.realized - .16 * (n/2)) < 1e-7);
+        r.book(4.93);
+        r.c.step(1200, utc);
+        assert(st.qty == 0 && st.trades == 1 && st.wins == 1 && st.fills.total == 3);
+        assert(abs(st.realized + r.c.loss) < 1e-7);
+        r.cfg.v[kmode] = 1;
+        r.c.start(r.cfg, "SMART", 20000, utc + 19);
+        assert(r.c.d.active && r.c.d.mode == 1 && !r.c.d.stats().trades);
+        assert(r.c.d.sessions[0].trades == 1 && !r.c.d.sessions[2].fills.total);
+    }
+    {
+        Run r;
+        r.buy();
+        assert(r.c.d.stats().fills.total == 0);
+        r.status(17, "Submitted", 5, 4.9);
+        r.status(17, "Submitted", 10, 4.92);
+        r.status(17, "Submitted", 10, 4.92);
+        auto &st = r.c.d.stats();
+        assert(st.fills.total == 2 && st.qty == 10 && abs(st.avg - 4.92) < 1e-8);
+        assert(st.fills.lines->back().find("$4.9400") != string::npos);
+        r.c.end("Manual control");
+        assert(st.trades == 0 && st.qty == 0);
+    }
+    {
         Config settings;
         assert(settings.v[ktimeout] == 0);
         assert(settings.loadWatch("", "120") && settings.v[ktimeout] == 0);
@@ -159,6 +207,29 @@ int main() {
         r.c.observe(99, tick, 5011, clock.seconds(5011));
         assert(r.c.lastTrade == 1011);
     }
+    {
+        Run r;
+        r.c.disarm(1010);
+        r.e.live = true;
+        r.e.account = r.e.expected = "U123";
+        r.c.start(r.cfg, "SMART", 18000, utc);
+        assert(r.c.d.active && r.c.d.mode == 2);
+        r.c.d.exposed = true;
+        r.c.d.firstOrder = 100;
+        Row row;
+        row.id = 100;
+        row.client = Engine::client;
+        row.symbol = r.e.symbol;
+        row.con = r.e.con;
+        row.qty = 5;
+        row.side = "BUY";
+        row.source = "manual";
+        r.e.automationFill(row, 5, 4.93);
+        assert(!r.c.d.stats().qty);
+        row.source = "automation";
+        r.e.automationFill(row, 5, 4.93);
+        assert(r.c.d.sessions[2].qty == 5 && !r.c.d.sessions[1].qty && !r.c.d.sessions[0].qty);
+    }
     assert(opening(utc) == utc - 5 * 3600);
     Config cfg;
     assert(!cfg.set(kperiod, "1.2") && !cfg.set(krisk, "nan") && !cfg.set(kminBars, "0"));
@@ -227,6 +298,9 @@ int main() {
         r.pos(0);
         r.c.step(1900, utc);
         assert(!r.c.d.active && !r.c.ledger.pending && abs(r.c.ledger.lost - 2.1) < 1e-6);
+        auto &st = r.c.d.sessions[1];
+        assert(st.trades == 1 && st.losses == 1 && !st.incomplete && st.fills.total == 4);
+        assert(abs(st.realized + 2.1) < 1e-7);
     }
     {
         Run r;

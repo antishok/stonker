@@ -92,6 +92,8 @@ struct Controller {
         log(reason);
     }
     void end(string reason) {
+        if (d.exposed && d.stats().qty)
+            d.stats().finish(false);
         d.active = false;
         d.exposed = false;
         d.watch.clear();
@@ -112,9 +114,12 @@ struct Controller {
     void start(Config cfg, string venue, uint64_t now, Stamp utc) {
         if (d.active)
             return;
+        auto sessions = std::move(d.sessions);
         auto historyLog = std::move(d.log);
         d = Display{};
         d.log = std::move(historyLog);
+        d.sessions = std::move(sessions);
+        d.mode = !cfg.v[kmode] ? 0 : e.live ? 2 : 1;
         lastReason.clear();
         d.shadow = !cfg.v[kmode];
         if (!cfg.valid() || !e.allowArm() || !e.liveBook() || !e.con || !clean() ||
@@ -308,6 +313,8 @@ struct Controller {
             alarm("Order blocked - check TWS");
             return;
         }
+        if (orders.empty())
+            d.firstOrder = order;
         orders.push_back(order);
         log(string(e.live ? "LIVE " : "PAPER ") + (buy ? "BUY sent " : "SELL sent ") + to_string(count) + " @ " + price(px));
     }
@@ -344,6 +351,15 @@ struct Controller {
         }
         if (d.shadow)
             ledger.lost += max(0., loss);
+        if (initial) {
+            auto &stats = d.stats();
+            bool missing = stats.qty || (!d.shadow && any_of(orders.begin(), orders.end(), [&](int oid) {
+                    auto row = e.find(oid, Engine::client, "");
+                    return !row || row->counted != row->filled;
+                }));
+            stats.incomplete |= missing;
+            stats.finish(!missing);
+        }
         d.position = d.shadow ? "Simulation flat" : "Flat";
         end(!initial ? "Entry closed without fill - check decision log"
                      : "Finished / gross P&L $" + fmt(-loss));
@@ -537,6 +553,7 @@ struct Controller {
             d.watch.clear();
             if (d.shadow) {
                 position(p.qty, e.ask, now);
+                d.stats().fill(true, p.qty, e.ask, e.symbol, localStamp(logTime()));
                 d.position = "Simulated long   " + to_string(qty) + " shares @ " + price(avg);
                 log("SIM BUY " + to_string(qty) + " @ " + price(avg));
             } else
@@ -612,6 +629,7 @@ struct Controller {
         }
         int count = closing ? qty : min(qty, trim - initial + qty);
         if (d.shadow) {
+            d.stats().fill(false, count, e.bid, e.symbol, localStamp(logTime()));
             loss += (avg - e.bid) * count;
             qty -= count;
             log("SIM SELL " + to_string(count) + " @ " + price(e.bid) +

@@ -135,7 +135,14 @@ class StonkerWindow {
     HWND autoWin = nullptr, autoFields[40]{}, autoLabels[40]{}, autoButtons[12]{};
     int autoTab = 0, autoWheel = 0;
     HWND decisionScroll = nullptr;
-    uint64_t decisionAnchor = 0;
+    HWND logTabs[2]{};
+    int autoWidth = 750, autoHeight = 700, logRows = 6, logTab = 0;
+    static constexpr int logY = 434;
+    uint64_t logAnchors[4]{};
+    int autoMode() const;
+    const autom::DecisionLog &currentLog() const;
+    uint64_t &logAnchor();
+    void layoutAuto();
     void scrollDecisions(int top);
     bool autoDirty = false, autoLoading = false;
     autom::Config autoConfig;
