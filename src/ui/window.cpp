@@ -120,12 +120,7 @@ void StonkerWindow::init() {
     }
     if (!lastTicker.empty())
         recent.remember(lastTicker);
-    suggestions = CreateWindowExA(
-        0, "LISTBOX", "", WS_CHILD | WS_BORDER | WS_VSCROLL | WS_CLIPSIBLINGS | LBS_NOINTEGRALHEIGHT, 0,
-        0, 1, 1, win, nullptr, nullptr, nullptr);
-    if (!suggestions)
-        throw runtime_error("Cannot create ticker list.");
-    SendMessage(suggestions, WM_SETFONT, (WPARAM)fonts[2], 0);
+    suggestions = mainList = makeTickerList(win);
     if (!prefs.restore)
         lastTicker.clear();
     setTicker(lastTicker);
@@ -522,8 +517,6 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
         }
     }
     MSG msg{};
-    POINT lastPick{};
-    uint64_t pickedAt = 0;
     while (GetMessageA(&msg, nullptr, 0, 0) > 0) {
         if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN || msg.message == WM_LBUTTONDOWN ||
             msg.message == WM_RBUTTONDOWN || msg.message == WM_MOUSEWHEEL)
@@ -576,7 +569,25 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
                     msg.hwnd = target;
             }
         }
+        if (tickerListEvent(msg)) continue;
         if (autoWin && (msg.hwnd == autoWin || IsChild(autoWin, msg.hwnd))) {
+            if (msg.message == WM_LBUTTONDOWN && msg.hwnd != autoTicker && msg.hwnd != autoList &&
+                (autoEditing || !choices.empty())) {
+                bool pending = autoEditing;
+                revertTicker();
+                if (pending && msg.hwnd == autoButtons[5]) continue;
+            }
+            bool editable = !settings && !autoTab && msg.hwnd == autoTicker &&
+                            !e.automation.active && !service.channel.automating;
+            if (editable && msg.message == WM_KEYDOWN && (msg.wParam == VK_DOWN || msg.wParam == VK_UP)) {
+                moveChoice(msg.wParam == VK_DOWN ? 1 : -1, true);
+                continue;
+            }
+            if (editable && msg.message == WM_CHAR && msg.wParam >= 32 && msg.wParam < 127) {
+                DispatchMessageA(&msg);
+                completeTicker(autoTicker);
+                continue;
+            }
             if (autoTab && (msg.message == WM_MOUSEWHEEL ||
                             (msg.message == WM_KEYDOWN && (msg.wParam == VK_PRIOR || msg.wParam == VK_NEXT)))) {
                 HWND focus = GetFocus();
@@ -613,9 +624,9 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
                     continue;
                 }
             }
-            if (msg.hwnd == autoTicker && msg.message == WM_LBUTTONUP && !autoEditing) {
+            if (editable && msg.message == WM_LBUTTONUP) {
                 DispatchMessageA(&msg);
-                SendMessage(autoTicker, EM_SETSEL, 0, -1);
+                tickerClick(autoTicker);
                 continue;
             }
             if (IsDialogMessageA(autoWin, &msg))
@@ -635,55 +646,12 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
         if ((msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) && spin.field && !spin.mouse &&
             msg.wParam == WPARAM(spin.direction > 0 ? VK_UP : VK_DOWN))
             stopSpin();
-        // A second click on a dismissed row must not hit an order button underneath.
-        if (msg.message == WM_LBUTTONDOWN && msg.hwnd == win && pickedAt &&
-            GetTickCount64() - pickedAt <= GetDoubleClickTime() &&
-            abs(msg.pt.x - lastPick.x) <= GetSystemMetrics(SM_CXDOUBLECLK) &&
-            abs(msg.pt.y - lastPick.y) <= GetSystemMetrics(SM_CYDOUBLECLK))
-            continue;
-        if (!settings && msg.hwnd == suggestions &&
-            (msg.message == WM_LBUTTONDOWN || msg.message == WM_LBUTTONUP ||
-             msg.message == WM_LBUTTONDBLCLK)) {
-            auto hit = SendMessage(suggestions, LB_ITEMFROMPOINT, 0, msg.lParam);
-            int index = HIWORD(hit) ? -1 : int(LOWORD(hit));
-            if (index >= int(choices.size()))
-                index = -1;
-            if (msg.message != WM_LBUTTONUP) {
-                pressedChoice = index;
-                if (index >= 0) {
-                    SetCapture(suggestions);
-                    SendMessage(suggestions, LB_SETCURSEL, index, 0);
-                }
-            } else {
-                bool commit = index >= 0 && index == pressedChoice && GetCapture() == suggestions;
-                pressedChoice = -1;
-                ReleaseCapture();
-                if (commit) {
-                    lastPick = msg.pt;
-                    pickedAt = GetTickCount64();
-                    setTicker(choices[index]);
-                    keypress(VK_RETURN);
-                }
-            }
-            continue;
-        }
         if (!settings && msg.message == WM_LBUTTONDOWN && msg.hwnd != ed[0] && msg.hwnd != suggestions &&
             (typingTicker || !choices.empty())) {
             bool pending = typingTicker;
             revertTicker();
             if (pending && msg.hwnd == win && over(msg.lParam) != 2)
                 continue;
-        }
-        if (!settings && msg.message == WM_MOUSEWHEEL && !choices.empty()) {
-            POINT pt{(short)LOWORD(msg.lParam), (short)HIWORD(msg.lParam)};
-            RECT rect;
-            GetWindowRect(suggestions, &rect);
-            if (PtInRect(&rect, pt)) {
-                if (typingTicker)
-                    tickerDeadline = prefs.deadline(GetTickCount64());
-                SendMessage(suggestions, WM_MOUSEWHEEL, msg.wParam, msg.lParam);
-                continue;
-            }
         }
         // A focused EDIT may receive wheel input even with the pointer on the other side.
         if ((settings ||
@@ -763,27 +731,10 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
         }
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
-        if (!settings && msg.hwnd == ed[0] && msg.message == WM_LBUTTONUP) {
-            if (!typingTicker) {
-                focus(0);
-                showList("");
-            } else {
-                tickerDeadline = prefs.deadline(GetTickCount64());
-                showList(typed);
-            }
-        }
-        if (prefs.advanced.options[Advanced::Complete] && msg.message == WM_CHAR && msg.hwnd == ed[0] &&
-            msg.wParam >= 32 && msg.wParam < 127 && !settings) {
-            string prefix = value(0);
-            DWORD a = 0, b = 0;
-            SendMessage(ed[0], EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
-            if (a == b && b == prefix.size()) {
-                auto match = recent.complete(prefix);
-                if (match != prefix) {
-                    setTicker(match);
-                    SendMessage(ed[0], EM_SETSEL, b, -1);
-                }
-            }
+        if (!settings && msg.hwnd == ed[0]) {
+            if (msg.message == WM_LBUTTONUP) tickerClick(ed[0]);
+            if (msg.message == WM_CHAR && msg.wParam >= 32 && msg.wParam < 127)
+                completeTicker(ed[0]);
         }
     }
     service.shutdown();

@@ -49,7 +49,7 @@ struct HaltMonitor {
     map<int, Subscription> sources;
     map<int, HaltState> states;
     map<int, int> auctions;
-    function<void(int, const HaltState &, string, uint64_t)> record;
+    function<void(int, const HaltState &, string, uint64_t)> record, autoRecord;
     const HaltState &get(int con) const {
         static const HaltState empty;
         auto it = states.find(con);
@@ -62,6 +62,7 @@ struct HaltMonitor {
         stonkerLog.add(event + " " + h.symbol + " conId=" + to_string(con) + " " + h.reason() +
                      " elapsedMs=" + to_string(h.elapsed(now)) +
                      (h.indicative > 0 ? " indicative=" + price(h.indicative) : ""));
+        if (autoRecord) autoRecord(con, h, event, now);
         if (record)
             record(con, h, event, now);
     }

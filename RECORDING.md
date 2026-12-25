@@ -1,5 +1,18 @@
 # Market recorder
 
+## Automatic recording during automation
+
+Every successful Start in Shadow, Paper or Live creates a timestamped folder with `_auto_SYMBOL_` in its name, under Recordings beside stonker.exe. One recording spans the entire activation, including waiting, skipped entries and successive trades. Stop buying continues recording while the controller manages shares. Closing the monitor only hides it. Recording ends when monitoring ends, including Take over, disconnect or shutdown. Wait for the saved status before copying a folder. There is no automatic deletion.
+
+The recorder follows the original contract and feed IDs through main-ticket changes. It uses the controller's existing subscriptions and is independent of the manual recorder. A file error or queue overflow affects the recording only. Check the monitor and stonker.log for errors, and verify the end marker in session.txt.
+
+- **session.txt** contains the activation settings, version, route, timing source, initial quote ages, coverage and completion markers. The mode field describes the broker connection. The activation line identifies Shadow, Paper or Live execution.
+- **market.tsv** starts with five snapshot rows at elapsed time zero. These represent the known contract and contract end, market data type, bid and ask. Use the recorded bid and ask ages when testing freshness. Following rows carry the observed contract-specific Level 1 updates, Last ticks and historical candle replies. Match streams by name rather than assuming request IDs. IB errors contain only request ID and code.
+- **automation.tsv** contains decision changes, audit records including simulated trades, and controller steps. Step details give elapsed worker milliseconds and projected broker epoch milliseconds separated by a space. Steps show how incoming ticks were grouped for decisions.
+- **actions.tsv** records broker order actions for the monitored contract. **halts.tsv** records halt events. Simulated trades appear in automation.tsv.
+
+The tracks share sequence numbers and elapsed microseconds from a monotonic clock. These measure local processing order and timing. Broker batching, transport and the local worker affect arrival times. Historical candles are warmup data. Their callback times do not indicate when the underlying trades occurred.
+
 ## Historical download
 
 Connect to TWS or Gateway and open **Record**. Click **Historical download** to expand the section. Click again to collapse it. The section starts collapsed each time you reopen the recorder. Collapsing it keeps any download running. Enter a US ticker, date (YYYY-MM-DD), start and end (24-hour HH:MM) in New York time. Use a completed interval on one trading day between 04:00 and 20:00 ET. The first second is included and the end is exclusive. Click **Download**. Market data permissions for both trades and quotes are required.

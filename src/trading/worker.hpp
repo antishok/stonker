@@ -6,6 +6,7 @@
 #include <memory>
 #include <thread>
 #include "recording/recorder.hpp"
+#include "recording/automation.hpp"
 #include "recording/download.hpp"
 
 struct Key {
@@ -99,6 +100,9 @@ struct Channel {
         v->state.historyReply = {};
         v->downloadInfo = download;
         v->state.capture = {};
+        v->state.autoCapture = {};
+        v->state.autoAction = {};
+        v->state.halts.autoRecord = {};
         v->state.recordAction = {};
         v->state.halts.record = {};
         v->recordingInfo = rec;
@@ -128,6 +132,7 @@ template <class Platform> class Trader {
     autom::Controller bot;
     hist::Download download;
     recording::Recorder recorder;
+    recording::AutoCapture autoRec{bot};
     uint64_t session = 0, lastSend = 0, lastPaint = 0, armedAt = 0;
     Command ticket;
     bool dirty = true;
@@ -305,6 +310,7 @@ template <class Platform> class Trader {
                 channel.automating = true;
                 bot.directory = c.directory;
                 bot.start(c.config, c.route, now, state.broker.seconds(now));
+                if (bot.d.active) autoRec.start(now);
             }
             break;
         case Op::Unwatch:
@@ -358,6 +364,7 @@ template <class Platform> class Trader {
             break;
         case Op::Close:
             download.cancel("Disconnected. Download incomplete.");
+            autoRec.stop("disconnect");
             recorder.stop("disconnect", false);
             disarm();
             ++session;
@@ -493,6 +500,7 @@ template <class Platform> class Trader {
                     auto now = io.now();
                     if (!bot.d.exposed && !state.broker.fresh(now))
                         bot.trouble = "IBKR clock stale. Retry after sync.";
+                    autoRec.cycle(now);
                     bot.step(now, state.broker.seconds(now), !channel.quitting);
                     dirty = true;
                 }
@@ -502,6 +510,7 @@ template <class Platform> class Trader {
                 }
                 if (download.update(io.now()))
                     dirty = true;
+                if (autoRec.update()) dirty = true;
                 if (recorder.update(io.now()))
                     dirty = true;
                 state.checkConfirmation(io.now());
@@ -523,6 +532,7 @@ template <class Platform> class Trader {
                 bool exposed = bot.d.exposed && !bot.d.shadow;
                 string name = state.autoMarket().symbol;
                 download.cancel("Disconnected. Download incomplete.");
+                autoRec.stop("disconnect");
                 recorder.stop("disconnect", false);
                 io.stop(ex.what());
                 channel.automating = false;
@@ -542,6 +552,7 @@ template <class Platform> class Trader {
         }
         disarm();
         download.cancel("Shutdown. Download incomplete.");
+        autoRec.stop("shutdown");
         recorder.stop("shutdown", false);
         io.unbind();
         io.stop("");

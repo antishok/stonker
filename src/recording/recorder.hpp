@@ -5,6 +5,13 @@
 #include <array>
 
 namespace recording {
+inline string actionFields(const Row &r) {
+    return to_string(r.id) + "\t" + clean(r.side) + "\t" + shares(r.qty) + "\t" +
+           fmt(r.limit, 6) + "\t" + clean(r.route) + "\t" + clean(r.status) +
+           "\t" + shares(r.filled) + "\t" + shares(r.left) + "\t" + fmt(r.avg, 8) +
+           "\t" + clean(r.held) + "\t" +
+           (r.source.empty() ? "existing" : r.source) + "\t" + shares(r.base);
+}
 struct Feed {
     string symbol, issue;
     int lookup = 0, matches = 0, con = 0, book = 0, last = 0, minute = 0, fine = 0, type = 0;
@@ -47,11 +54,7 @@ class Recorder {
         for (auto &f : d.feeds)
             if (f.symbol == r.symbol || (f.con && f.con == r.con)) {
                 writer->push(0, f.symbol, what,
-                             to_string(r.id) + "\t" + clean(r.side) + "\t" + shares(r.qty) + "\t" +
-                                 fmt(r.limit, 6) + "\t" + clean(r.route) + "\t" + clean(r.status) +
-                                 "\t" + shares(r.filled) + "\t" + shares(r.left) + "\t" + fmt(r.avg, 8) +
-                                 "\t" + clean(r.held) + "\t" +
-                                 (r.source.empty() ? "existing" : r.source) + "\t" + shares(r.base));
+                             actionFields(r));
                 ++d.actions;
                 break;
             }

@@ -197,8 +197,11 @@ struct Engine : Market {
     function<bool(int, int, const string &)> historyReply;
     function<void(string)> transmit;
     function<void(int, int, const string &, wire::Msg &, uint64_t)> capture;
-    function<void(const Row &, const string &)> recordAction;
+    // Separate taps allow the manual recorder to start or stop independently.
+    decltype(capture) autoCapture;
+    function<void(const Row &, const string &)> recordAction, autoAction;
     void actionEvent(const Row &r, const string &kind) {
+        if (autoAction && r.client == client) autoAction(r, kind);
         if (recordAction && r.client == client)
             recordAction(r, kind);
     }
@@ -847,6 +850,7 @@ struct Engine : Market {
         }
         if (historyReply && historyReply(id, m.n(1), data))
             return;
+        if (autoCapture) autoCapture(id, m.n(1), data, m, now);
         if (capture)
             capture(id, m.n(1), data, m, now);
         if (halts.receive(*this, id, m.n(1), m, now))

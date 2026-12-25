@@ -30,6 +30,85 @@ void StonkerWindow::setTicker(const string &s) {
     put(0, s);
     changingTicker = false;
 }
+HWND StonkerWindow::makeTickerList(HWND parent) {
+    HWND list = CreateWindowExA(
+        0, "LISTBOX", "", WS_CHILD | WS_BORDER | WS_VSCROLL | WS_CLIPSIBLINGS | LBS_NOINTEGRALHEIGHT, 0,
+        0, 1, 1, parent, nullptr, nullptr, nullptr);
+    if (!list)
+        throw runtime_error("Cannot create ticker list.");
+    SendMessage(list, WM_SETFONT, (WPARAM)fonts[2], 0);
+    return list;
+}
+bool StonkerWindow::tickerListEvent(const MSG &msg) {
+    // A second click on a dismissed row must not hit an order button underneath.
+    if (msg.message == WM_LBUTTONDOWN && (msg.hwnd == win || msg.hwnd == autoWin || (autoWin && IsChild(autoWin, msg.hwnd))) && pickedAt &&
+        GetTickCount64() - pickedAt <= GetDoubleClickTime() &&
+        abs(msg.pt.x - lastPick.x) <= GetSystemMetrics(SM_CXDOUBLECLK) &&
+        abs(msg.pt.y - lastPick.y) <= GetSystemMetrics(SM_CYDOUBLECLK))
+        return true;
+    if (!settings && msg.hwnd == suggestions &&
+        (msg.message == WM_LBUTTONDOWN || msg.message == WM_LBUTTONUP ||
+         msg.message == WM_LBUTTONDBLCLK)) {
+        auto hit = SendMessage(suggestions, LB_ITEMFROMPOINT, 0, msg.lParam);
+        int index = HIWORD(hit) ? -1 : int(LOWORD(hit));
+        if (index >= int(choices.size()))
+            index = -1;
+        if (msg.message != WM_LBUTTONUP) {
+            pressedChoice = index;
+            if (index >= 0) {
+                SetCapture(suggestions);
+                SendMessage(suggestions, LB_SETCURSEL, index, 0);
+            }
+        } else {
+            bool commit = index >= 0 && index == pressedChoice && GetCapture() == suggestions;
+            pressedChoice = -1;
+            ReleaseCapture();
+            if (commit) {
+                lastPick = msg.pt;
+                pickedAt = GetTickCount64();
+                const string symbol = choices[index];
+                if (suggestions == autoList) loadTicker(symbol, true);
+                else { setTicker(symbol); keypress(VK_RETURN); }
+            }
+        }
+        return true;
+    }
+    if (!settings && msg.message == WM_MOUSEWHEEL && !choices.empty()) {
+        POINT pt{(short)LOWORD(msg.lParam), (short)HIWORD(msg.lParam)};
+        RECT rect;
+        GetWindowRect(suggestions, &rect);
+        if (PtInRect(&rect, pt)) {
+            if (typingTicker)
+                tickerDeadline = prefs.deadline(GetTickCount64());
+            SendMessage(suggestions, WM_MOUSEWHEEL, msg.wParam, msg.lParam);
+            return true;
+        }
+    }
+    return false;
+}
+void StonkerWindow::tickerClick(HWND input) {
+    if (!typingTicker)
+        SendMessage(input, EM_SETSEL, 0, -1);
+    else
+        tickerDeadline = prefs.deadline(GetTickCount64());
+    showList(typingTicker ? typed : "", input == autoTicker);
+}
+void StonkerWindow::completeTicker(HWND input) {
+    if (!prefs.advanced.options[Advanced::Complete]) return;
+    char raw[32]{};
+    GetWindowTextA(input, raw, sizeof raw);
+    string prefix = upper(raw);
+    DWORD a = 0, b = 0;
+    SendMessage(input, EM_GETSEL, (WPARAM)&a, (LPARAM)&b);
+    if (a != b || b != prefix.size()) return;
+    auto match = recent.complete(prefix);
+    if (match == prefix) return;
+    auto &syncing = input == autoTicker ? syncingAutoTicker : changingTicker;
+    syncing = true;
+    SetWindowTextA(input, match.c_str());
+    syncing = false;
+    SendMessage(input, EM_SETSEL, b, -1);
+}
 void StonkerWindow::hideList() {
     if (!suggestions)
         return;
@@ -65,10 +144,17 @@ void StonkerWindow::positionList() {
         return;
     auto l = layout();
     int row = int(SendMessage(suggestions, LB_GETITEMHEIGHT, 0, 0));
-    SetWindowPos(suggestions, HWND_TOP, l.pad() + 10, 125, max(170, l.symbolW() - 10),
+    bool secondary = suggestions == autoList;
+    SetWindowPos(suggestions, HWND_TOP, secondary ? 20 : l.pad() + 10, secondary ? 93 : 125,
+                 secondary ? 158 : max(170, l.symbolW() - 10),
                  2 + max(row, 18) * min(8, int(choices.size())), SWP_SHOWWINDOW | SWP_NOACTIVATE);
 }
-void StonkerWindow::showList(string prefix) {
+void StonkerWindow::showList(string prefix, bool fromAuto) {
+    HWND list = fromAuto ? autoList : mainList;
+    if (list != suggestions) {
+        hideList();
+        suggestions = list;
+    }
     typed = prefix;
     choices = recent.matches(typed);
     if (choices.empty()) {
@@ -93,9 +179,9 @@ void StonkerWindow::beginTickerEdit() {
     typingTicker = true;
     tickerDeadline = prefs.deadline(GetTickCount64());
 }
-void StonkerWindow::moveChoice(int direction) {
-    if (choices.empty())
-        showList(typingTicker ? typed : "");
+void StonkerWindow::moveChoice(int direction, bool fromAuto) {
+    if (choices.empty() || suggestions != (fromAuto ? autoList : mainList))
+        showList(typingTicker ? typed : "", fromAuto);
     if (choices.empty())
         return;
     int i = int(SendMessage(suggestions, LB_GETCURSEL, 0, 0));
@@ -103,8 +189,13 @@ void StonkerWindow::moveChoice(int direction) {
               : clamp(i + direction, 0, int(choices.size()) - 1);
     beginTickerEdit();
     SendMessage(suggestions, LB_SETCURSEL, i, 0);
-    setTicker(choices[i]);
-    SendMessage(ed[0], EM_SETSEL, typed.size(), -1);
+    if (fromAuto) {
+        autoEditing = syncingAutoTicker = true;
+        SetWindowTextA(autoTicker, choices[i].c_str());
+        syncingAutoTicker = false;
+    } else
+        setTicker(choices[i]);
+    SendMessage(fromAuto ? autoTicker : ed[0], EM_SETSEL, typed.size(), -1);
 }
 
 bool StonkerWindow::numeric(int index) { return index == 1 || index == 7; }

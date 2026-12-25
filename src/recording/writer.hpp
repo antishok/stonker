@@ -43,7 +43,7 @@ class Writer {
             fs::path path = root / folder;
             if (!fs::create_directory(path))
                 throw runtime_error("folder exists");
-            ofstream meta, market, actions, halts;
+            ofstream meta, market, actions, halts, decisions;
             for (auto f : {&meta, &market, &actions, &halts})
                 f->exceptions(ios::failbit | ios::badbit);
             meta.open(path / "session.txt", ios::binary);
@@ -57,6 +57,11 @@ class Writer {
                 << "seq\telapsed_us\tsymbol\tevent\torder_"
                    "id\tside\tqty\tlimit\troute\tstatus\tfilled\tleft\tavg\twhyHeld\tsource\tposition\n"
                 << flush;
+            if (metadata.find("automation=1\n") != string::npos) {
+                decisions.exceptions(ios::failbit | ios::badbit);
+                decisions.open(path / "automation.tsv", ios::binary);
+                decisions << "seq\telapsed_us\tsymbol\tevent\tdetail\n" << flush;
+            }
             opened = true;
             vector<Event> batch;
             uint64_t seq = 0;
@@ -76,7 +81,7 @@ class Writer {
                         meta << "symbols_at_us=" << v.us << " symbols=" << v.payload << "\n" << flush;
                         continue;
                     }
-                    auto &out = v.id < 0 ? halts : v.id ? market : actions;
+                    auto &out = v.id == -3 ? decisions : v.id < 0 ? halts : v.id ? market : actions;
                     out << ++seq << '\t' << v.us << '\t' << v.symbol << '\t' << v.source << '\t';
                     if (v.id > 0) {
                         static constexpr char digits[] = "0123456789abcdef";
@@ -96,12 +101,14 @@ class Writer {
                     market.flush();
                     actions.flush();
                     halts.flush();
+                    if (decisions.is_open()) decisions.flush();
                     last = Clock::now();
                 }
                 if (done) {
                     market.close();
                     actions.close();
                     halts.close();
+                    if (decisions.is_open()) decisions.close();
                     meta << summary << "events=" << seq
                          << "\nend=" << (overflow ? "queue overflow" : reason) << "\n";
                     meta.close();

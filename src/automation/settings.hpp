@@ -249,6 +249,8 @@ struct SessionStats {
 };
 struct Display {
     Config activeConfig;
+    std::string recordingStatus;
+    bool recordingError = false;
     std::array<SessionStats, 3> sessions;
     int mode = 0, firstOrder = -1;
     SessionStats &stats() { return sessions[mode]; }

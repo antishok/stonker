@@ -81,12 +81,18 @@ class StonkerWindow {
 
     // Ticker autocomplete
     Recent recent;
-    HWND suggestions = nullptr;
+    HWND suggestions = nullptr, mainList = nullptr, autoList = nullptr;
+    HWND makeTickerList(HWND parent);
+    void completeTicker(HWND input);
+    void tickerClick(HWND input);
+    bool tickerListEvent(const MSG &msg);
     bool changingTicker = false, typingTicker = false;
     uint64_t tickerDeadline = 0;
     vector<string> choices;
     string typed;
     int pressedChoice = -1;
+    POINT lastPick{};
+    uint64_t pickedAt = 0;
 
     // Drawing and hit testing
     string note;
@@ -198,9 +204,9 @@ class StonkerWindow {
     void endTickerEdit();
     void revertTicker();
     void positionList();
-    void showList(string prefix);
+    void showList(string prefix, bool fromAuto = false);
     void beginTickerEdit();
-    void moveChoice(int direction);
+    void moveChoice(int direction, bool fromAuto = false);
     bool numeric(int index);
     int arrowAt(int x, int y);
     void stopSpin();

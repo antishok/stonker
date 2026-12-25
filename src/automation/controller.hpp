@@ -62,10 +62,12 @@ struct Controller {
     double initialStop = 0, avg = 0, stop = 0, target = 0, peak = 0, risk = 0, loss = 0, prior = 0,
            reserved = 0;
     string trouble, warningText, exitReason, stopKind;
+    function<void(const string &, const string &)> trace;
     void audit(const string &message) const {
+        if (trace) trace("audit", message);
         stonkerLog.add("Automation " + market().symbol + " " + message);
     }
-    void settingsLog() const {
+    string activation() const {
         string line = "activation version=" + appVersion + " execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
@@ -86,7 +88,7 @@ struct Controller {
             }
             line += " " + string(f.name) + "=" + value;
         }
-        audit(line);
+        return line;
     }
     void entryLog(const Plan &p, bool forced) const {
         auto &v = s.cfg.v;
@@ -137,6 +139,7 @@ struct Controller {
         if (lastReason == x)
             return;
         lastReason = x;
+        if (trace) trace("decision", d.status);
         d.haltAlert = false;
         stonkerLog.add("Automation " + market().symbol + " " + d.status);
         time_t now = logTime();
@@ -254,7 +257,7 @@ struct Controller {
         stopKind = "initial";
         d.activeConfig = cfg;
         d.active = true;
-        settingsLog();
+        audit(activation());
         log(string(d.shadow ? "Shadow" : e.live ? "Live" : "Paper") + " - loading candles and trades");
         using namespace wire;
 

@@ -2,6 +2,10 @@
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
+## Automatic recording
+
+Each successful Start creates a separate recording for the automation ticker. The Monitor shows recording status. Stop buying keeps recording through position management. After the session, zip the entire folder under Recordings for analysis. See [file format and timing](RECORDING.md).
+
 ## First run
 
 1. Start TWS Paper or Gateway. Connect stonker and load a flat USD stock with no working orders. Check the default route. stonker uses this route throughout the trade. Manual ticket quantity, price, preset overrides and F5 arming are independent.
@@ -90,7 +94,7 @@ Stop buying suppresses further entries and cancels any remaining buy while manag
 
 ## Changing the ticker
 
-Click the ticker on Monitor or start typing a letter with the monitor focused. Enter loads the ticker in both windows and clears any manual ticket price. Esc, leaving the window or the configured idle timeout cancels an unfinished edit. Wait for the new ticker to load, then click **Start**. While automation is active only the monitor ticker stays fixed. Change the main ticker to view or trade another stock. Returning to the automated stock shares its existing quote feed. After automation ends the monitor follows the main ticket again. Shadow applies only to automation. Manual orders still go to the connected account.
+Click the ticker on Monitor for the 20 most recent symbols or start typing a letter to filter the same list as the main ticket. Inline completion follows the main preference. Use Up and Down to select, then Enter to load, or click a row. Enter loads the ticker in both windows and clears any manual ticket price. Esc, leaving the window or the configured idle timeout cancels an unfinished edit. Wait for the new ticker to load, then click **Start**. While automation is active only the monitor ticker stays fixed. Change the main ticker to view or trade another stock. Returning to the automated stock shares its existing quote feed. After automation ends the monitor follows the main ticket again. Shadow applies only to automation. Manual orders still go to the connected account.
 
 ## Reading the monitor
 

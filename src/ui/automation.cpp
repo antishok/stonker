@@ -64,6 +64,7 @@ void StonkerWindow::showAuto() {
                              ES_UPPERCASE | ES_AUTOHSCROLL | WS_TABSTOP | WS_BORDER);
         SendMessage(autoTicker, WM_SETFONT, (WPARAM)fonts[2], 0);
         SendMessage(autoTicker, EM_SETLIMITTEXT, 12, 0);
+        autoList = makeTickerList(autoWin);
         syncAutoTicker();
         decisionScroll = control("SCROLLBAR", "", 112, 622, 300, 17, 150, SBS_VERT);
         for (int i = 0; i < 2; ++i)
@@ -124,6 +125,7 @@ void StonkerWindow::syncAutoTicker() {
 }
 void StonkerWindow::finishAutoTicker(bool commit) {
     if (!commit || !autoEditing) {
+        hideList();
         if (autoEditing)
             revertTicker();
         SetFocus(autoWin);
@@ -134,7 +136,7 @@ void StonkerWindow::finishAutoTicker(bool commit) {
     loadTicker(upper(raw), true);
 }
 void StonkerWindow::autoPage(int page) {
-    if (autoEditing && (page || e.automation.active))
+    if ((page || e.automation.active) && (autoEditing || (suggestions == autoList && !choices.empty())))
         revertTicker();
     if (autoTab != page) {
         hideHelp();
@@ -525,8 +527,8 @@ void StonkerWindow::paintAuto() {
           : autoTab && d.active ? "Read-only while automation is active on " + e.autoMarket().symbol
           : autoDirty        ? "Unsaved changes"
           : autoTab          ? "Save applies to all automation tabs."
-                             : "",
-          autoError.empty() ? gold : red, 0);
+                             : d.recordingStatus,
+          !autoError.empty() || d.recordingError ? red : d.active && !autoTab && !autoDirty ? mint : gold, 0);
     BitBlt(out, 0, 0, autoWidth, autoHeight, dc, 0, 0, SRCCOPY);
     SelectObject(dc, old);
     DeleteObject(bmp);
@@ -598,11 +600,11 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_ACTIVATE:
-        if (LOWORD(w) == WA_INACTIVE && p->autoEditing)
+        if (LOWORD(w) == WA_INACTIVE && (p->autoEditing || (p->suggestions == p->autoList && !p->choices.empty())))
             p->revertTicker();
         break;
     case WM_CLOSE:
-        if (p->autoEditing)
+        if (p->autoEditing || (p->suggestions == p->autoList && !p->choices.empty()))
             p->revertTicker();
         ShowWindow(h, SW_HIDE);
         return 0;
@@ -643,7 +645,12 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     case WM_COMMAND:
         if (LOWORD(w) == 115) {
+            if (HIWORD(w) == EN_KILLFOCUS && (p->autoEditing || (p->suggestions == p->autoList && !p->choices.empty())))
+                p->revertTicker();
             if (HIWORD(w) == EN_CHANGE && !p->syncingAutoTicker) {
+                char raw[32]{};
+                GetWindowTextA(p->autoTicker, raw, sizeof raw);
+                p->showList(p->upper(raw), true);
                 p->autoEditing = true;
                 p->beginTickerEdit();
                 p->autoError.clear();
@@ -652,7 +659,7 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         if (LOWORD(w) == IDCANCEL) {
-            ShowWindow(h, SW_HIDE);
+            SendMessage(h, WM_CLOSE, 0, 0);
             return 0;
         }
         if (LOWORD(w) >= 200 && !p->autoLoading &&
