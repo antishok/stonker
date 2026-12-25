@@ -1,8 +1,8 @@
-# stonker 0.14.1 | Windows x64
+# stonker 0.14.2 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
 
-## Changes in 0.14.1
+## Changes in 0.14.2
 
 Open **Record** and click the **Historical download** heading to fetch past trades and quotes from TWS or Gateway. Enter a ticker, trading date and completed interval in New York time. See [RECORDING.md](RECORDING.md) for timing and replay limitations.
 
@@ -199,9 +199,9 @@ USD quantity is floor(amount / limit), excluding fees. For a sell this is a sizi
 
 ## Build from a Windows terminal
 
-Download the Windows x86_64 archive of Zig 0.14.1 from https://ziglang.org/download/ and extract it. In PowerShell, from this folder, adjust the Zig path as needed. Close stonker before rebuilding.
+Download the Windows x86_64 archive of Zig 0.14.2 from https://ziglang.org/download/ and extract it. In PowerShell, from this folder, adjust the Zig path as needed. Close stonker before rebuilding.
 
-    $env:Path = "C:\tools\zig-x86_64-windows-0.14.1;" + $env:Path
+    $env:Path = "C:\tools\zig-x86_64-windows-0.14.2;" + $env:Path
     zig version
     .\build.cmd
 

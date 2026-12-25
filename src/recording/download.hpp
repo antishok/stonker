@@ -83,6 +83,9 @@ class Download {
     deque<uint64_t> budget;
     map<string, uint64_t> recent;
     bool closing = false;
+    uint64_t overlap = 0, reordered = 0, skipped = 0;
+    Stamp oldest = 0;
+    int stalled = 0;
     string counts() const {
         return to_string(streams[1].count) + " trades   /   " + to_string(streams[0].count) + " quotes";
     }
@@ -96,9 +99,11 @@ class Download {
         d.detail = counts();
         if (!error)
             d.percent = 100;
-        out->close(why, "trades=" + to_string(streams[1].count) + "\nquotes=" +
-                            to_string(streams[0].count) + "\nminute_bars=" + to_string(bars[0]) +
-                            "\nfive_second_bars=" + to_string(bars[1]) + "\n");
+        out->close(
+            why, "trades=" + to_string(streams[1].count) + "\nquotes=" + to_string(streams[0].count) +
+                     "\nminute_bars=" + to_string(bars[0]) + "\nfive_second_bars=" + to_string(bars[1]) +
+                     "\noverlap_ticks=" + to_string(overlap) +
+                     "\nreordered_pages=" + to_string(reordered) + "\n");
     }
     void emit(int id, string stream, const string &body, Stamp t = 0) {
         out->push(id, sym, stream, body, t ? (t - first) * 1000000 : 0);
@@ -125,6 +130,36 @@ class Download {
     }
     void pageEnd() {
         auto &a = streams[side];
+        // Each request starts with an empty queue. Wait for all reply fragments
+        // before sorting, so a later fragment can contain an earlier second.
+        auto earlier = [](const Tick &x, const Tick &y) { return x.time < y.time; };
+        bool shuffled = !is_sorted(a.q.begin(), a.q.end(), earlier);
+        if (shuffled) {
+            stable_sort(a.q.begin(), a.q.end(), earlier);
+            ++reordered;
+        }
+        if (skipped || shuffled) {
+            stonkerLog.add("History " + sym + (side ? " TRADES" : " BID_ASK") +
+                           " req=" + to_string(req) + " start=" + utc(a.cursor) +
+                           " earliest=" + utc(oldest) + " latest=" + utc(a.last) +
+                           " skipped=" + to_string(skipped) + " sorted=" + to_string(shuffled));
+        }
+        // A nonempty reply containing only older ticks cannot prove end of data.
+        // Retry the exact boundary once, respecting the duplicate-request delay.
+        if (skipped && a.last < a.cursor) {
+            skipped = 0;
+            oldest = a.last = 0;
+            req = 0;
+            if (++stalled > 1)
+                finish(string("Incomplete. IBKR repeated earlier ") + (side ? "trades" : "quotes") +
+                       " at " + utc(a.cursor) + " UTC.");
+            else
+                d.status = "Retrying overlapping history page...";
+            return;
+        }
+        skipped = 0;
+        oldest = 0;
+        stalled = 0;
         if (!a.last || a.last >= end - 1)
             a.done = true;
         else
@@ -215,11 +250,21 @@ class Download {
             for (auto &raw : rows) {
                 Msg x(raw);
                 Stamp t = x.ints[1];
-                if (t < a.cursor || t < a.last) {
-                    finish("IBKR returned out-of-order ticks.");
+                if (t <= 0 || t > 4102444799LL) {
+                    stonkerLog.add("History " + sym + " req=" + to_string(req) +
+                                   " invalid time=" + to_string(t));
+                    finish("Invalid historical tick timestamp. See stonker.log.");
                     return;
                 }
-                a.last = t;
+                oldest = oldest ? min(oldest, t) : t;
+                a.last = max(a.last, t);
+                // Earlier seconds are outside the interval or already committed.
+                // Keep every event in a new second, including identical prints.
+                if (t < a.cursor) {
+                    ++skipped;
+                    ++overlap;
+                    continue;
+                }
                 if (t < end)
                     a.q.push_back({t, std::move(raw)});
             }
@@ -295,6 +340,9 @@ class Download {
         }
         for (auto &a : streams)
             a = Stream{};
+        overlap = reordered = skipped = 0;
+        oldest = 0;
+        stalled = 0;
         through = first;
         stage = Lookup;
         matches = con = retries = bars[0] = bars[1] = 0;
