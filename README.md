@@ -1,4 +1,4 @@
-# stonker 0.13.5 | Windows x64
+# stonker 0.13.6 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
 
@@ -22,7 +22,7 @@ The clock advances using monotonic elapsed time. Corrections are applied gradual
 
 ## Record market data
 
-Click **Record** on the ticket, enter up to three tickers and choose **Start**. Hide the window to continue trading. Click **REC** to stop and open the session folder. See [RECORDING.md](RECORDING.md) for coverage, diagnostics and the market and action tracks.
+Click **Record** on the ticket, enter up to three tickers and choose **Start**. While recording, edit or clear fields and press **Enter** or **Apply** to update the list. Hide the window to continue trading. Click **REC** to stop and open the session folder. See [RECORDING.md](RECORDING.md) for coverage, diagnostics and the market and action tracks.
 
 ## Status history
 

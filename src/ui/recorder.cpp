@@ -43,8 +43,14 @@ void StonkerWindow::showRecorder() {
 void StonkerWindow::updateRecorder() {
     auto &r = view.recordingInfo;
     for (HWND h : recInputs)
-        EnableWindow(h, !r.busy);
-    EnableWindow(GetDlgItem(recWin, 101), !r.busy && e.ready());
+        EnableWindow(h, !r.busy || r.running);
+    auto apply = GetDlgItem(recWin, 101);
+    char title[16]{};
+    GetWindowTextA(apply, title, sizeof title);
+    string caption = r.running ? "Apply" : "Start";
+    if (caption != title)
+        SetWindowTextA(apply, caption.c_str());
+    EnableWindow(apply, (!r.busy || r.running) && e.ready());
     EnableWindow(GetDlgItem(recWin, 102), r.running);
     InvalidateRect(recWin, nullptr, FALSE);
 }
@@ -66,9 +72,9 @@ void StonkerWindow::recAction(int id) {
     }
     if (id == 102 && r.running)
         submit(Command(Op::RecordStop));
-    if (id != 101 || r.busy || !e.ready())
+    if (id != 101 || (r.busy && !r.running) || !e.ready())
         return;
-    Command c(Op::RecordStart);
+    Command c(r.running ? Op::RecordChange : Op::RecordStart);
     c.directory = dir;
     for (auto h : recInputs) {
         char raw[32]{};
@@ -110,7 +116,7 @@ void StonkerWindow::paintRecorder() {
     char time[40]{};
     snprintf(time, sizeof time, "%02u:%02u:%02u", t / 3600, t / 60 % 60, t % 60);
     label(460, 10, 160, 34, time, r.running ? mint : muted, 2, DT_RIGHT);
-    label(20, 43, 590, 22, "US stocks   /   Level 1 quotes and tick-by-tick Last trades", muted, 0);
+    label(20, 43, 590, 22, r.running ? "Edit or clear tickers, then press Enter or Apply. The table shows active feeds." : "US stocks   /   Level 1 quotes and tick-by-tick Last trades", muted, 0);
     string state = r.status;
     if (r.pcStart && !r.folder.empty())
         state += "   /   PC start time";

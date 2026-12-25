@@ -27,6 +27,7 @@ enum class Op {
     AutoExit,
     Release,
     RecordStart,
+    RecordChange,
     RecordStop,
     Acknowledge
 };
@@ -265,6 +266,9 @@ template <class Platform> class Trader {
         switch (c.op) {
         case Op::RecordStart:
             recorder.start(c.symbols, c.directory, io.now());
+            break;
+        case Op::RecordChange:
+            recorder.change(c.symbols, io.now());
             break;
         case Op::RecordStop:
             recorder.stop("manual");

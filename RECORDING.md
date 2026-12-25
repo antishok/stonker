@@ -9,6 +9,14 @@
 
 Recording runs until Stop, disconnection or stonker shutdown. A disconnect ends the session. Reconnect and start a new recording to continue. No schedule, automatic restart, backfill of live gaps or playback is included. Abrupt termination can lose recent events. Check session.txt for an end marker.
 
+## Changing tickers during recording
+
+Edit any of the three fields and press **Enter** or click **Apply**. Fill an empty field to add a ticker, overwrite one to replace it, or clear one to remove it. Keep at least one distinct ticker. The table shows the active list. Until you apply, the old list keeps recording.
+
+Applying stops capture for removed tickers immediately, even if IBKR later rejects a replacement. New tickers begin with contract lookup. Unchanged tickers keep their subscriptions and counts, even if you move them. The session folder and timer stay the same.
+
+In session.txt, symbols= gives the initial list. Each symbols_at_us= entry gives elapsed microseconds and the new list. The closing summary includes removed feeds. A ticker removed and added again has separate coverage rows for each interval.
+
 ## Clock source
 
 Check the clock beside Market recorder before starting. A positive IBKR offset means the PC is behind. With a fresh sample, the UTC folder name and start_utc_us come from the synchronized clock. If sync is unavailable, recording still starts and shows PC start time. This origin stays fixed, including if the clock syncs later. All tracks continue using the same monotonic microsecond timer.

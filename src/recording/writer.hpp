@@ -72,6 +72,10 @@ class Writer {
                     done = ending;
                 }
                 for (auto &v : batch) {
+                    if (v.id == -2) {
+                        meta << "symbols_at_us=" << v.us << " symbols=" << v.payload << "\n" << flush;
+                        continue;
+                    }
                     auto &out = v.id < 0 ? halts : v.id ? market : actions;
                     out << ++seq << '\t' << v.us << '\t' << v.symbol << '\t' << v.source << '\t';
                     if (v.id > 0) {
@@ -128,6 +132,7 @@ class Writer {
         folder = string(b) + "Z_" + to_string(epoch % 1000000);
         worker = thread(&Writer::run, this, root, metadata);
     }
+    void changeSymbols(const string &names) { push(-2, "", "", names); }
     void push(int id, const string &sym, const string &source, const string &payload) {
         if (overflow || failed)
             return;

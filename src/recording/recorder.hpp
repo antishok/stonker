@@ -8,7 +8,7 @@ namespace recording {
 struct Feed {
     string symbol, issue;
     int lookup = 0, matches = 0, con = 0, book = 0, last = 0, minute = 0, fine = 0, type = 0;
-    uint64_t updates = 0, trades = 0, recent = 0;
+    uint64_t added = 0, updates = 0, trades = 0, recent = 0;
     bool pending = false, quiet = false, sawBid = false, sawAsk = false;
     string state() const {
         if (!issue.empty())
@@ -179,6 +179,71 @@ class Recorder {
         }
     }
 
+    string coverage;
+    static string validatedNames(const vector<string> &symbols) {
+        if (symbols.empty() || symbols.size() > 3)
+            return {};
+        string names;
+        for (auto &sym : symbols) {
+            if (sym.empty() || sym.size() > 12 ||
+                sym.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789. ") != string::npos ||
+                contains(names, sym))
+                return {};
+            if (sym.find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == string::npos)
+                return {};
+            if (!names.empty())
+                names += ",";
+            names += sym;
+        }
+        return names;
+    }
+    static string summarize(const Feed &f) {
+        return "symbol=" + f.symbol + " conId=" + to_string(f.con) +
+                       " l1=" + to_string(f.updates) + " trades=" + to_string(f.trades) +
+                       " type=" + to_string(f.type) + " feed=" + f.state() + "\n";
+    }
+    void unsubscribe(const Feed &f) {
+        if (f.book) {
+            e.halts.forget(e, f.book);
+            e.send(2, wire::i(1, f.book));
+        }
+        if (f.last)
+            e.releaseLast(f.last);
+        for (int h : {f.minute, f.fine})
+            if (h)
+                e.send(25, wire::i(1, h));
+    }
+    void setFeeds(const vector<string> &symbols, uint64_t now) {
+        vector<Feed> next;
+        for (const auto &sym : symbols) {
+            auto it = find_if(d.feeds.begin(), d.feeds.end(),
+                              [&](const Feed &f) { return f.symbol == sym; });
+            if (it != d.feeds.end())
+                next.push_back(*it);
+            else {
+                Feed f;
+                f.symbol = sym;
+                f.added = now;
+                next.push_back(f);
+            }
+        }
+        for (const auto &f : d.feeds)
+            if (find(symbols.begin(), symbols.end(), f.symbol) == symbols.end()) {
+                coverage += summarize(f);
+                unsubscribe(f);
+            }
+        d.feeds.swap(next);
+        for (auto &f : d.feeds) {
+            if (f.lookup)
+                continue;
+            for (const auto &r : e.rows)
+                if (!r.done && r.client == Engine::client && r.symbol == f.symbol)
+                    action(r, "working");
+            f.lookup = ++e.seq;
+            e.send(9, wire::i(1, f.lookup) + wire::s(2, wire::stock(f.symbol, "SMART")));
+        }
+    }
+
   public:
     Display d;
     explicit Recorder(Engine &engine) : e(engine) {}
@@ -192,21 +257,9 @@ class Recorder {
             return;
         }
         d.status = "Choose one to three distinct USD stock tickers.";
-        if (symbols.empty() || symbols.size() > 3)
+        auto names = validatedNames(symbols);
+        if (names.empty())
             return;
-        string names;
-        for (auto &sym : symbols) {
-            if (sym.empty() || sym.size() > 12 ||
-                sym.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789. ") != string::npos ||
-                contains(names, sym))
-                return;
-            if (!names.empty())
-                names += ",";
-            names += sym;
-            Feed f;
-            f.symbol = sym;
-            d.feeds.push_back(f);
-        }
         try {
             const auto pc = BrokerClock::pcUs();
             const bool synced = e.broker.fresh(now);
@@ -240,14 +293,23 @@ class Recorder {
             recordHalt(con, h, event, now);
         };
         e.recordAction = [this](const Row &r, const string &what) { action(r, what); };
-        for (auto &r : e.rows)
-            if (!r.done && r.client == Engine::client)
-                action(r, "working");
-
-        for (auto &f : d.feeds) {
-            f.lookup = ++e.seq;
-            e.send(9, wire::i(1, f.lookup) + wire::s(2, wire::stock(f.symbol, "SMART")));
-        }
+        setFeeds(symbols, now);
+    }
+    void change(const vector<string> &symbols, uint64_t now) {
+        if (!d.running || !e.ready())
+            return;
+        auto names = validatedNames(symbols);
+        if (names.empty())
+            return;
+        string current;
+        for (const auto &f : d.feeds)
+            current += (current.empty() ? "" : ",") + f.symbol;
+        if (current == names)
+            return;
+        writer->changeSymbols(names);
+        stonkerLog.add("Recording tickers " + names);
+        setFeeds(symbols, now);
+        nextUpdate = now;
     }
     void stop(string why, bool connected = true) {
         if (!d.running)
@@ -258,25 +320,13 @@ class Recorder {
         d.running = false;
         ending = why;
         d.status = "Finishing files...";
-        string summary;
         for (auto &f : d.feeds) {
-            summary += "symbol=" + f.symbol + " conId=" + to_string(f.con) +
-                       " l1=" + to_string(f.updates) + " trades=" + to_string(f.trades) +
-                       " type=" + to_string(f.type) + " feed=" + f.state() + "\n";
+            coverage += summarize(f);
+            if (connected)
+                unsubscribe(f);
         }
-        writer->close(why, summary);
-        if (connected)
-            for (auto &f : d.feeds) {
-                if (f.book) {
-                    e.halts.forget(e, f.book);
-                    e.send(2, wire::i(1, f.book));
-                }
-                if (f.last)
-                    e.releaseLast(f.last);
-                for (int h : {f.minute, f.fine})
-                    if (h)
-                        e.send(25, wire::i(1, h));
-            }
+        writer->close(why, std::move(coverage));
+        coverage.clear();
     }
     bool update(uint64_t now) {
         if (!writer)
@@ -312,7 +362,7 @@ class Recorder {
             }
             f.quiet = f.recent && now - f.recent > 15000;
             if (!f.issue.empty() || f.type > 1 ||
-                (d.elapsed > 15000 && (f.type != 1 || !f.trades || !f.sawBid || !f.sawAsk || f.quiet)))
+                (now - f.added > 15000 && (f.type != 1 || !f.trades || !f.sawBid || !f.sawAsk || f.quiet)))
                 d.alarm = true;
         }
         if (writer->opened)
