@@ -77,6 +77,61 @@ struct Run {
 int main() {
     {
         Config cfg;
+        assert(!cfg.v[kchopMode] && cfg.v[kchopBars] == 12 && cfg.v[kchop] == 30);
+        assert(!cfg.set(kchopBars, "2") && !cfg.set(kchop, "101") && !cfg.set(kchopMode, "3"));
+        assert(cfg.set(kchopMode, "2") && cfg.set(kchopBars, "3"));
+        Run r(true, false, cfg);
+        r.history();
+        r.tick(4.94);
+        auto &st = r.c.s;
+        assert(!r.c.signal && r.c.candidate.reason == "Chop filter warming up");
+        auto &bars = st.entry.bars;
+        bars.clear();
+        auto add = [&](double close, double high) {
+            bars.push_back({utc + 10 * Stamp(bars.size()), close, high, close, close, 100, close*100});
+        };
+        add(4.60,4.60);
+        add(4.90,4.90);
+        add(4.70,4.75);
+        add(5.00,5.02);
+        add(4.90,4.93);
+        add(4.94,4.94);
+        auto plan = [&]() { return st.evaluate(4.93,4.94,.01,50,5.02); };
+        assert(abs(st.efficiency(3,3)-50)<1e-7);
+        st.cfg.v[kchop] = 50;
+        assert(plan().reason.empty());
+        st.cfg.v[kchop] = 51;
+        assert(plan().reason == "Choppy or falling run");
+        assert(plan().detail.find("50.0%") != string::npos);
+        st.cfg.v[kchopMode] = 1;
+        assert(plan().reason.empty());
+        st.lastTradeLost = true;
+        assert(plan().reason == "Choppy or falling run");
+        bars[0].t -= 10;
+        assert(!isfinite(st.efficiency(3,3)));
+        bars[0].t += 10;
+        for (int i=0; i<4; ++i) bars[i].c = 4.60;
+        assert(st.efficiency(3,3)==0);
+        bars[3].c = 4.50;
+        assert(st.efficiency(3,3)==0);
+        bars[3].c = 4.70;
+        assert(abs(st.efficiency(3,3)-100)<1e-7);
+    }
+    {
+        Config cfg;
+        cfg.v[kchopMode] = 1;
+        Run r(true,false,cfg);
+        r.buy();
+        assert(!r.c.s.filterChop());
+        r.book(4.82);
+        r.c.step(1060,utc);
+        assert(!r.c.qty && r.c.d.active && r.c.s.filterChop());
+        r.c.disarm(1100);
+        r.c.start(r.cfg,"SMART",18000,utc+17);
+        assert(r.c.d.active && !r.c.s.filterChop());
+    }
+    {
+        Config cfg;
         assert(cfg.v[kshadowBook] && cfg.v[kshadowDelay] == 100);
         assert(cfg.trailSeconds() == cfg.seconds());
         assert(cfg.set(ktrailPeriod, "5") && cfg.trailSeconds() == 60);

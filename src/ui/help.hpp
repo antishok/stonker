@@ -58,6 +58,12 @@ inline constexpr const char *automation[] = {
     "minus the stop. Zero disables the check.",
     "Skip a trade when the next whole or half dollar is too close to the buy limit. Enter cents, or "
     "zero to disable.",
+    "After a loss checks new entries until a non-losing trade closes or monitoring restarts. "
+    "Uses net in Shadow and gross for broker trades. Always checks every setup, including Buy now.",
+    "Skip sideways or falling runs. Net upward movement divided by total close-to-close movement "
+    "through the peak candle. A steady rise scores 100%. Flat or falling prices score 0%.",
+    "Completed entry candle changes ending at the peak, excluding the pullback. 12 changes at 5 seconds "
+    "cover one minute. With the filter enabled, gaps or insufficient history pause entries.",
     "Fixed risk calculates shares from the budget. Fixed shares and dollars use their respective caps. "
     "All modes enforce every cap.",
     "Maximum planned loss per trade in dollars. Sizing includes fees and exit allowance. A gap or missed "

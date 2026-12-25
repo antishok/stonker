@@ -66,7 +66,7 @@ struct Controller {
         stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     void settingsLog() const {
-        string line = "activation version=0.14.12 execution=";
+        string line = "activation version=0.14.13 execution=";
         line += d.shadow ? "Shadow" : e.live ? "Live" : "Paper";
         line += " stopAfterTrade=" + to_string(d.stopAfterTrade);
         line += " route=" + route + " tick=" + fmt(market().tick, 6) +
@@ -107,6 +107,7 @@ struct Controller {
               " roundTripFees=" + fmt(2 * s.cfg.fee(p.qty), 8) +
               " riskPerShare=" + fmt(p.perShare, 8) + " byRisk=" + fmt(p.byRisk, 0) + " byValue=" +
               fmt(p.byValue, 0) + " byShares=" + fmt(v[kshares], 0) + " chosen=" + to_string(p.qty) +
+              " chopFilter=" + (s.filterChop() ? "on" : "off") +
               " limitedBy=" + limits + " plannedRisk=" + fmt(p.qty * p.perShare, 8));
     }
     void closeFor(const string &why) {
@@ -458,6 +459,12 @@ struct Controller {
             utc >= session + 57600 - 15 || ledger.lost >= s.cfg.v[kloss]) {
             end(result + (ledger.lost >= s.cfg.v[kloss] ? " / daily loss cap reached" : " / stopped"));
             return;
+        }
+        s.lastTradeLost = loss + costs > 1e-8;
+        if (s.cfg.v[kchopMode] == 1) {
+            result += s.lastTradeLost ? " / chop filter on" : " / chop filter off";
+            audit(string("chopFilter=") + (s.lastTradeLost ? "on" : "off") +
+                  (d.shadow ? " basis=net" : " basis=gross"));
         }
         // Keep the subscription, indicators, session history and loss ledger.
         // Never allow the closing candle to trigger a second entry.

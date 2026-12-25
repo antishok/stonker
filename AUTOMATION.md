@@ -1,4 +1,4 @@
-# stonker 0.14.12 · Pullback automation
+# stonker 0.14.13 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -32,6 +32,35 @@ Only the previous completed trailing candle can raise the stop after the first s
 ## Checking settings during automation
 
 Open Entry, Filters, Risk or Exit to see the values used at Start, including the selected units. These pages stay read-only until automation ends. Return to Monitor for trade controls and logs.
+
+## Chop filter
+
+In **Automation → Filters**, choose a mode.
+
+- **Off** preserves previous behavior and is the default.
+- **After a loss** leaves the first trade unchanged. Following a losing automated trade during continuous monitoring, subsequent entries must pass the filter. A non-losing closed trade or a fresh Start clears this condition. Shadow uses net results and broker modes use gross results, consistent with loss tracking. With Stop after trade enabled there is no automatic re-entry to filter.
+- **Always** checks every entry. Buy now also respects an active filter. The filter does not manage exits.
+
+**Min upward efficiency** defaults to 30%. **Chop lookback** defaults to 12 entry-bar intervals. With five-second entries, that means 13 consecutive closes spanning one minute, ending at the completed peak before the pullback. Changing the trailing interval has no effect on this calculation.
+
+Add up the absolute price changes between consecutive closes. Divide the net rise by that total and multiply by 100. A 6¢ rise with 20¢ of movement scores 30% and passes a 30% minimum. A steady rise scores 100%. A flat or falling run scores zero. This is a direction check, independent of the minimum run requirement.
+
+The Decisions log shows “Choppy or falling run” with the score and threshold or “Chop filter warming up” when the peak lacks enough consecutive history. A normal pullback does not count against the prior run. The check is repeated on each new setup and does not impose a cooldown.
+
+### Six-recording check
+
+Median simulated net USD over 21 alternative event timings per recording. Entries use five-second bars and exits trail one-minute lows. The filter uses 30% over 12 changes. Other assumptions include $50 risk, 1% chase, 1.5% spread with the penny exception, 10% stop distance, 50% trim at 1R and 100 ms Shadow delay with displayed size. The PMAX replay ends before 09:30 ET and omitted size-only changes. The others use their full recorded windows. Each seed preserves the order of quotes and trades separately and assigns events to 20 ms buckets within each second. This tests timing sensitivity on six price paths.
+
+| Recording | Off | After a loss | Always |
+|---|---:|---:|---:|
+| GNLN | 53.04 | 53.04 | 60.12 |
+| NRSN | 81.40 | 81.40 | 81.40 |
+| PMAX | 85.78 | 87.44 | 100.02 |
+| SEAT | 138.79 | 187.57 | 187.57 |
+| SVRE | 751.22 | 751.22 | 751.22 |
+| TRUG | 587.76 | 587.76 | 57.85 |
+
+On SEAT the first loss remained. The filter blocked the next two losses and one small winner. Median closed-trade drawdown fell from $110.12 to $36.11. At 250 ms delay, the same filter reduced median SEAT drawdown from $101.69 to $36.11. These recordings were used in development. Test fresh sessions before generalizing.
 
 ## Spread limits
 
@@ -140,7 +169,7 @@ The strategy consumes time-stamped Bar values and explicit book inputs. Controll
 
 The December GNLN, TRUG and PMAX comparison used 5-second entries, 1% max chase, 1.5% max spread, a 1¢ exception, 10% max stop distance and a $50 risk budget for the wider profile. Compare the updated model on failed breakouts and longer consolidations too. Record actual displayed size and compare simulated fills with paper executions.
 
-- Monitor 5-second and 1-minute setups together with a single position and shared loss budget.
+- Defer simultaneous 5-second and 1-minute entries. In an offline test with a shared position and a 300-second run lookback on the minute signal, SEAT declined in all 21 timing comparisons. Small early fills on SVRE sometimes prevented larger entries. With a 60-second lookback SEAT improved in nine variants, but the SVRE issue remained.
 - Evaluate meaningful retracements in red candles that made higher highs.
 - Compare reversal volume over equal elapsed time and review the MACD filter.
 - Compare a 25% first trim with 50%, holding other settings constant.

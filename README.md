@@ -1,6 +1,10 @@
-# stonker 0.14.12 | Windows x64
+# stonker 0.14.13 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account with a manual ticket and a separate automation ticker. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.13
+
+Automation → Filters adds an optional chop filter. Choose After a loss to check the direction of recent price movement before re-entering, or Always to check every setup. Off keeps existing behavior. See [automation details](AUTOMATION.md) for examples and replay results. Keep your current stonker.ini.
 
 ## Changes in 0.14.12
 

@@ -72,8 +72,13 @@ struct Strategy {
     Stamp start = 0, latest = 0, closed = 0, missed = 0;
     double high = 0, pv = 0, vol = 0, ema = 0, fast = 0, slow = 0, macd = 0, signal = 0, prev = 0;
     int samples = 0;
+    bool lastTradeLost = false;
+    bool filterChop() const {
+        return cfg.v[kchopMode] == 2 || (cfg.v[kchopMode] == 1 && lastTradeLost);
+    }
     void seed(Stamp session, Config c) {
         start = session;
+        lastTradeLost = false;
         cfg = c;
         entry.period = c.seconds();
         trailing.period = c.trailSeconds();
@@ -109,6 +114,17 @@ struct Strategy {
             trailing.add(b);
     }
     double vw() const { return vol > 0 ? pv / vol : 0; }
+    // Use only completed session bars up to the peak. The pullback itself is expected to go down.
+    double efficiency(int peak, int changes) const {
+        const auto &bars = entry.bars;
+        int startIndex = peak - changes;
+        if (startIndex < 0 || bars[peak].t - bars[startIndex].t != changes * entry.period)
+            return NAN;
+        double path = 0;
+        for (int i = startIndex + 1; i <= peak; ++i)
+            path += abs(bars[i].c - bars[i - 1].c);
+        return path > 0 ? 100 * max(0., bars[peak].c - bars[startIndex].c) / path : 0.;
+    }
     Plan evaluate(double bid, double ask, double tick, double available, double priorHigh,
                   bool force = false) const {
         auto &v = cfg.v;
@@ -159,6 +175,18 @@ struct Strategy {
         if (p.depth > v[kdepth]) {
             p.detail = fmt(p.depth, 1) + "% / max " + fmt(v[kdepth], 1) + "%";
             return block("Pullback too deep");
+        }
+        if (filterChop()) {
+            int changes = int(v[kchopBars]);
+            double score = efficiency(peak, changes);
+            if (!isfinite(score)) {
+                p.detail = "Need " + to_string(changes + 1) + " consecutive closes through peak";
+                return block("Chop filter warming up");
+            }
+            if (score + 1e-8 < v[kchop]) {
+                p.detail = fmt(score, 1) + "% efficiency / min " + fmt(v[kchop], 1) + "%";
+                return block("Choppy or falling run");
+            }
         }
         double level = v[ktrigger] == 1   ? red
                        : v[ktrigger] == 2 ? resistance

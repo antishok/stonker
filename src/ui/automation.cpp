@@ -70,7 +70,7 @@ void StonkerWindow::showAuto() {
         for (int tab = 0; tab < 4; tab++)
             for (int i = tabs[tab]; i < tabs[tab + 1]; ++i) {
                 auto f = autom::fields[i];
-                int y = 88 + 32 * (i - tabs[tab]);
+                int y = 88 + (tab == 1 ? 30 : 32) * (i - tabs[tab]);
                 autoLabels[i] = control("STATIC", f.title, 300 + i, 25, y, 300, 26, SS_CENTERIMAGE);
                 autoValues[i] = control("STATIC", "", 500 + i, 335, y, 295, 26, SS_CENTERIMAGE);
                 bool choice = *f.choices;
