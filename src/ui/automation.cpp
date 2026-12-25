@@ -34,8 +34,8 @@ void StonkerWindow::showAuto() {
         DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
         AdjustWindowRect(&r, style, FALSE);
         autoWin = CreateWindowA(wc.lpszClassName, "stonker   /   Pullback automation", style,
-                                CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, win,
-                                nullptr, wc.hInstance, this);
+                                CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top,
+                                nullptr, nullptr, wc.hInstance, this);
         if (!autoWin) {
             note = "Cannot open automation.";
             return;
@@ -54,9 +54,9 @@ void StonkerWindow::showAuto() {
         syncAutoTicker();
         decisionScroll = control("SCROLLBAR", "", 112, 622, 300, 17, 150, SBS_VERT);
         for (int i = 0; i < 2; ++i)
-            logTabs[i] = control("BUTTON", i ? "Executions" : "Decisions", 113 + i,
-                                 18 + 126 * i, 391, 120, 36, WS_TABSTOP | BS_OWNERDRAW);
-        const char *titles[] = {"Monitor", "Entry",    "Filters",   "Risk", "Exit",    "Start  /  F6",
+            logTabs[i] = control("BUTTON", i ? "Executions" : "Decisions", 113 + i, 18 + 126 * i, 391,
+                                 120, 36, WS_TABSTOP | BS_OWNERDRAW);
+        const char *titles[] = {"Monitor", "Entry",    "Filters",   "Risk", "Exit",    "Start",
                                 "Buy now", "Exit all", "Take over", "Save", "Discard", "Acknowledge"};
         for (int j = 0; j < 12; j++) {
             int x = j < 5     ? 18 + j * 125
@@ -80,7 +80,8 @@ void StonkerWindow::showAuto() {
                         SendMessageA(autoUnits[i], CB_ADDSTRING, 0, (LPARAM)unit);
                 }
                 autoFields[i] = control(
-                    choice ? "COMBOBOX" : "EDIT", "", 200 + i, 335, y, autoUnits[i] ? 188 : 295, choice ? 240 : 25,
+                    choice ? "COMBOBOX" : "EDIT", "", 200 + i, 335, y, autoUnits[i] ? 188 : 295,
+                    choice ? 240 : 25,
                     WS_TABSTOP | (choice ? CBS_DROPDOWNLIST | WS_VSCROLL : ES_AUTOHSCROLL | WS_BORDER));
                 if (choice) {
                     istringstream items(f.choices);
@@ -88,7 +89,8 @@ void StonkerWindow::showAuto() {
                     while (getline(items, item, '|'))
                         SendMessageA(autoFields[i], CB_ADDSTRING, 0, (LPARAM)item.c_str());
                 }
-                auto saved = readIni("auto." + string(f.name), i == ktimeout ? "" : numberText(f.initial));
+                auto saved =
+                    readIni("auto." + string(f.name), i == ktimeout ? "" : numberText(f.initial));
                 if (!(i == ktimeout ? autoConfig.loadWatch(saved, readIni("auto.timeout", "0"))
                                     : autoConfig.set(i, saved)))
                     autoConfig.v[kmode] = 0;
@@ -151,9 +153,7 @@ void StonkerWindow::autoPage(int page) {
                                                         : true);
         InvalidateRect(autoButtons[i], nullptr, TRUE);
     }
-    SetWindowTextA(autoButtons[5], !d.active   ? "Start  /  F6"
-                                   : d.exposed ? "Stop buying"
-                                               : "Stop  /  F6");
+    SetWindowTextA(autoButtons[5], !d.active ? "Start" : d.exposed ? "Stop buying" : "Stop");
     InvalidateRect(autoWin, nullptr, FALSE);
 }
 void StonkerWindow::autoToggle() {
@@ -279,7 +279,8 @@ void StonkerWindow::autoAction(int id) {
     }
     for (int i = 0; i < 40; i++)
         if (!WritePrivateProfileStringA("stonker", ("auto." + string(autom::fields[i].name)).c_str(),
-                                        (numberText(next.v[i]) + (next.percent[i] ? "%" : "")).c_str(), ini.c_str())) {
+                                        (numberText(next.v[i]) + (next.percent[i] ? "%" : "")).c_str(),
+                                        ini.c_str())) {
             autoError = "Cannot save stonker.ini";
             return;
         }
@@ -293,9 +294,7 @@ int StonkerWindow::autoMode() const {
 const DecisionLog &StonkerWindow::currentLog() const {
     return logTab ? e.automation.sessions[autoMode()].fills : e.automation.log;
 }
-uint64_t &StonkerWindow::logAnchor() {
-    return logAnchors[logTab ? autoMode() + 1 : 0];
-}
+uint64_t &StonkerWindow::logAnchor() { return logAnchors[logTab ? autoMode() + 1 : 0]; }
 void StonkerWindow::layoutAuto() {
     if (!autoWin || !autoButtons[0] || IsIconic(autoWin))
         return;
@@ -333,15 +332,18 @@ void StonkerWindow::paintAuto() {
         bool shadow = d.active ? d.shadow : !autoConfig.v[kmode];
         label(191, 60, autoWidth - 211, 35,
               string(shadow   ? "SHADOW"
-                   : e.live ? "LIVE"
-                            : "PAPER") +
+                     : e.live ? "LIVE"
+                              : "PAPER") +
                   "   /   " + routeChoice + "   /   " + to_string(autoConfig.seconds()) + "s",
               shadow   ? blue
               : e.live ? red
                        : gold,
               3);
         box(16, 103, autoWidth - 32, 165, panel, 12);
-        label(28, 110, autoWidth - 56, 32, d.status, d.alarm ? red : d.active ? mint : white,
+        label(28, 110, autoWidth - 56, 32, d.status,
+              d.alarm    ? red
+              : d.active ? mint
+                         : white,
               d.status.size() > 46 ? 1 : 2);
         label(28, 149, autoWidth - 56, 24,
               d.metrics.empty() ? "Extended hours   /   1-minute trend   /   One entry per activation"
@@ -353,10 +355,11 @@ void StonkerWindow::paintAuto() {
         const auto &st = d.sessions[autoMode()];
         bool pending = d.active && d.exposed && !d.shadow &&
                        any_of(e.rows.begin(), e.rows.end(), [&](const Row &r) {
-                           return r.source == "automation" && r.id >= d.firstOrder && r.con == e.con && r.filled > r.counted;
+                           return r.source == "automation" && r.id >= d.firstOrder && r.con == e.con &&
+                                  r.filled > r.counted;
                        });
         bool stale = st.qty && (!e.liveBook() || e.halts.get(e.con).active() ||
-                               GetTickCount64() - e.bt > autoConfig.v[kage]);
+                                GetTickCount64() - e.bt > autoConfig.v[kage]);
         double open = st.qty ? (e.bid - st.avg) * st.qty : 0;
         bool unknown = pending || st.incomplete;
         box(16, 275, autoWidth - 32, 108, panel, 10);
@@ -367,10 +370,15 @@ void StonkerWindow::paintAuto() {
         };
         auto pnl = [&](int n, string title, double amount, bool unavailable) {
             metric(n, title, unavailable ? "--" : money(amount),
-                   unavailable || abs(amount) < .005 ? white : amount < 0 ? red : mint);
+                   unavailable || abs(amount) < .005 ? white
+                   : amount < 0                      ? red
+                                                     : mint);
         };
-        metric(0, "Auto position", pending ? "Pending" : st.qty ? to_string(st.qty) + " @ " + price(st.avg)
-                                                          : "0 shares", white);
+        metric(0, "Auto position",
+               pending  ? "Pending"
+               : st.qty ? to_string(st.qty) + " @ " + price(st.avg)
+                        : "0 shares",
+               white);
         pnl(1, "Realized", st.realized, unknown);
         pnl(2, "Unrealized", open, unknown || stale);
         pnl(3, "Session P&L", st.realized + open, unknown || stale);
@@ -379,23 +387,34 @@ void StonkerWindow::paintAuto() {
                         to_string(st.trades - st.wins - st.losses) + " even";
         bool current = st.tradeCost > 0;
         auto showReturn = [&](int x, string title, double pct) {
-            if (unknown || stale) pct = NAN;
+            if (unknown || stale)
+                pct = NAN;
             label(x, 324, (autoWidth - 60) / 2, 22, title + returnText(pct),
-                  !isfinite(pct) || abs(pct) < .005 ? muted : pct > 0 ? mint : red, 1);
+                  !isfinite(pct) || abs(pct) < .005 ? muted
+                  : pct > 0                         ? mint
+                                                    : red,
+                  1);
         };
         showReturn(28, current ? "Trade return   " : "Last trade return   ",
                    current ? st.tradeReturn(open) : st.lastReturn);
         showReturn(28 + col * 2, "Session return   ", st.sessionReturn(open));
-        label(28, 350, autoWidth - 56, 23, counts + "      " +
-              (unknown ? "Fill data incomplete" : stale ? "Waiting for fresh bid" :
-               "Gross USD  /  current connection"), unknown || stale ? gold : muted, 0);
+        label(28, 350, autoWidth - 56, 23,
+              counts + "      " +
+                  (unknown ? "Fill data incomplete"
+                   : stale ? "Waiting for fresh bid"
+                           : "Gross USD  /  current connection"),
+              unknown || stale ? gold : muted, 0);
         const auto &log = currentLog();
         int top = log.top(logAnchor(), logRows);
         int behind = log.bottom(logRows) - top;
         if (!behind)
             logAnchor() = 0;
-        SCROLLINFO si{sizeof(SCROLLINFO), SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL,
-                      0, max(0, int(log.lines->size()) - 1), UINT(logRows), top};
+        SCROLLINFO si{sizeof(SCROLLINFO),
+                      SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL,
+                      0,
+                      max(0, int(log.lines->size()) - 1),
+                      UINT(logRows),
+                      top};
         SetScrollInfo(decisionScroll, SB_CTL, &si, TRUE);
         if (behind)
             label(275, 398, 105, 22, to_string(behind) + " newer", gold, 0);
@@ -404,18 +423,20 @@ void StonkerWindow::paintAuto() {
               e.broker.fresh(now) ? mint : gold, 0, DT_RIGHT);
         label(20, 430, autoWidth - 40, 24,
               logTab ? "Local     Ticker       Side  Shares  Price      P&L        Left"
-                     : "Decision log  /  local time", muted, logTab ? 5 : 0);
+                     : "Decision log  /  local time",
+              muted, logTab ? 5 : 0);
         if (logTab)
             label(autoWidth - 137, 430, 95, 24, "Return", muted, 5, DT_RIGHT);
         if (log.lines->empty())
-            label(20, logY, autoWidth - 50, 24, logTab ? "No fills in this mode yet."
-                                                       : "No decisions yet.", muted, 1);
+            label(20, logY, autoWidth - 50, 24,
+                  logTab ? "No fills in this mode yet." : "No decisions yet.", muted, 1);
         for (int i = 0; i < logRows && top + i < int(log.lines->size()); ++i) {
             const auto &row = (*log.lines)[top + i];
             auto color = logTab ? (row.substr(23, 3) == "BUY" ? mint : gold)
-                       : row.find("SIM BUY ") != string::npos ? mint
-                       : row.find("SIM SELL ") != string::npos ? gold
-                       : top + i + 1 == int(log.lines->size()) ? white : muted;
+                         : row.find("SIM BUY ") != string::npos  ? mint
+                         : row.find("SIM SELL ") != string::npos ? gold
+                         : top + i + 1 == int(log.lines->size()) ? white
+                                                                 : muted;
             if (logTab) {
                 auto split = row.find_last_of(' ');
                 label(20, logY + i * 25, autoWidth - 147, 24, row.substr(0, split), color, 5);
@@ -464,7 +485,8 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_MOUSEWHEEL: {
         POINT pt{short(LOWORD(l)), short(HIWORD(l))};
         ScreenToClient(h, &pt);
-        if (!p->autoTab && pt.x >= 16 && pt.x < p->autoWidth - 16 && pt.y >= logY && pt.y < logY + p->logRows * 25) {
+        if (!p->autoTab && pt.x >= 16 && pt.x < p->autoWidth - 16 && pt.y >= logY &&
+            pt.y < logY + p->logRows * 25) {
             p->autoWheel += GET_WHEEL_DELTA_WPARAM(w);
             int steps = p->autoWheel / WHEEL_DELTA;
             p->autoWheel %= WHEEL_DELTA;
@@ -479,15 +501,30 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         const auto &log = p->currentLog();
         int top = log.top(p->logAnchor(), p->logRows);
         switch (LOWORD(w)) {
-        case SB_LINEUP: --top; break;
-        case SB_LINEDOWN: ++top; break;
-        case SB_PAGEUP: top -= p->logRows; break;
-        case SB_PAGEDOWN: top += p->logRows; break;
-        case SB_TOP: top = 0; break;
-        case SB_BOTTOM: top = log.bottom(p->logRows); break;
+        case SB_LINEUP:
+            --top;
+            break;
+        case SB_LINEDOWN:
+            ++top;
+            break;
+        case SB_PAGEUP:
+            top -= p->logRows;
+            break;
+        case SB_PAGEDOWN:
+            top += p->logRows;
+            break;
+        case SB_TOP:
+            top = 0;
+            break;
+        case SB_BOTTOM:
+            top = log.bottom(p->logRows);
+            break;
         case SB_THUMBTRACK:
-        case SB_THUMBPOSITION: top = HIWORD(w); break;
-        default: return 0;
+        case SB_THUMBPOSITION:
+            top = HIWORD(w);
+            break;
+        default:
+            return 0;
         }
         p->scrollDecisions(top);
         return 0;
@@ -514,8 +551,9 @@ LRESULT CALLBACK StonkerWindow::autoProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         char title[80]{};
         GetWindowTextA(item->hwndItem, title, 80);
         int width = item->rcItem.right;
-        bool focus =
-            item->CtlID == unsigned(100 + p->autoTab) || item->CtlID == unsigned(113 + p->logTab) || item->itemState & (ODS_SELECTED | ODS_FOCUS);
+        bool focus = item->CtlID == unsigned(100 + p->autoTab) ||
+                     item->CtlID == unsigned(113 + p->logTab) ||
+                     item->itemState & (ODS_SELECTED | ODS_FOCUS);
         p->box(0, 0, width, 36, focus ? line : field);
         p->label(0, 0, width, 36, title,
                  item->itemState & ODS_DISABLED ? muted

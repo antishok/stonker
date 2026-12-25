@@ -1,6 +1,14 @@
-# stonker 0.13.11 | Windows x64
+# stonker 0.14.0 | Windows x64
 
 A native Win32 C++17 ticket for one IBKR account and one selected USD stock at a time. Uses the TWS socket API directly over IPv4 localhost, client ID 37. No webview, CMake, Python, IB SDK or Visual Studio required. The included unsigned executable was cross-compiled and inspected. Windows UI and real IBKR connectivity have not been tested. Start with paper.
+
+## Changes in 0.14.0
+
+Open **Record → Historical download** to fetch past trades and quotes from TWS or Gateway. Enter a ticker, trading date and completed interval in New York time. See [RECORDING.md](RECORDING.md) for timing and replay limitations.
+
+Click any of the three bindings at the top of **Settings → Hotkeys**, press a new combination, then save. Arm defaults to F5, Automation to F6 and Ticker to F1. These shortcuts work locally. Automation and Ticker also work in the automation monitor. Existing preset conflicts must be resolved before saving. Restore defaults resets the three bindings and the trading presets.
+
+The recorder and automation windows now stack independently. Closing either hides it. Exiting stonker ends downloads and recordings.
 
 ## Ticker entry in 0.13.11
 
@@ -14,7 +22,7 @@ The Monitor shows gross trade and session returns. Executions includes the full 
 
 The monitor now counts live bid and ask size updates toward quote freshness for the selected ticker. Each side has its own timer. The Last trade check is unchanged.
 
-Enlarge the automation window to see more rows in Decisions or Executions. The monitor now tracks position, realized and unrealized P&L, total P&L and closed trade outcomes per mode across F6 starts on the current connection.
+Enlarge the automation window to see more rows in Decisions or Executions. The monitor now tracks position, realized and unrealized P&L, total P&L and closed trade outcomes per mode across monitoring sessions on the current connection.
 
 The watch timer defaults to off in every mode. Existing 120-second settings migrate to off. Set a positive timeout in Entry to enable it. Monitor separates feed pauses, trade previews and simulated fills, with 500 scrollable decisions. See [AUTOMATION.md](AUTOMATION.md).
 
@@ -52,7 +60,7 @@ Hover over a setting label, input or action in Settings or Automation to read it
 
 ## Pullback automation
 
-See [AUTOMATION.md](AUTOMATION.md) for setup, local stops, exit retries and recovery. Click Auto to configure. F6 starts or stops new entries, F7 focuses the ticker and F5 controls manual arming. Automation defaults to Shadow. The rest of this guide describes the manual ticket.
+See [AUTOMATION.md](AUTOMATION.md) for setup, local stops, exit retries and recovery. Click Auto to configure. By default F6 starts or stops new entries, F1 focuses the ticker and F5 controls manual arming. Automation defaults to Shadow. The rest of this guide describes the manual ticket.
 
 ## Startup and account mode
 
@@ -95,7 +103,7 @@ The six columns show ticker, daily P&L from IBKR, signed shares, market value, a
 
 Load a ticker and press F5 to arm. Each whole-share USD stock has a Close button. Hover to preview. Clicking sends the full exit immediately using that row's bid and ask, the Exit preset's reference, buffer and route. The ticket's manual price is ignored for portfolio clicks. The loaded ticker and its shortcuts stay unchanged. A click is rejected if the quantity changed, the quote is unavailable, or a working order blocks the exit. For a manual paper exit without quotes, load the symbol, enter the limit and use Exit Position on the main ticket. Fractional positions and other instruments are marked TWS. stonker requests market data for held USD stocks, which uses additional market data lines.
 
-With the main window focused and the cursor outside an input, type an English letter to replace the ticker. Click empty space to leave a numeric field. Click the ticker for the 20 most recent distinct symbols, or press F7 and type. The dropdown filters by prefix. Keep typing to replace the suggested suffix, use Up and Down to choose, and press Enter or click a row to load it. Esc or the configured idle timeout (three seconds by default) restores the last submitted ticker without clearing the manual price or restarting quotes. Exact matches win. F5 toggles arming in the main window. Esc no longer disarms. Old unmodified F5 bindings are cleared.
+With the main window focused and the cursor outside an input, type an English letter to replace the ticker. Click empty space to leave a numeric field. Click the ticker for the 20 most recent distinct symbols, or press F1 and type. The dropdown filters by prefix. Keep typing to replace the suggested suffix, use Up and Down to choose, and press Enter or click a row to load it. Esc or the configured idle timeout (three seconds by default) restores the last submitted ticker without clearing the manual price or restarting quotes. Exact matches win. F5 toggles arming in the main window. Esc no longer disarms.
 
 ## Size and price arrows
 
@@ -134,7 +142,7 @@ Resize or maximize the window. Its normal client size is saved on exit. The mini
 
 In Settings, scroll over the preset list to change selection. Scroll over the editor to move its contents without changing presets. Save and Discard stay visible.
 
-The Hotkeys tab contains 15 slots. The first three are the main Buy, Sell and Exit Position buttons. The other twelve appear as quick actions when assigned. Select a row, or choose + New and pick an action. Click the shortcut box and press the actual key combination. Use F1 through F11, numeric keypad digits with Num Lock, Shift with a top-row digit, or Ctrl or Alt with a letter, digit or semicolon. Shift can be added. Esc cancels capture. F7 without modifiers focuses the ticker. Global scope takes effect when you save settings. Clear removes the binding but keeps the button. Clear preset removes an extra action. Save settings applies the whole list. Discard reverts it.
+The Hotkeys tab contains 15 slots. The first three are the main Buy, Sell and Exit Position buttons. The other twelve appear as quick actions when assigned. Select a row, or choose + New and pick an action. Click the shortcut box and press the actual key combination. Use F1 through F11, numeric keypad digits with Num Lock, Shift with a top-row digit, or Ctrl or Alt with a letter, digit or semicolon. Shift can be added. Esc cancels capture. F1 without modifiers focuses the ticker. Global scope takes effect when you save settings. Clear removes the binding but keeps the button. Clear preset removes an extra action. Save settings applies the whole list. Discard reverts it.
 
 The main size applies only to presets using Ticket size. Fixed shares and fixed USD ignore that field. Trim closes a percentage of the current position, rounding down to whole shares with a minimum of one. It also covers existing short positions. Exit closes the full position. Hover over an order button to preview the route, reference, buffer and current calculation.
 
@@ -158,7 +166,7 @@ If moving to a new folder, bring your settings and risk files with you. Check th
 2. Under API > Settings enable socket clients if shown, restrict to localhost, and check the socket port. Read-Only API must be off for orders. Leave broker precautions enabled. Use a dedicated client ID of 37 for this program. No other client should reuse it.
 3. Run stonker.exe. It starts in paper mode, disarmed by default. Defaults are Gateway paper 4002, Gateway live 4001, TWS paper 7497 and TWS live 7496. Choose the endpoint in Settings while disconnected. Set API port to the exact Socket Port shown in TWS or Gateway. stonker saves it separately for each combination of application and mode. A TCP refusal (10061) occurs before the API handshake. If TCP connects but the handshake fails, check for a TWS approval dialog and inspect the TWS API log. Client ID 37 must be free.
 4. Allow automatic connection. Approve the local connection if your broker asks. Check the displayed account. This version requires one managed account, DU-prefixed for paper or U-prefixed for live. Live requires entering the exact ID after switching mode. The account ID isn't saved.
-5. F7 focuses the ticker. Type a symbol, hit Enter and check the loaded symbol, spread and position. LIVE requires real-time data. Live prices remain valid without repeated ticks while the stream stays live and the book is valid. A silent feed stall without a broker error can leave old prices displayed. PAPER also accepts delayed bid and ask prices.
+5. F1 focuses the ticker. Type a symbol, hit Enter and check the loaded symbol, spread and position. LIVE requires real-time data. Live prices remain valid without repeated ticks while the stream stays live and the book is valid. A silent feed stall without a broker error can leave old prices displayed. PAPER also accepts delayed bid and ask prices.
 6. Set the size and click Shares to toggle USD. Confirm the previews. Press F5 to arm. **Buttons and configured shortcuts now transmit immediately.** Editing size, units or price keeps stonker armed. Arming stays on across ticker changes, Settings and changes in feed type. Order input pauses while editing a ticker and while Settings is open. Cancelling the edit resumes the previous ticker. Committing a new one waits for contract resolution. A disconnect ends the armed session. Registration or worker failures can also disarm. F5 also disarms while stonker has focus.
 7. For a paper smoke test use a single share. Verify the submitted price, route, quantity, DAY and outside-hours flags in IBKR. Cancel an unfilled order and wait for confirmation. After a fill, check the position and test Exit. Compare P&L and order history after reconnecting. Check hotkeys locally before trying global scope. Do all of this on paper before considering live use.
 
@@ -175,7 +183,7 @@ All ten shortcuts are in-app by default. While armed, Ctrl+Z, Ctrl+X and Ctrl+C 
 
 Fresh installs and unchanged 0.10.1 presets get these defaults. To replace customized presets, choose Settings → Hotkeys → Restore defaults → Save settings. Close at the top right discards unsaved edits across all tabs.
 
-The settings screen accepts independent decimal cent buffers and keyboard combinations. Bare F5, bare F6, bare F7 and Alt+F4 are reserved. A star indicates global scope. Clear the shortcut to use only the button. Global shortcuts remain active when minimized. When tray mode is enabled, click the tray icon to restore. Closing or disconnecting leaves broker orders working. Reconnect manually and check the broker before retrying any uncertain submission.
+The settings screen accepts independent decimal cent buffers and keyboard combinations. Alt+F4 and the three configured app shortcuts are reserved. A star indicates global scope. Clear the shortcut to use only the button. Global shortcuts remain active when minimized. When tray mode is enabled, click the tray icon to restore. Closing or disconnecting leaves broker orders working. Reconnect manually and check the broker before retrying any uncertain submission.
 
 Orders are DAY limits with outsideRth enabled. A crossing limit can fill partially, remain open or miss completely. An unfilled order may continue into the regular session. No overnight-specific order flags or market orders. stonker uses SMART for quote and contract lookup only by default. Settings has dropdowns for the default and each preset. ISLAND is first and replaces the old ARCA default on upgrade. Explicit preset overrides remain. ARCA is second. Other venues come from the loaded contract when available. Select SMART explicitly for automatic routing. Check valid destinations, direct-routing permissions and fees for your account. No automatic fallback. A consolidated quote may be on another venue. The app checks contract destinations and rounds conservatively using the reported minimum tick with a one-cent floor at or above $1 and 0.0001 below. Venue price rules can differ. A broker rejection is possible.
 

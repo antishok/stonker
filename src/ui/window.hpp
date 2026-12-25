@@ -63,7 +63,16 @@ class StonkerWindow {
     int selected = 0, first = 0, quickPage = 0;
     bool capturing = false;
     array<Preset, N> presets = defaults(), draft;
-    Key keys[N]{};
+    Key keys[N]{}, appKeys[3]{};
+    array<string, 3> shortcuts{"F5", "F6", "F1"}, draftKeys = shortcuts;
+    int captureApp = -1;
+    int appAction(UINT key, UINT mods) const {
+        if (!settings)
+            for (int j = 0; j < 3; ++j)
+                if (appKeys[j].key == key && appKeys[j].mods == mods)
+                    return j;
+        return -1;
+    }
     bool priorLive = false;
     string priorAccount;
 

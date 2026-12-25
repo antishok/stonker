@@ -9,11 +9,11 @@ void StonkerWindow::showRecorder() {
         wc.lpszClassName = "stonkerRecorder";
         wc.hIcon = appIcon(32);
         RegisterClassA(&wc);
-        RECT r{0, 0, 640, 425};
+        RECT r{0, 0, 640, 639};
         DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
         AdjustWindowRect(&r, style, FALSE);
         recWin = CreateWindowA(wc.lpszClassName, "stonker   /   Market recorder", style, CW_USEDEFAULT,
-                               CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, win, nullptr,
+                               CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr,
                                wc.hInstance, this);
         if (!recWin) {
             note = "Could not open recorder.";
@@ -34,6 +34,17 @@ void StonkerWindow::showRecorder() {
         add("BUTTON", 102, "Stop", 163, 369, 133, 36, BS_OWNERDRAW);
         add("BUTTON", 103, "Open folder", 314, 369, 154, 36, BS_OWNERDRAW);
         add("BUTTON", 104, "Hide", 478, 369, 142, 36, BS_OWNERDRAW);
+        string values[] = {e.symbol, hist::easternDate(e.broker.seconds(GetTickCount64())), "07:00",
+                           "09:30"};
+        int x[] = {20, 152, 348, 489}, widths[] = {120, 184, 129, 131}, limits[] = {12, 10, 5, 5};
+        for (int j = 0; j < 4; ++j) {
+            auto input = add("EDIT", 210 + j, values[j], x[j], 474, widths[j], 30,
+                             ES_AUTOHSCROLL | WS_BORDER | (j ? 0 : ES_UPPERCASE));
+            SendMessage(input, EM_SETLIMITTEXT, limits[j], 0);
+        }
+        add("BUTTON", 105, "Download", 20, 585, 190, 36, BS_OWNERDRAW);
+        add("BUTTON", 106, "Cancel", 222, 585, 176, 36, BS_OWNERDRAW);
+        add("BUTTON", 107, "Open download", 410, 585, 210, 36, BS_OWNERDRAW);
         SetTimer(recWin, 1, 300, nullptr);
     }
     updateRecorder();
@@ -44,6 +55,12 @@ void StonkerWindow::updateRecorder() {
     auto &r = view.recordingInfo;
     for (HWND h : recInputs)
         EnableWindow(h, !r.busy || r.running);
+    auto &h = view.downloadInfo;
+    for (int j = 0; j < 4; ++j)
+        EnableWindow(GetDlgItem(recWin, 210 + j), !h.busy);
+    EnableWindow(GetDlgItem(recWin, 105), !h.busy && e.ready());
+    EnableWindow(GetDlgItem(recWin, 106), h.busy);
+    EnableWindow(GetDlgItem(recWin, 107), !h.busy && !h.folder.empty());
     auto apply = GetDlgItem(recWin, 101);
     char title[16]{};
     GetWindowTextA(apply, title, sizeof title);
@@ -60,12 +77,27 @@ void StonkerWindow::recAction(int id) {
     recError.clear();
     if (id == 104 || id == IDCANCEL)
         ShowWindow(recWin, SW_HIDE);
-    if (id == 103) {
+    if (id == 105 && !view.downloadInfo.busy && e.ready()) {
+        auto read = [&](int j) {
+            char b[32]{};
+            GetDlgItemTextA(recWin, 210 + j, b, sizeof b);
+            return string(b);
+        };
+        Command c(Op::HistoryStart);
+        c.directory = dir;
+        c.range = {upper(read(0)), read(1), read(2), read(3)};
+        submit(std::move(c));
+        return;
+    }
+    if (id == 106)
+        submit(Command(Op::HistoryCancel));
+    if (id == 103 || id == 107) {
+        auto &folder = id == 103 ? r.folder : view.downloadInfo.folder;
         auto path = filesystem::path(dir) / "Recordings";
         error_code ec;
         filesystem::create_directories(path, ec);
-        if (!r.folder.empty() && filesystem::is_directory(path / r.folder, ec))
-            path /= r.folder;
+        if (!folder.empty() && filesystem::is_directory(path / folder, ec))
+            path /= folder;
         if (ec ||
             (INT_PTR)ShellExecuteW(recWin, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL) <= 32)
             recError = "Could not open Recordings.";
@@ -103,11 +135,11 @@ void StonkerWindow::paintRecorder() {
     auto out = BeginPaint(recWin, &ps);
     auto oldDC = dc;
     dc = CreateCompatibleDC(out);
-    auto bitmap = CreateCompatibleBitmap(out, 640, 425);
+    auto bitmap = CreateCompatibleBitmap(out, 640, 639);
     auto old = SelectObject(dc, bitmap);
     SetBkMode(dc, TRANSPARENT);
     auto &r = view.recordingInfo;
-    box(0, 0, 640, 425, bg);
+    box(0, 0, 640, 639, bg);
     label(20, 9, 196, 36, "Market recorder", white, 3);
     auto now = GetTickCount64();
     label(220, 10, 270, 34, e.ready() ? e.broker.label(now) : "Offline",
@@ -116,7 +148,10 @@ void StonkerWindow::paintRecorder() {
     char time[40]{};
     snprintf(time, sizeof time, "%02u:%02u:%02u", t / 3600, t / 60 % 60, t % 60);
     label(460, 10, 160, 34, time, r.running ? mint : muted, 2, DT_RIGHT);
-    label(20, 43, 590, 22, r.running ? "Edit or clear tickers, then press Enter or Apply. The table shows active feeds." : "US stocks   /   Level 1 quotes and tick-by-tick Last trades", muted, 0);
+    label(20, 43, 590, 22,
+          r.running ? "Edit or clear tickers, then press Enter or Apply. The table shows active feeds."
+                    : "US stocks   /   Level 1 quotes and tick-by-tick Last trades",
+          muted, 0);
     string state = r.status;
     if (r.pcStart && !r.folder.empty())
         state += "   /   PC start time";
@@ -159,7 +194,22 @@ void StonkerWindow::paintRecorder() {
           muted, 0);
     label(20, 332, 600, 23, "Hide keeps recording. Disconnecting or quitting stonker ends the session.",
           muted, 0);
-    BitBlt(out, 0, 0, 640, 425, dc, 0, 0, SRCCOPY);
+    auto &h = view.downloadInfo;
+    box(20, 417, 600, 1, line);
+    label(20, 420, 300, 30, "Historical download", white, 2);
+    label(310, 420, 310, 30, "New York time   /   Whole seconds", muted, 0, DT_RIGHT);
+    label(20, 450, 120, 22, "Ticker", muted, 0);
+    label(152, 450, 185, 22, "Date  (YYYY-MM-DD)", muted, 0);
+    label(348, 450, 130, 22, "From  (HH:MM)", muted, 0);
+    label(489, 450, 130, 22, "Until  (HH:MM)", muted, 0);
+    label(20, 507, 600, 28, h.status, h.error ? gold : white, 1);
+    box(20, 538, 600, 4, line);
+    if (h.percent)
+        box(20, 538, 6 * h.percent, 4, mint);
+    label(20, 547, 600, 27,
+          h.detail.empty() ? "Includes warm-up candles. Hide keeps the download running." : h.detail,
+          muted, 0);
+    BitBlt(out, 0, 0, 640, 639, dc, 0, 0, SRCCOPY);
     SelectObject(dc, old);
     DeleteObject(bitmap);
     DeleteDC(dc);
@@ -199,10 +249,10 @@ LRESULT CALLBACK StonkerWindow::recProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         char title[40]{};
         GetWindowTextA(item->hwndItem, title, sizeof title);
         int w = item->rcItem.right;
-        auto color = item->itemState & ODS_DISABLED ? muted
-                     : item->CtlID == 101           ? mint
-                     : item->CtlID == 102           ? red
-                                                    : white;
+        auto color = item->itemState & ODS_DISABLED             ? muted
+                     : item->CtlID == 101 || item->CtlID == 105 ? mint
+                     : item->CtlID == 102 || item->CtlID == 106 ? red
+                                                                : white;
         p->box(0, 0, w, 36, item->itemState & (ODS_SELECTED | ODS_FOCUS) ? line : field);
         p->label(0, 0, w, 36, title, color, 1, DT_CENTER);
         p->dc = previous;

@@ -1,5 +1,15 @@
 # Market recorder
 
+## Historical download
+
+Connect to TWS or Gateway and open **Record**. In the lower section enter a US ticker, date (YYYY-MM-DD), start and end (24-hour HH:MM) in New York time. Use a completed interval on one trading day between 04:00 and 20:00 ET. The first second is included and the end is exclusive. Click **Download**. Market data permissions for both trades and quotes are required.
+
+The downloader resolves the contract and requests two days of one-minute candles and one hour of five-second candles ending at the start of the interval. Only completed warm-up bars are retained. It then pages through extended-hours trades and top-of-book bid/ask changes including sizes. Progress and ETA use elapsed market time. Busy periods and IBKR request limits can slow a download considerably. The request budget is local to this downloader. Other clients and live subscriptions can also affect IBKR pacing.
+
+**Hide** keeps the download running. **Cancel** stops further requests. Disconnecting or quitting ends the download. **Open download** opens its separate Recordings folder. A cancelled, failed or incomplete download can leave partial files. Check the final end marker and counts in session.txt. A missing candle series is flagged because it can prevent automation initialization.
+
+The files follow the v2 layout below. For mode=historical, elapsed_us represents broker time in whole seconds from the chosen start. The contract and warm-up events are at zero. Each quote produces synthetic L1 price and size updates for both sides. The feed-type marker enables offline decoding. Last messages wrap historical trades. Within each second, quotes are written before trades and each stream retains IBKR order. The actual interleaving, receipt latency and exact spread at each trade are unknown. This can change simulated triggers and fills. The order and halt tracks contain headers only. No orders are sent and the active ticket and live recorder remain independent. This feature exports data for offline simulation. There is no built-in replay screen.
+
 ## First session
 
 1. Open stonker and connect to TWS or Gateway. Recording works while disarmed. Use a writable location for stonker.exe and keep the PC awake.

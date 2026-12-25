@@ -6,6 +6,7 @@
 #include <memory>
 #include <thread>
 #include "recording/recorder.hpp"
+#include "recording/download.hpp"
 
 struct Key {
     unsigned mods = 0, key = 0;
@@ -26,6 +27,8 @@ enum class Op {
     BuyNow,
     AutoExit,
     Release,
+    HistoryStart,
+    HistoryCancel,
     RecordStart,
     RecordChange,
     RecordStop,
@@ -34,6 +37,7 @@ enum class Op {
 struct Command {
     Op op;
     autom::Config config;
+    hist::Request range;
     string directory;
     vector<string> symbols;
     explicit Command(Op kind = Op::Close) : op(kind) {}
@@ -48,6 +52,7 @@ struct Command {
     array<Key, N> global{};
 };
 struct Snapshot {
+    hist::Display downloadInfo;
     recording::Display recordingInfo;
     Engine state;
     uint64_t session = 0, revision = 0;
@@ -86,11 +91,13 @@ struct Channel {
     unique_ptr<Snapshot> take() { return unique_ptr<Snapshot>(latest.exchange(nullptr)); }
     // Replace any unconsumed update. At most one snapshot waits for the UI.
     void publish(const Engine &state, uint64_t session, uint64_t revision, bool connected,
-                 const recording::Display &rec = {}) {
+                 const recording::Display &rec = {}, const hist::Display &download = {}) {
         auto v = make_unique<Snapshot>();
         v->state = state;
         v->state.transmit = {};
         v->state.observe = {};
+        v->state.historyReply = {};
+        v->downloadInfo = download;
         v->state.capture = {};
         v->state.recordAction = {};
         v->state.halts.record = {};
@@ -119,6 +126,7 @@ template <class Platform> class Trader {
     Platform &io;
     Engine &state;
     autom::Controller bot;
+    hist::Download download;
     recording::Recorder recorder;
     uint64_t session = 0, lastSend = 0, lastPaint = 0, armedAt = 0;
     Command ticket;
@@ -197,7 +205,7 @@ template <class Platform> class Trader {
         Ticket t = p.plan(state, ticket.amount, ticket.dollars, ticket.route, now, ticket.limit);
         if (!t.error.empty()) {
             stonkerLog.add("Blocked " + p.title() + " route=" + p.venue(ticket.route) + " " +
-                         state.streamInfo() + " reason=" + t.error);
+                           state.streamInfo() + " reason=" + t.error);
             state.notice = t.error;
             return;
         }
@@ -246,7 +254,7 @@ template <class Platform> class Trader {
         auto t = p.plan(target, "", false, ticket.route, now);
         if (!t.error.empty()) {
             stonkerLog.add("Blocked portfolio exit " + target.streamInfo() +
-                         " route=" + p.venue(ticket.route) + " reason=" + t.error);
+                           " route=" + p.venue(ticket.route) + " reason=" + t.error);
             state.notice = c.symbol + " / " + t.error;
             return;
         }
@@ -264,6 +272,12 @@ template <class Platform> class Trader {
             return;
         }
         switch (c.op) {
+        case Op::HistoryStart:
+            download.start(c.range, c.directory, io.now());
+            break;
+        case Op::HistoryCancel:
+            download.cancel();
+            break;
         case Op::RecordStart:
             recorder.start(c.symbols, c.directory, io.now());
             break;
@@ -280,7 +294,7 @@ template <class Platform> class Trader {
                 !channel.editingSettings && !bot.d.active) {
                 auto now = io.now();
                 if (!state.broker.fresh(now)) {
-                    bot.alarm("Waiting for IBKR clock sync. Retry F6 after sync.");
+                    bot.alarm("Waiting for IBKR clock sync. Try Start again after sync.");
                     break;
                 }
                 channel.automating = true;
@@ -338,6 +352,7 @@ template <class Platform> class Trader {
             }
             break;
         case Op::Close:
+            download.cancel("Disconnected. Download incomplete.");
             recorder.stop("disconnect", false);
             disarm();
             ++session;
@@ -381,7 +396,7 @@ template <class Platform> class Trader {
             armedAt = io.now();
             state.armed = true;
             stonkerLog.add("Armed " + state.streamInfo() + " route=" + ticket.route);
-            state.notice = "Armed for " + state.symbol + ". F5 disarms. * indicates a global shortcut.";
+            state.notice = "Armed for " + state.symbol + ". * indicates a global shortcut.";
             break;
         case Op::Edit:
             if (valid() && c.revision == ticket.revision && c.edit > ticket.edit) {
@@ -410,7 +425,8 @@ template <class Platform> class Trader {
     }
 
   public:
-    Trader(Channel &ch, Platform &p) : channel(ch), io(p), state(p.e), bot(state), recorder(state) {
+    Trader(Channel &ch, Platform &p)
+        : channel(ch), io(p), state(p.e), bot(state), download(state), recorder(state) {
         bot.logTime = [this] { return time_t(state.broker.seconds(io.now())); };
     }
     void run() {
@@ -476,6 +492,8 @@ template <class Platform> class Trader {
                     state.observe = {};
                     channel.automating = false;
                 }
+                if (download.update(io.now()))
+                    dirty = true;
                 if (recorder.update(io.now()))
                     dirty = true;
                 state.checkConfirmation(io.now());
@@ -496,6 +514,7 @@ template <class Platform> class Trader {
                 stonkerLog.add("Worker stopped: " + reason);
                 bool exposed = bot.d.exposed && !bot.d.shadow;
                 string name = state.symbol;
+                download.cancel("Disconnected. Download incomplete.");
                 recorder.stop("disconnect", false);
                 io.stop(ex.what());
                 channel.automating = false;
@@ -508,12 +527,13 @@ template <class Platform> class Trader {
             }
             // Limit history copies even if the data feed is much faster than painting.
             if (dirty && io.now() - lastPaint >= 30) {
-                channel.publish(state, session, ticket.revision, io.active(), recorder.d);
+                channel.publish(state, session, ticket.revision, io.active(), recorder.d, download.d);
                 lastPaint = io.now();
                 dirty = false;
             }
         }
         disarm();
+        download.cancel("Shutdown. Download incomplete.");
         recorder.stop("shutdown", false);
         io.unbind();
         io.stop("");

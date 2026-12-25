@@ -1,4 +1,4 @@
-# stonker 0.13.11 · Pullback automation
+# stonker 0.14.0 · Pullback automation
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
@@ -6,19 +6,19 @@ This is an experimental build. The Windows binary was cross-compiled. Automated 
 
 1. Start TWS Paper or Gateway. Connect stonker and load a flat USD stock with no working orders. Check the default route. stonker uses this route throughout the trade. Manual ticket quantity, price, preset overrides and F5 arming are independent.
 2. Click **Auto** at the bottom of the ticket. In **Entry**, leave Execution on **Shadow**. Review **Filters**, **Risk** and **Exit**. Save applies all four tabs. The popup can be hidden without stopping the worker.
-3. Press **F6** with stonker or its automation window focused. The monitor requests historical data and live Last trades. Watch the decision log, trigger, estimated risk and stop. The log uses local time. stonker.log uses UTC. F7 focuses the main ticker. Old bare F7 bindings are cleared.
-4. **F6** stops watching, or requests cancellation of the unfilled part of an entry. A filled position stays managed. **Exit all** requests a managed exit. **Take over** ends local management and leaves any working orders in place. Immediately check TWS for outstanding orders and shares. Closing the popup just hides it.
+3. Click **Start** or press the automation shortcut (default F6) with stonker or its automation window focused. The monitor requests historical data and live Last trades. Watch the decision log, trigger, estimated risk and stop. The log uses local time. stonker.log uses UTC. F1 focuses the ticker by default. Change either binding in Settings → Hotkeys.
+4. **Stop** ends monitoring, or requests cancellation of the unfilled part of an entry. A filled position stays managed. **Exit all** requests a managed exit. **Take over** ends local management and leaves any working orders in place. Immediately check TWS for outstanding orders and shares. Closing the popup just hides it.
 5. To test actual API orders in Paper, select **Send to connected account** and save. That choice persists. Verify PAPER in the monitor. A LIVE account requires a confirmation for each activation. Automation never arms on startup. Both Shadow and Paper automation require real-time quotes and tick-by-tick access, even though the manual Paper ticket accepts delayed quotes.
 
 Shadow models immediate full fills at the ask for buys and bid for sales. It sends market data requests but no strategy orders. It omits latency, queue position, fees and partial fills. The separate [recorder](RECORDING.md) captures market data and broker order activity. Shadow fills stay in the automation monitor. Playback is deferred.
 
 ## Changing the ticker
 
-Click the ticker on Monitor or start typing a letter with the monitor focused. Enter loads the ticker in both windows and clears any manual ticket price. Esc, leaving the window or the configured idle timeout cancels an unfinished edit. Wait for the new ticker to load, then use F6 to start. While automation is active the ticker stays locked.
+Click the ticker on Monitor or start typing a letter with the monitor focused. Enter loads the ticker in both windows and clears any manual ticket price. Esc, leaving the window or the configured idle timeout cancels an unfinished edit. Wait for the new ticker to load, then click **Start**. While automation is active the ticker stays locked.
 
 ## Reading the monitor
 
-**Entry → Watch timeout (seconds, 0 off)** defaults to 0 in Shadow, Paper and Live. A positive value counts from F6 until entry. It never closes a position. The previous default of 120 seconds migrates to 0, including if you deliberately chose 120. Other saved limits carry over. To restore two minutes, enter 120 and save.
+**Entry → Watch timeout (seconds, 0 off)** defaults to 0 in Shadow, Paper and Live. A positive value counts from Start until entry. It never closes a position. The previous default of 120 seconds migrates to 0, including if you deliberately chose 120. Other saved limits carry over. To restore two minutes, enter 120 and save.
 
 With the timer off, stonker continues evaluating new setups until you stop it, it enters, or a session, data or account check stops it. History must still load within 20 seconds. The clock, trading halt and session checks remain active.
 
@@ -30,7 +30,7 @@ With the timer off, stonker continues evaluating new setups until you stop it, i
 
 ## Automation performance
 
-The monitor tracks gross USD results for the current connection. Shadow, Paper and Live each have their own totals and execution history. Changing tickers or pressing F6 preserves them. Disconnecting resets them. Manual orders are excluded.
+The monitor tracks gross USD results for the current connection. Shadow, Paper and Live each have their own totals and execution history. Changing tickers or restarting monitoring preserves them. Disconnecting resets them. Manual orders are excluded.
 
 - **Auto position** shows the shares under automation and their weighted average fill. **Unrealized** marks the remaining shares at the bid. A stale bid or halt hides that value and the combined total.
 - **Realized** includes partial sales at their fill price minus the average entry price. **Session P&L** adds realized and unrealized results before fees. A trade counts once when it closes, including any scale-outs. A takeover ends tracking of the open quantity and leaves earlier realized results intact.
@@ -71,7 +71,7 @@ One activation watches one ticker and permits one long entry. To watch a larger 
 - Candle choices are 5, 10, 15, 30, 60 and 300 seconds. A pullback consists of consecutive completed bars with non-increasing highs after the peak. The run is measured from the lowest low within the lookback up to and including the peak bar. Retracement includes the forming reversal bar. Gaps through the pullback invalidate the signal.
 - A fresh Last print must cross the selected high plus the entry buffer, at least one tick. The choices are previous bar, latest red pullback bar, highest pullback bar and HOD before the reversal bar. The order limit includes the maximum chase above the trigger. A blocked break is skipped for that candle. **Buy now** waives only the crossing requirement. It still needs a valid pullback, filters, fresh quotes and risk checks.
 - HOD and VWAP start at 04:00 New York time. VWAP uses historical WAP weighted by volume, falling back to close if unavailable, then real-time trade prices. EMA 9 and MACD 12/26/9 update on completed one-minute bars when the next minute trades. MACD filters require at least 35 completed observations. The reversal volume filter compares the forming bar with the prior whole bar.
-- stonker asks for two days of minute bars and one hour of five-second bars at activation, then builds candles locally. The newest partial historical bar, differences between historical and streaming trade filters, missing prints and volume units can cause differences from a chart. stonker uses the IBKR clock for session boundaries, daily risk tracking and Last trade freshness. The monitor displays the last measured IBKR minus PC offset. If no valid time sample is available, wait for sync and press F6 again. A stale clock stops waiting for new entries after five minutes. Open trades continue using the last synchronized clock advanced by elapsed time. Repeated starts on the same contract are paced by 16 seconds.
+- stonker asks for two days of minute bars and one hour of five-second bars at activation, then builds candles locally. The newest partial historical bar, differences between historical and streaming trade filters, missing prints and volume units can cause differences from a chart. stonker uses the IBKR clock for session boundaries, daily risk tracking and Last trade freshness. The monitor displays the last measured IBKR minus PC offset. If no valid time sample is available, wait for sync and click **Start** again. A stale clock stops waiting for new entries after five minutes. Open trades continue using the last synchronized clock advanced by elapsed time. Repeated starts on the same contract are paced by 16 seconds.
 
 ## Orders and recovery
 

@@ -143,6 +143,7 @@ struct Engine : Market {
     static constexpr int client = 37;
     autom::Display automation;
     function<void(int, const string &, uint64_t)> observe;
+    function<bool(int, int, const string &)> historyReply;
     function<void(string)> transmit;
     function<void(int, int, const string &, wire::Msg &, uint64_t)> capture;
     function<void(const Row &, const string &)> recordAction;
@@ -153,8 +154,8 @@ struct Engine : Market {
     // Status and execution messages can describe the same cumulative fill.
     void automationFill(Row &r, double cumulative, double average) {
         if (!automation.active || !automation.exposed || automation.shadow ||
-            automation.firstOrder < 0 || r.id < automation.firstOrder ||
-            r.source != "automation" || r.client != client || r.con != con ||
+            automation.firstOrder < 0 || r.id < automation.firstOrder || r.source != "automation" ||
+            r.client != client || r.con != con ||
             !(cumulative > r.counted && cumulative <= r.qty && cumulative <= 1000000) ||
             trunc(cumulative) != cumulative || !(average > 0 && isfinite(average)))
             return;
@@ -163,10 +164,9 @@ struct Engine : Market {
         double px = (value - r.countedValue) / count;
         if (!(px > 0 && isfinite(px)))
             return;
-        stonkerLog.add("Automation " + r.symbol + " fill order=" + to_string(r.id) +
-                       " side=" + r.side + " shares=" + to_string(count) +
-                       " price=" + fmt(px, 8) + " cumulative=" + shares(cumulative) +
-                       " average=" + fmt(average, 8));
+        stonkerLog.add("Automation " + r.symbol + " fill order=" + to_string(r.id) + " side=" + r.side +
+                       " shares=" + to_string(count) + " price=" + fmt(px, 8) +
+                       " cumulative=" + shares(cumulative) + " average=" + fmt(average, 8));
         automation.stats().fill(r.side == "BUY", count, px, r.symbol, autom::localStamp(time(nullptr)));
         r.counted = int(cumulative);
         r.countedValue = value;
@@ -234,7 +234,7 @@ struct Engine : Market {
     }
     QuoteReport quotes;
     string report(uint64_t now = 0) const {
-        string r = "stonker 0.13.11 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
+        string r = "stonker 0.14.0 / API v" + to_string(protocol) + (live ? " / live" : " / paper") +
                    " / " + symbol + " conId=" + to_string(con) + " SMART USD";
         r += "\r\nClock: " + broker.label(now ? now : broker.sampled) + " RTT=" + to_string(broker.rtt) +
              "ms";
@@ -288,7 +288,7 @@ struct Engine : Market {
         quotes.attemptStart = now;
         quotes.firstBook = quotes.unconfirmedLogged = false;
         stonkerLog.add("Subscribe " + symbol + " conId=" + to_string(con) + " req=" + to_string(feed) +
-                     " SMART requestedType=3 retry=" + to_string(quotes.retries));
+                       " SMART requestedType=3 retry=" + to_string(quotes.retries));
         send(59, i(1, 3));
         halts.watch(feed, con, symbol);
         send(1, i(1, feed) + s(2, stock(symbol, "SMART", con)));
@@ -509,8 +509,8 @@ struct Engine : Market {
         r.route = route;
         rows.push_back(r);
         stonkerLog.add("Submit id=" + to_string(r.id) + " " + r.side + " " + shares(r.qty) + " " +
-                     r.symbol + " limit=" + price(r.limit) + " route=" + route +
-                     (t.manual ? " manual" : " auto") + " " + target.feedLabel());
+                       r.symbol + " limit=" + price(r.limit) + " route=" + route +
+                       (t.manual ? " manual" : " auto") + " " + target.feedLabel());
         actionEvent(r, "submit");
         send(3, wire::limit(client, r.id, account, wire::stock(r.symbol, route, r.con), r.side, t.qty,
                             t.px));
@@ -603,7 +603,7 @@ struct Engine : Market {
                 if (id == 58) {
                     p.setType(m.n(2));
                     stonkerLog.add("Portfolio feed " + p.symbol + " req=" + to_string(req) + " " +
-                                 p.feedLabel());
+                                   p.feedLabel());
                 }
                 if (id == 1)
                     p.applyTick(m.n(2), m.real(3), now);
@@ -618,12 +618,14 @@ struct Engine : Market {
             Msg sample(data);
             if (broker.accept(id, sample.ints[1], now))
                 stonkerLog.add("Clock sync: " + broker.label(now) + " RTT=" + to_string(broker.rtt) +
-                             "ms");
+                               "ms");
             else
                 stonkerLog.add("Clock: ignored invalid, late or inconsistent reply");
             return;
         }
         Msg m(data);
+        if (historyReply && historyReply(id, m.n(1), data))
+            return;
         if (capture)
             capture(id, m.n(1), data, m, now);
         if (halts.receive(*this, id, m.n(1), m, now))
@@ -723,8 +725,8 @@ struct Engine : Market {
         }
         if (id == 52 && req > 0 && req == lookup) {
             stonkerLog.add("Contract " + symbol + " req=" + to_string(req) +
-                         " matches=" + to_string(matches) + " conId=" + to_string(con) +
-                         " tick=" + fmt(tick, 6) + " venues=" + venues);
+                           " matches=" + to_string(matches) + " conId=" + to_string(con) +
+                           " tick=" + fmt(tick, 6) + " venues=" + venues);
             lookup = -1;
             if (matches != 1 || con <= 0) {
                 con = 0;
@@ -776,7 +778,7 @@ struct Engine : Market {
             auto before = feedLabel();
             marketType(m.n(2));
             stonkerLog.add("Type callback " + before + " -> " + streamInfo() +
-                         " elapsedMs=" + to_string(now - quotes.attemptStart));
+                           " elapsedMs=" + to_string(now - quotes.attemptStart));
         }
         if (id == 2 && subscribed && req > 0 && req == feed)
             applySize(m, now);
@@ -795,14 +797,14 @@ struct Engine : Market {
             if (book() && !quotes.firstBook) {
                 quotes.firstBook = true;
                 stonkerLog.add("First book " + streamInfo() +
-                             " elapsedMs=" + to_string(now - quotes.attemptStart));
+                               " elapsedMs=" + to_string(now - quotes.attemptStart));
             }
         }
         if (id == 4) {
             int code = m.n(3);
             if ((code != 2104 || !marketFarmSeen) && (code != 2106 || !historyFarmSeen))
                 stonkerLog.add("IB code=" + to_string(code) + " req=" + to_string(req) +
-                             (req == feed && subscribed ? " " + symbol : ""));
+                               (req == feed && subscribed ? " " + symbol : ""));
             if (req > 0 && (code == 354 || code == 10089 || code == 10168 || code == 10186 ||
                             code == 10197 || code == 300 || code == 101)) {
                 if (req == feed) {
@@ -925,7 +927,7 @@ struct Engine : Market {
                 r->perm = perm;
             if (filled != r->filled)
                 stonkerLog.add("Fill " + r->symbol + " id=" + to_string(r->id) +
-                             " cumulative=" + shares(filled));
+                               " cumulative=" + shares(filled));
             r->filled = filled;
             r->avg = x.real(13, r->avg);
             automationFill(*r, filled, x.real(13));

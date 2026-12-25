@@ -36,8 +36,13 @@ void StonkerWindow::save() {
         write("global", to_string(p.global));
     }
     saveIni("presetVersion", "2");
+    for (int j = 0; j < 3; ++j)
+        saveIni("appKey" + to_string(j), shortcuts[j]);
 }
 void StonkerWindow::readPresets() {
+    for (int j = 0; j < 3; ++j)
+        shortcuts[j] = readIni("appKey" + to_string(j), shortcuts[j]);
+    draftKeys = shortcuts;
     bool legacy =
         readIni("presetVersion", "").empty() &&
         (!readIni("slot0.units", "").empty() || !readIni("6", "").empty() || !readIni("3", "").empty());
@@ -59,7 +64,7 @@ void StonkerWindow::readPresets() {
         p.cents = read("cents", p.cents);
         p.route = read("route", "");
         p.shortcut = read("shortcut", p.shortcut);
-        if (p.shortcut == "NONE" || p.shortcut == "F5" || p.shortcut == "F6" || p.shortcut == "F7")
+        if (p.shortcut == "NONE")
             p.shortcut = "";
         p.global = read("global", to_string(p.global)) == "1";
         if (!p.check().empty()) {
@@ -141,6 +146,19 @@ string StonkerWindow::keyName(int key, UINT mods) {
     return "";
 }
 bool StonkerWindow::installKeys() {
+    Key pending[3]{};
+    for (int j = 0; j < 3; ++j) {
+        auto k = pending[j] = parse(draftKeys[j]);
+        if (!k.key || (k.key == VK_F4 && (k.mods & MOD_ALT))) {
+            note = "Invalid app shortcut. Click the binding to change it.";
+            return false;
+        }
+        for (int a = 0; a < j; ++a)
+            if (pending[a].key == k.key && pending[a].mods == k.mods) {
+                note = draftKeys[j] + " is assigned twice. Choose another shortcut.";
+                return false;
+            }
+    }
     for (int j = 0; j < N; j++) {
         auto &p = draft[j];
         keys[j] = {};
@@ -154,8 +172,7 @@ bool StonkerWindow::installKeys() {
         if (p.shortcut.empty())
             continue;
         Key k = parse(p.shortcut);
-        if (!k.key || (k.key == VK_F4 && (k.mods & MOD_ALT)) ||
-            ((k.key == VK_F5 || k.key == VK_F6 || k.key == VK_F7) && !k.mods)) {
+        if (!k.key || (k.key == VK_F4 && (k.mods & MOD_ALT))) {
             note = "Invalid shortcut in slot " + to_string(j + 1);
             return false;
         }
@@ -164,8 +181,15 @@ bool StonkerWindow::installKeys() {
                 note = "Shortcut shared by slots " + to_string(a + 1) + " and " + to_string(j + 1);
                 return false;
             }
+        for (auto a : pending)
+            if (a.key == k.key && a.mods == k.mods) {
+                note =
+                    p.shortcut + " conflicts with slot " + to_string(j + 1) + ". Change one shortcut.";
+                return false;
+            }
         keys[j] = k;
     }
+    copy(begin(pending), end(pending), appKeys);
     return true;
 }
 
@@ -240,6 +264,7 @@ void StonkerWindow::showPage(bool config) {
         tab = GeneralTab;
         put(7, "");
         draft = presets;
+        draftKeys = shortcuts;
         selectSlot(selected);
     } else {
         relayout();
@@ -334,7 +359,14 @@ void StonkerWindow::config() {
         button(78, pad + col - 96, 412, 86, 30,
                pendingPrefs.timeout ? to_string(pendingPrefs.timeout) + " sec   v" : "Never   v", blue);
     } else {
-        label(pad, 104, W - 2 * pad - 152, 30, "Select a preset to edit.", muted, 0);
+        const string names[] = {"Arm", "Auto", "Ticker"};
+        int span = (W - 2 * pad - 152) / 3;
+        for (int j = 0; j < 3; ++j) {
+            bool listen = capturing && captureApp == j;
+            button(85 + j, pad + j * span, 104, span - 5, 30,
+                   listen ? "Press keys..." : names[j] + "  /  " + draftKeys[j], listen ? gold : white,
+                   field, 0);
+        }
         button(68, W - pad - 144, 104, 144, 30, "Restore defaults", blue, field, 0);
         box(pad, 142, W - pad * 2, 1, line);
         label(pad, 145, s - pad, 23, "PRESETS   /   " + to_string(selected + 1) + " of " + to_string(N),
@@ -394,19 +426,19 @@ void StonkerWindow::config() {
         } else {
             label(s, 225, r, 30, p.kind == Disabled ? "Choose an action above." : p.title(), white, 2);
             label(s, 259, r, 30,
-                  p.kind == CancelTicker  ? "Only stonker orders for this ticker."
+                  p.kind == CancelTicker    ? "Only stonker orders for this ticker."
                   : p.kind == CancelStonker ? "All working stonker orders across tickers."
-                  : p.kind == Disarm      ? "Stops new orders. Leaves working orders open."
-                                          : "Choose a slot to add an action.",
+                  : p.kind == Disarm        ? "Stops new orders. Leaves working orders open."
+                                            : "Choose a slot to add an action.",
                   muted, 0);
         }
         if (p.kind != Disabled) {
             label(s, 405, r, 22, "Shortcut   /   Click to record", muted, 0);
             button(57, s, 429, r - 153, 38,
-                   capturing            ? "Press keys..."
-                   : p.shortcut.empty() ? "Set shortcut"
-                                        : p.shortcut,
-                   capturing ? gold : white, field, 0);
+                   capturing && captureApp < 0 ? "Press keys..."
+                   : p.shortcut.empty()        ? "Set shortcut"
+                                               : p.shortcut,
+                   capturing && captureApp < 0 ? gold : white, field, 0);
             button(58, s + r - 146, 429, 50, 38, "Clear", muted, field, 0);
             button(59, s + r - 89, 429, 89, 38, p.global ? "Global" : "In app", p.global ? gold : blue,
                    field, 0);

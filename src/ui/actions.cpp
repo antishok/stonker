@@ -50,14 +50,24 @@ void StonkerWindow::action(int id) {
         return;
     }
     capturing = false;
+    captureApp = -1;
+    if (settings && tab == HotkeysTab && id >= 85 && id <= 87) {
+        captureApp = id - 85;
+        capturing = true;
+        SetFocus(win);
+        note = "Press the new shortcut or Esc to cancel.";
+        repaint();
+        return;
+    }
     note = "";
     repaint();
     if (id == 1 || id == 2)
         startup.cancel();
     if (settings && tab == HotkeysTab && id == 68) {
         draft = defaults();
+        draftKeys = {"F5", "F6", "F1"};
         selectSlot(0);
-        note = "Default presets loaded. Save to apply or Close to discard.";
+        note = "Default shortcuts and presets loaded. Save to apply or Close to discard.";
         return;
     }
     if (settings && tab == AdvancedTab && id >= 90 && id <= 99) {
@@ -114,7 +124,7 @@ void StonkerWindow::action(int id) {
     }
     if (id < -1) {
         if (!armed()) {
-            note = "Arm with F5 before closing a position.";
+            note = "Arm the ticket before closing a position.";
             return;
         }
         if (pressedPosition.id != -(id + 1) || pressedPosition.session != view.session ||
@@ -268,6 +278,7 @@ void StonkerWindow::action(int id) {
         prefs = pendingPrefs;
         applyWindowPrefs();
         presets = draft;
+        shortcuts = draftKeys;
         savedRoute = routeChoice;
         savedGateway = gateway;
         saveIni(portKey(), to_string(port()));
@@ -280,6 +291,7 @@ void StonkerWindow::action(int id) {
         put(9, priorAccount);
         routeChoice = savedRoute;
         draft = presets;
+        draftKeys = shortcuts;
         if (installKeys())
             showPage(false);
     } else if (id == 61)

@@ -117,7 +117,7 @@ class Writer {
   public:
     atomic<bool> opened{false}, failed{false}, overflow{false}, finished{false};
     string folder;
-    Writer(fs::path root, string metadata, int64_t startUs) {
+    Writer(fs::path root, string metadata, int64_t startUs, string suffix = {}) {
         origin = micros();
         epoch = startUs;
         time_t t = epoch / 1000000;
@@ -129,11 +129,12 @@ class Writer {
 #endif
         char b[32]{};
         strftime(b, sizeof b, "%Y-%m-%d_%H%M%S", &utc);
-        folder = string(b) + "Z_" + to_string(epoch % 1000000);
+        folder = string(b) + "Z_" + to_string(epoch % 1000000) + suffix;
         worker = thread(&Writer::run, this, root, metadata);
     }
     void changeSymbols(const string &names) { push(-2, "", "", names); }
-    void push(int id, const string &sym, const string &source, const string &payload) {
+    void push(int id, const string &sym, const string &source, const string &payload,
+              int64_t atUs = -1) {
         if (overflow || failed)
             return;
         lock_guard<mutex> lock(guard);
@@ -144,7 +145,7 @@ class Writer {
             return;
         }
         bytes += payload.size();
-        queue.push_back({micros() - origin, id, sym, source, payload});
+        queue.push_back({atUs < 0 ? micros() - origin : atUs, id, sym, source, payload});
         if (queue.size() == 512)
             wake.notify_one();
     }

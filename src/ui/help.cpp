@@ -35,12 +35,12 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
             case 4:
                 return "Set profit taking, trailing stops and time-based exits.";
             case 5:
-                return e.automation.exposed ? "Request cancellation of any unfilled buy. stonker keeps "
-                                              "managing filled shares."
-                       : e.automation.active
-                           ? "Stop watching this setup without entering a trade."
-                           : "Watch the loaded ticker for one long entry using the saved settings. F6 "
-                             "works independently of manual arming.";
+                return e.automation.exposed  ? "Request cancellation of any unfilled buy. stonker keeps "
+                                               "managing filled shares."
+                       : e.automation.active ? "Stop watching this setup without entering a trade."
+                                             : "Watch the loaded ticker for one long entry using the "
+                                               "saved settings. Automation "
+                                               "works independently of manual arming.";
             case 6:
                 return "Skip waiting for the breakout. Pullback, filters, fresh quotes, price limits "
                        "and risk checks still apply.";
@@ -60,8 +60,9 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
         if (!autoTab && x >= 16 && x < autoWidth - 16) {
             auto &d = e.automation;
             if (x < 180 && y >= 60 && y < 96)
-                return d.active ? "Stop automation before changing the ticker."
-                                : "Type a ticker and press Enter to load it in both windows. Esc cancels.";
+                return d.active
+                           ? "Stop automation before changing the ticker."
+                           : "Type a ticker and press Enter to load it in both windows. Esc cancels.";
             if (y >= 110 && y < 143)
                 return d.status;
             if (y >= 149 && y < 174)
@@ -74,15 +75,18 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
                 return "Still watching. Entry needs recent bid, ask and Last updates. Check Max quote "
                        "age on Risk. Last trades must also be within two seconds of broker time.";
             if (y >= 207 && y < 232 && !d.plan.empty())
-                return "Preview only. Trigger is the breakout price. Limit is the most stonker can pay. Estimated risk "
+                return "Preview only. Trigger is the breakout price. Limit is the most stonker can pay. "
+                       "Estimated risk "
                        "includes the exit allowance.";
             if (y >= 235 && y < 260 && !d.position.empty())
                 return "Current R measures the bid's gain or loss from the average fill in units of the "
                        "original risk per share.";
             if (y >= 275 && y < 383)
-                return "Automation only, across tickers and F6 starts in this mode since connecting. "
+                return "Automation only, across tickers and monitoring sessions in this mode since "
+                       "connecting. "
                        "Session P&L adds realized gains and losses to the open position at the bid. "
-                       "Gross return divides P&L by the cost of all shares bought in that trade or session. Fees excluded.";
+                       "Gross return divides P&L by the cost of all shares bought in that trade or "
+                       "session. Fees excluded.";
             if (y >= logY && y < logY + logRows * 25 && x < autoWidth - 36) {
                 const auto &log = currentLog();
                 auto row = log.top(logAnchor(), logRows) + (y - logY) / 25;
@@ -197,7 +201,8 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
     if (id == 58)
         return "Remove only the shortcut. The action remains available as a button.";
     if (id == 59)
-        return "Global works while another app has focus or stonker is minimized. In app requires stonker "
+        return "Global works while another app has focus or stonker is minimized. In app requires "
+               "stonker "
                "focus. Manual trading still requires arming.";
     if (x < split || x >= W - pad || y < l.editorTop || y >= l.editorBottom())
         return {};
@@ -217,7 +222,7 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
         return kind[p.kind];
     }
     if (y >= 405 && y < 467 && p.kind != Disabled)
-        return "Click to capture a shortcut. Esc cancels. Bare F5, F6 and F7 are reserved.";
+        return "Click to capture a shortcut. Esc cancels. Each shortcut must be unique.";
     if (p.kind > Trim)
         return {};
     if (y >= 209 && y < 271) {

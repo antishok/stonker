@@ -22,7 +22,7 @@ void StonkerWindow::label(int x, int y, int w, int h, string str, COLORREF c, in
               DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | align);
 }
 void StonkerWindow::button(int id, int x, int y, int w, int h, string str, COLORREF c, COLORREF fill,
-                         int font) {
+                           int font) {
     hits.push_back({{x, y, x + w, y + h}, id});
     if (id == hover)
         fill = RGB(min(255, GetRValue(fill) + 15), min(255, GetGValue(fill) + 15),
@@ -55,7 +55,7 @@ void StonkerWindow::ticket() {
     bool compact = W < 760;
     bool liveBook = e.liveBook();
     box(pad, 56, width, 96, panel, 14);
-    label(pad + 10, 59, l.symbolW(), 23, "TICKER   /   F7", muted, 0);
+    label(pad + 10, 59, l.symbolW(), 23, "TICKER   /   " + shortcuts[2], muted, 0);
     label(pad + 10, 125, l.symbolW(), 23,
           e.symbol.empty() ? "No symbol" : e.symbol + "  /  " + routeChoice, blue, 0);
     int start = pad + l.symbolW() + 16;
@@ -369,8 +369,9 @@ void StonkerWindow::paint() {
         config();
     } else {
         button(1, W - 320, 11, 100, 36, view.connected ? "Disconnect" : "Connect", blue);
-        button(2, W - 212, 11, 100, 36, armed() ? "ARMED  F5" : "Arm  F5", armed() ? bg : gold,
-               armed() ? (live ? red : mint) : field);
+        button(2, W - 212, 11, 100, 36,
+               string(armed() ? "ARMED" : "Arm") + (shortcuts[0].size() <= 3 ? "  " + shortcuts[0] : ""),
+               armed() ? bg : gold, armed() ? (live ? red : mint) : field);
         button(3, W - 104, 11, 90, 36, "Settings");
         ticket();
     }
@@ -379,8 +380,8 @@ void StonkerWindow::paint() {
     if (stonkerLog.failed && note.empty() && !settings && !view.connected)
         status = "Cannot write stonker.log. " + status;
     const bool keyReport = !settings && note.empty() && !e.keyReport.empty() &&
-        e.keyRevision == service.channel.revision.load() && GetTickCount64() - e.keyTime < 3500 &&
-        e.notice.rfind("IB ", 0) != 0;
+                           e.keyRevision == service.channel.revision.load() &&
+                           GetTickCount64() - e.keyTime < 3500 && e.notice.rfind("IB ", 0) != 0;
     const bool autoReport = !settings && note.empty() && (e.automation.active || e.automation.alarm);
     if (autoReport)
         status = e.automation.status;
@@ -389,8 +390,8 @@ void StonkerWindow::paint() {
 
     // Record the underlying status even while a hover preview covers it.
     rememberStatus(status);
-    const bool canPreview = !settings && !autoReport && !keyReport && note.empty() &&
-                            e.notice.rfind("IB ", 0) != 0;
+    const bool canPreview =
+        !settings && !autoReport && !keyReport && note.empty() && e.notice.rfind("IB ", 0) != 0;
     if (canPreview && hover < -1 && displayed.count(hover)) {
         auto &p = displayed.at(hover);
         if (e.portfolio.count(p.id)) {
@@ -442,9 +443,10 @@ void StonkerWindow::paint() {
                field, 0);
         auto &a = e.automation;
         button(81, W - 275, H - 35, 125, 30,
-               a.alarm    ? "AUTO !"
-               : a.active ? (a.shadow ? "SHADOW" : "AUTO ON")
-                          : "Auto  /  F6",
+               a.alarm                    ? "AUTO !"
+               : a.active                 ? (a.shadow ? "SHADOW" : "AUTO ON")
+               : shortcuts[1].size() <= 3 ? "Auto  /  " + shortcuts[1]
+                                          : "Auto",
                a.alarm    ? red
                : a.active ? mint
                           : blue,

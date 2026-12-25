@@ -82,8 +82,8 @@ void StonkerWindow::refresh() {
 
 void StonkerWindow::init() {
     // Load the exact header size independently of the shared tray and window icons.
-    headerIcon = (HICON)LoadImageA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(101),
-                                  IMAGE_ICON, 40, 40, 0);
+    headerIcon =
+        (HICON)LoadImageA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(101), IMAGE_ICON, 40, 40, 0);
     int sizes[] = {14, 16, 18, 23, 29, 15};
     for (int j = 0; j < 6; j++)
         fonts[j] =
@@ -422,6 +422,10 @@ LRESULT StonkerWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             break;
         case WM_DESTROY:
+            if (autoWin)
+                DestroyWindow(autoWin);
+            if (recWin)
+                DestroyWindow(recWin);
             service.shutdown();
             stonkerLog.add("stonker exit");
             stonkerLog.stop();
@@ -429,7 +433,8 @@ LRESULT StonkerWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
 
             Shell_NotifyIconA(NIM_DELETE, &tray);
 
-            if (headerIcon) DestroyIcon(headerIcon);
+            if (headerIcon)
+                DestroyIcon(headerIcon);
             for (auto f : fonts)
                 DeleteObject(f);
             DeleteObject(editBrush);
@@ -455,7 +460,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     wchar_t exe[32768]{};
     if (GetModuleFileNameW(nullptr, exe, 32768))
         stonkerLog.start(std::filesystem::path(exe).parent_path() / L"stonker.log");
-    stonkerLog.add("stonker 0.13.11 started");
+    stonkerLog.add("stonker 0.14.0 started");
     try {
         service.start();
     } catch (...) {
@@ -482,7 +487,7 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
     RECT r{0, 0, W, H};
     AdjustWindowRect(&r, style, FALSE);
     HWND h =
-        CreateWindowA(wc.lpszClassName, "stonker 0.13.11   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowA(wc.lpszClassName, "stonker 0.14.0   /   IBKR", style, CW_USEDEFAULT, CW_USEDEFAULT,
                       r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
     if (!h) {
         service.shutdown();
@@ -539,8 +544,9 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
             continue;
         }
         // Bound shortcuts have already consumed their keydown before character translation.
-        if (msg.message == WM_CHAR && (msg.hwnd == win ||
-            (autoWin && !autoTab && (msg.hwnd == autoWin || IsChild(autoWin, msg.hwnd))))) {
+        if (msg.message == WM_CHAR &&
+            (msg.hwnd == win ||
+             (autoWin && !autoTab && (msg.hwnd == autoWin || IsChild(autoWin, msg.hwnd))))) {
             HWND focused = GetFocus();
             bool main = msg.hwnd == win;
             bool modified = GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0 ||
@@ -560,18 +566,27 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
             }
         }
         if (autoWin && (msg.hwnd == autoWin || IsChild(autoWin, msg.hwnd))) {
-            if (msg.message == WM_KEYDOWN && !autoTab &&
-                (msg.hwnd == autoTicker || autoEditing) &&
+            if (msg.message == WM_KEYDOWN && !autoTab && (msg.hwnd == autoTicker || autoEditing) &&
                 (msg.wParam == VK_RETURN || msg.wParam == VK_ESCAPE)) {
                 if (!(msg.lParam & (1LL << 30)))
                     finishAutoTicker(msg.wParam == VK_RETURN);
                 continue;
             }
-            if (msg.message == WM_KEYDOWN && msg.wParam == VK_F6 &&
-                !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_SHIFT) & 0x8000) &&
-                !(msg.lParam & (1LL << 30))) {
-                autoToggle();
-                continue;
+            if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) {
+                int a = appAction(UINT(msg.wParam), (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
+                                                        (GetKeyState(VK_SHIFT) < 0 ? MOD_SHIFT : 0) |
+                                                        (GetKeyState(VK_MENU) < 0 ? MOD_ALT : 0));
+                if (a == 1 || (a == 2 && !autoTab)) {
+                    if (!(msg.lParam & (1LL << 30))) {
+                        if (a == 1)
+                            autoToggle();
+                        else if (IsWindowEnabled(autoTicker)) {
+                            SetFocus(autoTicker);
+                            SendMessage(autoTicker, EM_SETSEL, 0, -1);
+                        }
+                    }
+                    continue;
+                }
             }
             if (msg.hwnd == autoTicker && msg.message == WM_LBUTTONUP && !autoEditing) {
                 DispatchMessageA(&msg);
@@ -679,11 +694,13 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
                     note = "";
                 } else {
                     auto name = keyName(key, mods);
-                    if (name.empty() || ((key == VK_F5 || key == VK_F6 || key == VK_F7) && !mods) ||
-                        (key == VK_F4 && (mods & MOD_ALT)))
+                    if (name.empty() || (key == VK_F4 && (mods & MOD_ALT)))
                         note = "Reserved or unsupported shortcut. Try again or press Esc.";
                     else {
-                        draft[selected].shortcut = name;
+                        if (captureApp >= 0)
+                            draftKeys[captureApp] = name;
+                        else
+                            draft[selected].shortcut = name;
                         capturing = false;
                         note = "";
                     }
@@ -698,16 +715,15 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
                 for (int j = 0; j < N; j++)
                     if (keys[j].key == UINT(key) && keys[j].mods == mods)
                         shortcut = true;
-            if ((key == VK_F5 && !mods && !settings) ||
-                ((key == VK_F6 || key == VK_F7) && !mods && !settings && !shortcut) ||
-                key == VK_RETURN || key == VK_TAB || key == VK_ESCAPE || shortcut) {
+            int app = appAction(key, mods);
+            if (app >= 0 || key == VK_RETURN || key == VK_TAB || key == VK_ESCAPE || shortcut) {
                 if (!(msg.lParam & (1LL << 30))) {
                     try {
-                        if (key == VK_F5 && !mods)
+                        if (app == 0)
                             action(2);
-                        else if (key == VK_F6 && !shortcut)
+                        else if (app == 1)
                             autoToggle();
-                        else if (key == VK_F7 && !shortcut)
+                        else if (app == 2)
                             focus(0);
                         else
                             keypress(key);
