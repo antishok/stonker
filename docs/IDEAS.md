@@ -1,0 +1,71 @@
+# Feature ideas and replay findings
+
+Use this page to decide what to try next and which experiments are worth repeating. [Automation](AUTOMATION.md) describes current behavior. [Recording](RECORDING.md) explains how to capture a session.
+
+When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
+
+## Open ideas
+
+| Idea | Status | Next test |
+|---|---|---|
+| Detect late entries into exhausted breakouts | Next experiment | Compare early and late pullbacks in the same run. On EZGO, entries near $2.75 and $3.89 repeatedly lost money. Check whether the rule also blocks early winners on other symbols. Use only information available before entry. |
+| Explain position size in the Monitor | Proposed | Show the risk, share and value limits, the binding constraint, requested shares and actual fill. Compare with the existing audit fields `byRisk`, `byShares`, `byValue`, `limitedBy` and `chosen`. Test partial fills and a nearly exhausted daily budget. |
+| Position scale in Automation → Risk | Deferred | Preview effective risk, share and value caps from a single multiplier. Keep the daily loss cap independent. Revisit if multiple caps regularly bind. |
+| In-app replay and settings comparison | Proposed | Replay one complete automatic recording offline and match its decisions before comparing settings. Show missed fills and timing sensitivity. Validate displayed size against paper executions. |
+| Red candles that make higher highs | Untested | Check whether a meaningful retracement should count as a pullback even when the candle makes a higher high. |
+| Reversal volume and MACD | Untested together | Compare volume over equal elapsed intervals, then isolate the MACD filter. Include failed breakouts and longer consolidations. |
+
+## December 2026 replay results
+
+### Test conditions
+
+The main comparison used stonker 0.14.16 logic in a separate offline harness. It covered DDC, EHGO, EZGO, GNLN, HIHO, NRSN, PMAX, SEAT, SVRE and TRUG. The harness and market data are outside this repository.
+
+The reference profile used five-second entry candles, a 5% minimum run over 60 seconds, 1% max chase, 1.5% max spread with a 1¢ exception, and **Chop filter → After a loss** at 30% over 12 changes. Fixed risk was $50 with 2,000-share and $3,000 caps. Shadow used displayed size, 180 ms delay and 0.5045¢ per share per side. The first sale took 50% at 1R, where R is the initial risk per share including estimated fees. The remainder used breakeven protection and a one-minute trail.
+
+IBKR historical timestamps resolve to seconds. The main comparison paired 21 variations from each of two timing models per recording, preserving order within each stream. The models varied the distribution of events inside each second. **42 timings still represent one price path per ticker.** Results below are simulated net USD after estimated fees. Combined results sum the ten per-recording means. They are sensitive to the two largest winners.
+
+### Exits — keep the reference profile
+
+The adaptive rule watched for a 20% surge within 30 seconds after entry. For the next 30 seconds after a qualifying surge, a weakening five-second candle and a break of the previous candle's low by both trade and bid could trigger a sale after the first trim.
+
+| Exit after the first sale | Combined net |
+|---|---:|
+| Existing one-minute trail | $1,172.69 |
+| Exit the remainder on the adaptive signal | $533.41 |
+| Sell another 10% of the original position, trail 40% | $1,044.34 |
+| Sell another 20%, trail 30% | $915.66 |
+| Sell another 30%, trail 20% | $785.61 |
+| Sell another 20% with a higher 30% surge threshold | $1,005.14 |
+
+The 50/20/30 split improved SEAT by $22.39 and EZGO by $11.57 on average. It cost $193.98 on SVRE and $91.64 on TRUG. Removing both runners changed the comparison from $275.78 to $304.38 in favor of the split. The worst individual replay stayed at −$125.23. A smaller second sale reduced the cost of exiting early. None of the tested splits beat the reference across all ten.
+
+Defer the second sale and adaptive stop. Stronger reversal confirmation and minimum holding times up to 60 seconds also cut into the larger winners. Revisit with fresh recordings that include both sustained runs and sharp reversals.
+
+### Entry filters and other exit tests
+
+These were separate comparisons with different timing samples. Compare each candidate with its own baseline.
+
+| Experiment | Finding and decision |
+|---|---|
+| Automation → Exit → Trailing candles, 1 minute to 5 seconds | EZGO improved from −$8.65 to +$52.91 over 102 timings. In a 21-timing comparison, SVRE fell from $532 to $110 and TRUG from $362 to $128. Keep 1 minute. |
+| Pause entries for 60 seconds after a loss | EZGO improved from −$8.65 to +$1.62 and its worst result improved from −$125.23 to −$69.06. SEAT missed profitable entries. Defer a global cooldown. |
+| Reject runs above 30% in the 60-second lookback | EZGO improved to +$10.77 from −$8.65. GNLN fell from +$46 to −$27 in the smaller cross-check. Investigate late entries separately. |
+| Automation → Filters → Max spread (%), 1.5 to 0.8 | Helped EZGO, but filtered out winners on TRUG and NRSN. Keep the wider reference setting. |
+| Automation → Filters → Chop filter | Setting the filter to Always hurt EZGO. Off and After a loss matched on EZGO. EHGO rarely filled under any mode. Keep After a loss and see the [earlier six-recording comparison](AUTOMATION.md#six-recording-check). |
+| Automation → Filters → Histogram rising, or Exit → First target (R) at 0.6 | Tested separately on EZGO. Both underperformed the 1R reference with Histogram rising off. No change. |
+| Automation → Exit → Sell at target (%) at 25 instead of 50 | Earlier 200 ms tests on HIHO and DDC showed no improvement. Repeat across a broader sample before changing the first trim. |
+| Simultaneous five-second and one-minute entries | Earlier shared-position tests with a 300-second minute-signal lookback hurt SEAT in all 21 timings. A 60-second lookback improved nine, but small early fills still blocked larger SVRE entries. Defer. |
+
+### Position sizing — explain the constraint first
+
+Across 853 simulated entries in the main comparison, risk determined the order size 813 times, the share cap 40 times and the dollar cap zero times. Displayed liquidity reduced 208 fills after sizing. These counts include repeated timings.
+
+| Automation → Risk → Risk budget ($) | Median shares requested | Median shares filled |
+|---|---:|---:|
+| $50 | 621 | 502 |
+| $60 | 745 | 600 |
+| $75 | 931 | 746 |
+| $100 | 1,242 | 885 |
+
+At $100, doubling the other caps to 4,000 shares and $6,000 left the median fill at 885. The worst single simulated trade went from −$76.70 at $50 to −$153.39 at $100. The budget estimates loss at the planned exit. A worse fill can exceed it. Prioritize the sizing explanation over a multiplier.

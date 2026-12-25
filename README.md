@@ -25,4 +25,4 @@ Sign in to TWS or IB Gateway on the same computer and [enable API access](docs/G
 
 ## Documentation
 
-[User guide](docs/GUIDE.md) · [Automation](docs/AUTOMATION.md) · [Market recording](docs/RECORDING.md) · [Changelog](CHANGELOG.md)
+[User guide](docs/GUIDE.md) · [Automation](docs/AUTOMATION.md) · [Market recording](docs/RECORDING.md) · [Feature ideas and replay findings](docs/IDEAS.md) · [Changelog](CHANGELOG.md)

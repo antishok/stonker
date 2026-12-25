@@ -189,12 +189,4 @@ Run tests/run.cmd with Zig 0.14.1. The automation tests include repeated histori
 
 The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. A future replay adapter can drive Strategy directly or feed simulated events and clocks to Controller with an in-memory transport.
 
-## Ideas to revisit after the next Shadow tests
-
-The December GNLN, TRUG and PMAX comparison used 5-second entries, 1% max chase, 1.5% max spread, a 1¢ exception, 10% max stop distance and a $50 risk budget for the wider profile. Compare the updated model on failed breakouts and longer consolidations too. Record actual displayed size and compare simulated fills with paper executions.
-
-- Defer simultaneous 5-second and 1-minute entries. In an offline test with a shared position and a 300-second run lookback on the minute signal, SEAT declined in all 21 timing comparisons. Small early fills on SVRE sometimes prevented larger entries. With a 60-second lookback SEAT improved in nine variants, but the SVRE issue remained.
-- Evaluate meaningful retracements in red candles that made higher highs.
-- Compare reversal volume over equal elapsed time and review the MACD filter.
-- Compare a 25% first trim with 50%, holding other settings constant.
-- Add in-app replay and settings comparisons, including sensitivity to ambiguous within-second tick ordering.
+See [feature ideas and replay findings](IDEAS.md) for proposed changes, previous experiments and follow-up tests.
