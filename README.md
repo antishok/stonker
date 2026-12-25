@@ -1,4 +1,4 @@
-# stonker
+# <img src="resources/stonker.png" width="48" height="48" align="absmiddle" alt=""> stonker
 
 A keyboard-first trading app for Windows, built in C++ with Win32. It connects to Interactive Brokers through Trader Workstation (TWS) or IB Gateway.
 
@@ -19,10 +19,10 @@ On 64-bit Windows, add [Zig 0.14.1](https://ziglang.org/download/) to your `PATH
 .\stonker.exe
 ```
 
-Sign in to TWS or IB Gateway on the same computer and [enable API access](GUIDE.md#first-run). stonker starts in Paper mode. Press **F1**, type a ticker and hit **Enter**.
+Sign in to TWS or IB Gateway on the same computer and [enable API access](docs/GUIDE.md#first-run). stonker starts in Paper mode. Press **F1**, type a ticker and hit **Enter**.
 
 **Shadow mode applies only to automation.** Manual orders go to the connected account. Automated stops run locally and require stonker to stay connected.
 
 ## Documentation
 
-[User guide](GUIDE.md) · [Automation](AUTOMATION.md) · [Market recording](RECORDING.md) · [Changelog](CHANGELOG.md)
+[User guide](docs/GUIDE.md) · [Automation](docs/AUTOMATION.md) · [Market recording](docs/RECORDING.md) · [Changelog](CHANGELOG.md)

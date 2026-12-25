@@ -2,7 +2,7 @@
 
 ## Changes in 0.14.16
 
-Every successful automation Start records the monitored ticker under Recordings, even if no entry occurs. See [recording details](RECORDING.md). Switching the main ticket or starting a separate manual recording leaves that session intact. The Monitor ticker now shares the main ticket's recent-symbol dropdown, inline completion, mouse selection and keyboard navigation. Keep your existing stonker.ini.
+Every successful automation Start records the monitored ticker under Recordings, even if no entry occurs. See [recording details](docs/RECORDING.md). Switching the main ticket or starting a separate manual recording leaves that session intact. The Monitor ticker now shares the main ticket's recent-symbol dropdown, inline completion, mouse selection and keyboard navigation. Keep your existing stonker.ini.
 
 ## Changes in 0.14.15
 
@@ -18,11 +18,11 @@ Keep the existing stonker.ini beside the executable. This release preserves sett
 
 ## Changes in 0.14.13
 
-Automation → Filters adds an optional chop filter. Choose After a loss to check the direction of recent price movement before re-entering, or Always to check every setup. Off keeps existing behavior. See [automation details](AUTOMATION.md) for examples and replay results. Keep your current stonker.ini.
+Automation → Filters adds an optional chop filter. Choose After a loss to check the direction of recent price movement before re-entering, or Always to check every setup. Off keeps existing behavior. See [automation details](docs/AUTOMATION.md) for examples and replay results. Keep your current stonker.ini.
 
 ## Changes in 0.14.12
 
-Automation → Exit → Trailing candles controls the previous low used after taking profit. The default follows the entry interval. Automation → Shadow → Shadow fills now defaults to delayed, size-limited simulation with a 100 ms delay and zero extra slippage. The instant model remains available. See [automation details](AUTOMATION.md).
+Automation → Exit → Trailing candles controls the previous low used after taking profit. The default follows the entry interval. Automation → Shadow → Shadow fills now defaults to delayed, size-limited simulation with a 100 ms delay and zero extra slippage. The instant model remains available. See [automation details](docs/AUTOMATION.md).
 
 Keep the existing stonker.ini beside the new executable. The update ships without a replacement settings file.
 
@@ -30,7 +30,7 @@ Keep the existing stonker.ini beside the new executable. The update ships withou
 
 Orders shows IBKR fees per order and **Day fees** for all available USD stock executions on the connected account, including orders hidden by a history filter. Each execution ID counts once. A later fee update replaces the earlier amount. In compact rows the fee follows average fill. Three dots indicate missing reports and a + after the daily total indicates incomplete coverage. The total depends on execution history available from TWS. Non-USD fees are not converted.
 
-Automation → Risk includes a fee estimate per side and an optional per-order minimum. All automation modes use estimates for sizing, targets and breakeven. Shadow uses simulated fees and Paper/Live use reported fees for net results. See [automation details](AUTOMATION.md).
+Automation → Risk includes a fee estimate per side and an optional per-order minimum. All automation modes use estimates for sizing, targets and breakeven. Shadow uses simulated fees and Paper/Live use reported fees for net results. See [automation details](docs/AUTOMATION.md).
 
 ## Changes in 0.14.10
 
@@ -66,7 +66,7 @@ Automation tooltips now appear and disappear independently of the main ticket to
 
 ## Previous changes
 
-Open **Record** and click the **Historical download** heading to fetch past trades and quotes from TWS or Gateway. Enter a ticker, trading date and completed interval in New York time. See [RECORDING.md](RECORDING.md) for timing and replay limitations.
+Open **Record** and click the **Historical download** heading to fetch past trades and quotes from TWS or Gateway. Enter a ticker, trading date and completed interval in New York time. See [RECORDING.md](docs/RECORDING.md) for timing and replay limitations.
 
 Click any of the three bindings at the top of **Settings → Hotkeys**, press a new combination, then save. Arm defaults to F5, Automation to F6 and Ticker to F1. These shortcuts work locally. Automation and Ticker also work in the automation monitor. Existing preset conflicts must be resolved before saving. Restore defaults resets the three bindings and the trading presets.
 
@@ -78,7 +78,7 @@ Start typing in the main window or Automation Monitor to replace the shared tick
 
 ## Automation in 0.13.10
 
-The Monitor shows gross trade and session returns. Executions includes the full trade return on each closing sale. Entry and Risk now offer independent Cents and % selectors for the four price buffers. Existing values stay in cents. The automation log includes the settings, sizing calculation, fills, targets and exit reasons. See [Automation](AUTOMATION.md) for examples.
+The Monitor shows gross trade and session returns. Executions includes the full trade return on each closing sale. Entry and Risk now offer independent Cents and % selectors for the four price buffers. Existing values stay in cents. The automation log includes the settings, sizing calculation, fills, targets and exit reasons. See [Automation](docs/AUTOMATION.md) for examples.
 
 ## Earlier automation updates
 
@@ -86,7 +86,7 @@ The monitor now counts live bid and ask size updates toward quote freshness for 
 
 Enlarge the automation window to see more rows in Decisions or Executions. The monitor now tracks position, realized and unrealized P&L, total P&L and closed trade outcomes per mode across monitoring sessions on the current connection.
 
-The watch timer defaults to off in every mode. Existing 120-second settings migrate to off. Set a positive timeout in Entry to enable it. Monitor separates feed pauses, trade previews and simulated fills, with 500 scrollable decisions. See [AUTOMATION.md](AUTOMATION.md).
+The watch timer defaults to off in every mode. Existing 120-second settings migrate to off. Set a positive timeout in Entry to enable it. Monitor separates feed pauses, trade previews and simulated fills, with 500 scrollable decisions. See [AUTOMATION.md](docs/AUTOMATION.md).
 
 ## Upgrading to 0.13.4
 
