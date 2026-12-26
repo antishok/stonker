@@ -83,3 +83,17 @@ Keep the reference settings below. These 0.14.16 comparisons use the ten recordi
 | Above session VWAP and Above EMA 9 — both on | Either off or both off $1,172.69 | All 853 simulated fills matched the reference trade for trade. The sample provides no evidence either way. Test pullbacks reclaiming these levels from below. |
 
 MACD uses the 12- and 26-period EMAs of completed minute closes. Its signal is the nine-period EMA of MACD. A positive histogram means MACD exceeds the signal, even when both are negative. The HOD room check applies below the high known at the start of the entry candle. The half-dollar test measures from the buy limit to the next $0.50 increment above the last trade, including whole dollars.
+
+### Follow-up on FRSX, CRE and TWG — 26 December 2026
+
+Three separate 8 December recordings, using the 0.14.16 reference profile and 42 paired timings per ticker. These are additional checks outside the earlier ten-recording totals. Times are Eastern. Figures are mean simulated net USD for each recording.
+
+| Ticker | Reference | 300 ms delay and 1¢ slippage per side | Five-second trail | MACD above signal off |
+|---|---:|---:|---:|---:|
+| FRSX | −15.34 | −30.75 | +2.08 | −15.34 |
+| CRE | 0.00 | 0.00 | 0.00 | +32.40 |
+| TWG | +20.29 | +18.63 | +4.35 | +20.29 |
+
+- **Repeat entries.** FRSX took a losing entry at 07:42–07:43 in every timing. Counting only the first closed trade in each replay raised FRSX to +$14.72. The same calculation on the earlier ten recordings reduced combined net from $1,172.69 to $518.96, mainly on SVRE and SEAT. Keep continuous monitoring as the reference. For the late-entry experiment, separate repeat attempts at the same level from fresh runs.
+- **MACD and distance from the high.** CRE had no reference entries. Disabling the signal check admitted one profitable setup around 06:57, much earlier than the 09:05 move near $3.80. At that price the stock was about 12.2% below the $4.33 session high, outside the 10% maximum. Keep testing recoveries on fresh recordings before relaxing filters.
+- **Exits.** The faster trail helped FRSX but hurt TWG. All 42 reference TWG replays entered at $3.12 and finished positive. Keeping the one-minute trail remains the working choice.
