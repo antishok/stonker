@@ -118,3 +118,20 @@ An isolated 0.14.16 replay experiment used the reference settings including MACD
 | Block on 3 of 5 heavy red one-minute bars | 1,217.62 |
 
 The 3-of-5 rule changed only EZGO (+$24.04), FRSX (+$15.35) and TWG (+$0.60). Combined net improved from $835.70 to $884.31 at 300 ms delay and 1¢ slippage per side. Results were sensitive to the volume threshold. On SVRE alone, lowering 1.50× to 1.45× caught a 1.474× bar and cut average net from $570.65 to $12.59. Defining red by close below open instead also reversed the overall result ($1,163.22 at 1.50×). Treat these as exploratory comparisons. Record the qualifying bars, blocked winners and avoided losses on independent sessions before choosing a threshold.
+
+### Minimum run and repeat losses — 26 December 2026
+
+**Shadow candidate for 0.14.17.** In Automation → Entry, raise **Minimum run (%)** from 5 to 8 and keep **Run lookback (seconds)** at 60. Compare both on fresh sessions selected before seeing the outcome. The higher threshold aims to skip weaker moves. Keep the rest fixed for that comparison.
+
+The offline controller replay used 42 paired timings per recording, 5-second entry candles, $50 simulated risk, 3,000-share and $5,000 limits, displayed size and 180 ms delay. Each ticker started flat. Values are summed mean closed P&L in USD after modeled commissions. PEPG still held shares at the baseline cutoff in all timings. The 6–8% variants were flat at the end. The last eight uploads cover three earlier trading dates and were used to choose these settings, so they cannot independently validate the choice.
+
+| Minimum run | First 13 | Next 8 | All 21 | Excluding SVRE, TRUG and SEAT |
+|---|---:|---:|---:|---:|
+| 5% | 1,190.44 | −264.33 | 926.11 | −167.92 |
+| 6% | 1,193.39 | −141.09 | 1,052.30 | −40.59 |
+| 7% | 1,127.59 | −131.00 | 996.59 | −39.22 |
+| 8% | 1,190.26 | −131.00 | 1,059.26 | 12.83 |
+
+At 8%, average closed trades fell from 36.3 to 26.2 across the set. NCPL, NUWE and PEPG had no fills. HIHO, PXLW and SEAT worsened. Excluding PMAX reduced the improvement from $133.16 to $32.55. With 350 ms delay and 1¢ per side of slippage over eight paired timings, 5% returned $729.50 and 8% returned $910.74. All comparisons reuse the same 21 market paths.
+
+**Proposed experiment, no app change.** Stop opening new positions on the ticker after its first net losing trade in that recording. Truncating each simulated sequence at this point reduced the 5% total to $900.21 but raised the 8% total to $1,168.24. Waiting for two losses produced $996.31 and $1,112.08 respectively. Stopping after any first trade, including a winner, returned $480.86 and $681.19. Test the loss rule separately on fresh sessions and measure missed recoveries as well as avoided losses.
