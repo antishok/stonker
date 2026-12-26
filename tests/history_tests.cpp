@@ -158,6 +158,44 @@ int main() {
     auto summary = readFile(root / "Recordings" / dl.d.folder / "session.txt");
     assert(summary.find("quotes=70\n") != string::npos &&
            summary.find("ignore_size_only=1") != string::npos);
+    // Distinguish an explicit broker error from a successful but empty tick reply.
+    auto log = root / "history.log";
+    stonkerLog.start(log);
+    for (bool explicitError : {true, false}) {
+        now += 602000;
+        dl.start(r, root.string(), now);
+        reply(10, s(2, stock("PMAX", "SMART", 123)));
+        reply(52, "");
+        for (int j = 0; j < 2; ++j) {
+            update();
+            reply(17, s(2, s(1, to_string(a - 60)) + d(5, 1.2)));
+            reply(108, "");
+        }
+        update();
+        assert(Msg(body).t(6) == "BID_ASK");
+        if (explicitError)
+            reply(4, i(3, 162) + s(4, "HMDS query returned no data"));
+        else
+            reply(97, i(3, 1));
+        update();
+        assert(Msg(body).t(6) == "TRADES");
+        if (explicitError)
+            reply(4, i(3, 165) + s(4, "No historical data for request"));
+        else
+            reply(98, trade(b) + i(3, 1));
+        update();
+        drain();
+        assert(dl.d.error && dl.d.status == "Incomplete. Missing trades or quotes.");
+    }
+    stonkerLog.stop();
+    auto text = readFile(log);
+    for (auto expected : {"History PMAX conId=123 BID_ASK req=", "conId=123 TRADES req=",
+                          "rangeUTC=[20251222-12:00:00,20251222-14:30:00)",
+                          "cursorUTC=20251222-12:00:00 IB 162 HMDS query returned no data",
+                          "IB 165 No historical data for request", "empty tick reply",
+                          "first tick outside range at 20251222-14:30:00 UTC",
+                          "trades=0 quotes=0 minute_bars=1 five_second_bars=1 Incomplete."})
+        assert(text.find(expected) != string::npos);
     fs::remove_all(root);
     cout << "Historical paging, UTC, range, ordering, errors and cancellation passed.\n";
 }

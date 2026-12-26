@@ -4,6 +4,10 @@ Use this page to decide what to try next and which experiments are worth repeati
 
 When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
 
+## Shipped in 0.14.17
+
+Historical download diagnostics distinguish IBKR no-data errors, empty replies and ticks beyond the requested window. Previously all three could leave zero saved ticks without an explanation in the log. Offline tests cover each case. Check the next incomplete download against its `session.txt` counts.
+
 ## Open ideas
 
 | Idea | Status | Next test |

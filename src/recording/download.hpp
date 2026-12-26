@@ -96,9 +96,23 @@ class Download {
     string counts() const {
         return to_string(streams[1].count) + " trades   /   " + to_string(streams[0].count) + " quotes";
     }
+    string context() const {
+        string kind = stage == Lookup ? "contract" : stage == Minute ? "1min" :
+                      stage == Fine ? "5sec" : side ? "TRADES" : "BID_ASK";
+        string info = "History " + sym + " conId=" + to_string(con) + " " + kind +
+                      " req=" + to_string(req) + " rangeUTC=[" + utc(first) + "," + utc(end) + ")";
+        if (stage == Ticks)
+            info += " cursorUTC=" + utc(streams[side].cursor);
+        return info;
+    }
     void finish(string why, bool error = true) {
         if (!d.busy || closing)
             return;
+        if (error)
+            stonkerLog.add("History " + sym + " conId=" + to_string(con) + " rangeUTC=[" +
+                           utc(first) + "," + utc(end) + ") trades=" + to_string(streams[1].count) +
+                           " quotes=" + to_string(streams[0].count) + " minute_bars=" +
+                           to_string(bars[0]) + " five_second_bars=" + to_string(bars[1]) + " " + why);
         closing = true;
         req = 0;
         d.error = error;
@@ -135,7 +149,7 @@ class Download {
         ++stream.count;
         stream.q.pop_front();
     }
-    void pageEnd() {
+    void pageEnd(bool brokerNoData = false) {
         ++pages;
         auto &a = streams[side];
         // Each request starts with an empty queue. Wait for all reply fragments
@@ -146,6 +160,9 @@ class Download {
             stable_sort(a.q.begin(), a.q.end(), earlier);
             ++reordered;
         }
+        if (!brokerNoData && !a.count && a.q.empty() && (!a.last || oldest >= end))
+            stonkerLog.add(context() + (!a.last ? " empty tick reply" :
+                                       " first tick outside range at " + utc(oldest) + " UTC"));
         if (skipped || shuffled) {
             stonkerLog.add("History " + sym + (side ? " TRADES" : " BID_ASK") +
                            " req=" + to_string(req) + " start=" + utc(a.cursor) +
@@ -176,7 +193,9 @@ class Download {
         req = 0;
         retries = 0;
     }
-    void barsEnd() {
+    void barsEnd(bool brokerNoData = false) {
+        if (!brokerNoData && !bars[stage - Minute])
+            stonkerLog.add(context() + " no usable warm-up bars");
         emit(108, stage == Minute ? "1min" : "5sec", wire::i(1, req));
         req = 0;
         retries = 0;
@@ -202,18 +221,18 @@ class Download {
                 c = char(toupper((unsigned char)c));
             if (code == 2188 || code == 2104 || code == 2106 || code == 2158 || code == 2174)
                 return;
+            stonkerLog.add(context() + " IB " + to_string(code) + " " + msg);
             if ((code == 162 || code == 165) && stage != Lookup && u.find("PACING") == string::npos &&
                 (u.find("NO DATA") != string::npos || u.find("NO HISTORICAL DATA") != string::npos)) {
                 if (stage == Ticks)
-                    pageEnd();
+                    pageEnd(true);
                 else
-                    barsEnd();
+                    barsEnd(true);
                 return;
             }
             if (code == 162 && u.find("PACING") != string::npos && retries < 3 &&
                 (stage != Ticks || !streams[side].last) &&
                 (stage == Ticks || stage == Lookup || !bars[stage - Minute])) {
-                stonkerLog.add("History " + sym + " IB 162 req=" + to_string(req) + " " + msg);
                 if (stage == Ticks)
                     cautious = true;
                 ++retries;

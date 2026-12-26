@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.14.17
+
+Historical downloads now log IBKR error codes and messages, empty tick replies and pages that start beyond the requested range. Failed downloads also log trade, quote and warm-up bar counts. Download and trading behavior is unchanged.
+
 ## Changes in 0.14.16
 
 Every successful automation Start records the monitored ticker under Recordings, even if no entry occurs. See [recording details](docs/RECORDING.md). Switching the main ticket or starting a separate manual recording leaves that session intact. The Monitor ticker now shares the main ticket's recent-symbol dropdown, inline completion, mouse selection and keyboard navigation. Keep your existing stonker.ini.
