@@ -58,6 +58,18 @@ struct Controller {
     bool a = false, b = false, warm = false, cancelling = false, closing = false, trimmed = false,
          failed = false, manual = false;
     uint64_t armed = 0, sent = 0, first = 0, lastTrade = 0, warning = 0, ended = 0;
+    uint64_t cooldownUntil = 0;
+    // During continuous monitoring armed is the time the last position became flat.
+    void setCooldown(double net) {
+        int seconds = net < -1e-8 ? int(s.cfg.v[kcooldownLoss])
+                    : net > 1e-8 ? int(s.cfg.v[kcooldownWin]) : 0;
+        cooldownUntil = seconds ? armed + 1000ULL * seconds : 0;
+    }
+    bool cooling(uint64_t now) const { return now < cooldownUntil; }
+    void showCooldown(uint64_t now) {
+        d.watch = string("Cooldown after ") + (s.lastTradeLost ? "loss" : "profit") +
+                  " / " + to_string((cooldownUntil - now + 999) / 1000) + "s remaining";
+    }
     Stamp session = 0, barTime = 0, resumeBar = 0;
     double initialStop = 0, avg = 0, stop = 0, target = 0, peak = 0, risk = 0, loss = 0, prior = 0,
            reserved = 0;
@@ -241,6 +253,7 @@ struct Controller {
         s.seed(session, cfg);
         route = venue;
         armed = now;
+        cooldownUntil = 0;
         exiting = a = b = warm = closing = trimmed = cancelling = failed = manual = signal = false;
         first = lastTrade = warning = ended = barTime = resumeBar = 0;
         order = -1;
@@ -383,6 +396,8 @@ struct Controller {
         if (candidate.trigger && px + 1e-8 >= candidate.trigger) {
             signal = (signal || old < candidate.trigger - 1e-8) && candidate.reason.empty() &&
                      fresh(now) && !e.halts.get(market().con).active();
+            if (cooling(now))
+                signal = false;
             if (!signal) {
                 s.missed = barTime;
                 if (candidate.reason.empty())
@@ -491,8 +506,11 @@ struct Controller {
             }
             trade.fees = fees;
             bool latest = trade.group == lastClosed;
-            if (latest)
+            if (latest) {
                 s.lastTradeLost = debit > 1e-8;
+                if (d.active && !d.exposed)
+                    setCooldown(-trade.grossLoss - fees);
+            }
             // An unsubmitted setup may now fail chop or have a different risk budget.
             if (!d.exposed && (latest || abs(delta) > 1e-9)) {
                 signal = manual = false;
@@ -575,6 +593,7 @@ struct Controller {
         d.feed.clear();
         d.plan.clear();
         armed = now;
+        setCooldown(-loss - costs);
         first = lastTrade = sent = ended = warning = 0;
         initial = qty = attempts = 0;
         order = -1;
@@ -586,7 +605,11 @@ struct Controller {
         warningText.clear();
         candidate = {};
         resumeBar = utc - utc % s.entry.period + s.entry.period;
-        log(result + " / watching for next setup");
+        if (cooling(now)) {
+            showCooldown(now);
+            log(result + " / cooldown " + to_string((cooldownUntil - now) / 1000) + "s");
+        } else
+            log(result + " / watching for next setup");
     }
     void position(int count, double fill, uint64_t now, bool estimated = false) {
         bool changed = count != initial || avg != fill;
@@ -826,6 +849,17 @@ struct Controller {
             if (d.pendingBuy) {
                 simulateBuy(now, utc);
                 return;
+            }
+            if (cooling(now)) {
+                signal = manual = false;
+                d.plan.clear();
+                d.feed.clear();
+                showCooldown(now);
+                return;
+            }
+            if (cooldownUntil) {
+                cooldownUntil = 0;
+                log("Cooldown ended - watching for a fresh setup");
             }
             if (!warm || !lastTrade) {
                 if (warm && now - armed > 10000)

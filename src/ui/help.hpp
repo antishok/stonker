@@ -101,7 +101,11 @@ inline constexpr const char *automation[] = {
     "Exit after this many seconds from the first fill if the best observed bid has not reached the "
     "required progress. Zero disables this check.",
     "Minimum gain the bid must reach before the no-progress timer expires. With 20 cents of initial "
-    "risk, 0.25R means 5 cents."};
+    "risk, 0.25R means 5 cents.",
+    "Wait after a net loss, starting when flat. Zero disables the pause. Signals during the wait "
+    "are discarded. The watch timeout keeps running.",
+    "Wait after a net profit, starting when flat. Zero disables the pause. Breakeven has no pause. "
+    "Estimated fees are corrected when broker commissions arrive."};
 static_assert(sizeof(automation) / sizeof(*automation) == autom::tabs[4]);
 inline constexpr const char *advanced[] = {
     "Wait this long before holding an arrow starts repeating size or price changes.",

@@ -77,11 +77,54 @@ struct Run {
     }
 };
 int main() {
+    {
+        Config cfg;
+        assert(cfg.v[kcooldownLoss] == 60 && cfg.v[kcooldownWin] == 0);
+        assert(!cfg.set(kcooldownLoss, "-1") && !cfg.set(kcooldownWin, "2.5"));
+        Run r(true);
+        auto &c = r.c;
+        r.buy();
+        r.book(4.82, 1100);
+        c.step(1100, utc);
+        assert(!c.d.exposed && c.cooldownUntil == 61100);
+        assert(c.d.watch.find("60s remaining") != string::npos);
+        auto tick = [&](int sec, double px) {
+            uint64_t ms = 1000 + sec * 1000;
+            r.book(px - .01, ms);
+            c.observe(99, i(1,c.ticks)+i(2,1)+s(3,i(1,utc+sec)+d(3,px)+s(4,"50")), ms, utc+sec);
+            c.step(ms, utc+sec);
+        };
+        double volume = c.s.vol;
+        tick(0, 4.94);
+        tick(10, 4.85);
+        tick(20, 4.86);
+        assert(c.s.vol > volume && c.s.latest == utc+20 && !c.signal && !c.d.exposed);
+        c.manual = true;
+        c.step(61099, utc+60);
+        assert(!c.manual && c.d.watch.find("1s remaining") != string::npos);
+        c.step(61100, utc+60);
+        assert(!c.cooling(61100) && !c.d.exposed && !c.d.pendingBuy && !c.signal);
+        assert(c.d.watch.find("Cooldown") == string::npos);
+        c.setCooldown(0);
+        assert(!c.cooldownUntil);
+    }
+    {
+        Config cfg;
+        assert(cfg.set(kcooldownWin, "9"));
+        Run r(true, false, cfg);
+        r.buy();
+        r.c.closeFor("profit");
+        r.book(5.10, 1200);
+        r.c.step(1200, utc);
+        assert(!r.c.d.exposed && r.c.cooldownUntil == 10200);
+        assert(r.c.d.watch.find("profit") != string::npos);
+    }
     // A penny gross gain can be a net loss. Split executions must not multiply minimum fees.
     for (bool live : {false, true}) {
         Config cfg;
         cfg.v[kchopMode] = 1;
         cfg.v[kfeeMin] = 1;
+        cfg.v[kcooldownWin] = 7;
         Run r(false, false, cfg, false, live);
         auto &c = r.c;
         r.buy();
@@ -98,6 +141,7 @@ int main() {
         c.step(1100, utc);
         assert(c.d.active && !c.d.exposed && c.s.filterChop());
         assert(abs(c.ledger.lost - (2. - n * .01)) < 1e-7);
+        assert(c.cooldownUntil == 61100);
         auto &buy = r.e.rows.front();
         auto &sell = r.e.rows.back();
         buy.feeShares = n;
@@ -111,12 +155,14 @@ int main() {
         ++r.e.feeRevision;
         c.reconcileFees();
         assert(!c.s.filterChop() && c.ledger.lost < 1e-7);
+        assert(c.cooldownUntil == 8100);
         sell.fees = n * .01;
         ++r.e.feeRevision;
         c.reconcileFees();
         ++r.e.feeRevision;
         c.reconcileFees();
         assert(c.s.filterChop() && abs(c.ledger.lost - .01) < 1e-7);
+        assert(c.cooldownUntil == 61100);
         // The next connection can reuse order IDs. Its reports must never reprice this trade.
         r.e.tradeLog = make_shared<TradeLog>();
         sell.fees = 100;
@@ -833,7 +879,9 @@ int main() {
     }
     // A single Start must support multiple round trips with one warm feed.
     for(bool shadow : {true,false}) {
-        Run r(shadow);
+        Config cfg;
+        cfg.v[kcooldownLoss] = 0;
+        Run r(shadow,false,cfg);
         auto &c=r.c;
         r.buy();
         int stream=c.ticks;

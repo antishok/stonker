@@ -318,7 +318,7 @@ template <class Platform> class Trader {
             break;
         case Op::BuyNow:
             if (bot.d.active && !bot.d.exposed && !bot.d.pendingBuy && io.now() - c.pressed < 250 && bot.warm &&
-                bot.lastTrade)
+                bot.lastTrade && !bot.cooling(c.pressed))
                 bot.manual = true;
             break;
         case Op::AutoExit:

@@ -71,7 +71,9 @@ inline constexpr Field fields[] = {
     YES(cross, "Exit on MACD cross down", 0),
     INT(maxTime, "Max hold (seconds, 0 off)", 0, 0, 28800),
     INT(stall, "No progress (seconds, 0 off)", 30, 0, 3600),
-    NUM(progress, "Progress required (R)", 0.25, 0.01, 20)};
+    NUM(progress, "Progress required (R)", 0.25, 0.01, 20),
+    INT(cooldownLoss, "After a loss (seconds)", 60, 0, 14400),
+    INT(cooldownWin, "After a profit (seconds)", 0, 0, 14400)};
 #undef INT
 #undef NUM
 #undef CH
@@ -127,6 +129,8 @@ enum Setting {
     kmaxTime,
     kstall,
     kprogress,
+    kcooldownLoss,
+    kcooldownWin,
     fieldCount
 };
 inline constexpr int tabs[] = {kmode, kmacd, ksize, ktarget, fieldCount};

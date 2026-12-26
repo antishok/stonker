@@ -22,6 +22,8 @@ constexpr Group groups[] = {
     group(Entry, "Pullback", kminBars, kmaxBars, kdepth),
     group(Entry, "Breakout", ktrigger, kbuffer, kchase),
 
+    group(Entry, "Re-entry cooldown", kcooldownLoss, kcooldownWin),
+
     group(Filters, "Trend and momentum", kmacd, ksignal, krising, kvwap, kema),
     group(Filters, "Choppy markets", kchopMode, kchop, kchopBars),
     group(Filters, "Volume", kfading, kvolume),

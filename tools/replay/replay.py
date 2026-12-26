@@ -41,6 +41,9 @@ def read_settings(path, overrides):
         raise ValueError("expected stonker.ini with auto.* settings")
     base["mode"] = "0"
     base.setdefault("stopAfterTrade", "0")
+    # Older INIs inherit the same defaults as the Automation window.
+    base.setdefault("cooldownLoss", "60")
+    base.setdefault("cooldownWin", "0")
     configs = {"base": base}
     for spec in overrides:
         label, _, changes = spec.partition(":")

@@ -11,6 +11,7 @@ int main() {
     static_assert(layout.page[autom::kfeeCents] == Risk && layout.page[autom::kfeeMin] == Risk);
     static_assert(layout.page[autom::ktrailPeriod] == Exit);
     static_assert(layout.page[autom::kchopMode] == Filters);
+    static_assert(layout.page[kcooldownWin] == Entry && layout.page[kcooldownLoss] == Entry);
     int bottoms[pageCount]{};
     for (auto &g : groups) {
         assert(*g.title && g.count > 0);

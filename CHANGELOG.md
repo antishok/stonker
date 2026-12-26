@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.14.18
+
+Automation → Entry → Re-entry cooldown adds separate waits after net losses (60 seconds) and profits (0 seconds). These defaults also apply to existing settings files. Set both to 0 for the previous behavior. Monitor shows the remaining wait. Blocked signals are discarded while indicators continue updating.
+
 ## Changes in 0.14.17
 
 Historical downloads now log IBKR error codes and messages, empty tick replies and pages that start beyond the requested range. Failed downloads also log trade, quote and warm-up bar counts. Download and trading behavior is unchanged.

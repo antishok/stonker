@@ -4,6 +4,10 @@ Use this page to decide what to try next and which experiments are worth repeati
 
 When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
 
+## Shipped in 0.14.18
+
+On December 26, 2026, the 0.14.17 replay experiment covered 25 historical recordings from 14 dates with 42 paired timing schedules and an 8% minimum run. A 60-second wait after net losses increased summed mean closed net P&L from $1,011.68 to $1,080.87. Waiting after every exit cut it to $598.02 by missing a large continuation. Requiring a complete new 8% run after each exit also missed the continuation. The selected rule changed five recordings. Test on new dates with multiple trades and compare 30 and 60 seconds after losses against zero. Timing schedules share the same price paths.
+
 ## Shipped in 0.14.17
 
 Historical download diagnostics distinguish IBKR no-data errors, empty replies and ticks beyond the requested window. Previously all three could leave zero saved ticks without an explanation in the log. Offline tests cover each case. Check the next incomplete download against its `session.txt` counts.
@@ -53,7 +57,7 @@ These were separate comparisons with different timing samples. Compare each cand
 | Experiment | Finding and decision |
 |---|---|
 | Automation → Exit → Trailing candles, 1 minute to 5 seconds | EZGO improved from −$8.65 to +$52.91 over 102 timings. In a 21-timing comparison, SVRE fell from $532 to $110 and TRUG from $362 to $128. Keep 1 minute. |
-| Pause entries for 60 seconds after a loss | EZGO improved from −$8.65 to +$1.62 and its worst result improved from −$125.23 to −$69.06. SEAT missed profitable entries. Defer a global cooldown. |
+| Pause entries for 60 seconds after a loss | EZGO improved from −$8.65 to +$1.62 and its worst result improved from −$125.23 to −$69.06. SEAT missed profitable entries. A blanket delay was deferred. The broader follow-up above led to separate loss and profit settings. |
 | Reject runs above 30% in the 60-second lookback | EZGO improved to +$10.77 from −$8.65. GNLN fell from +$46 to −$27 in the smaller cross-check. Investigate late entries separately. |
 | Automation → Filters → Max spread (%), 1.5 to 0.8 | Helped EZGO, but filtered out winners on TRUG and NRSN. Keep the wider reference setting. |
 | Automation → Filters → Chop filter | Setting the filter to Always hurt EZGO. Off and After a loss matched on EZGO. EHGO rarely filled under any mode. Keep After a loss and see the [earlier six-recording comparison](AUTOMATION.md#six-recording-check). |

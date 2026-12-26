@@ -18,7 +18,7 @@ Each successful Start creates a separate recording for the automation ticker. Th
 
 | Tab | Sections |
 |---|---|
-| Entry | Monitoring, price run, pullback, breakout |
+| Entry | Monitoring, price run, pullback, breakout, re-entry cooldown |
 | Filters | Trend and momentum, choppy markets, volume, spread, high of day and resistance |
 | Risk | Position sizing, stops and loss limits, quotes and orders, estimated fees |
 | Exit | Profit taking, after the first sale, momentum and time limits |
@@ -88,7 +88,17 @@ For example, with 0.8% and 1 cent, a $0.74 bid and $0.75 ask passes the spread c
 
 **Settings → General → Automation → Stop after trade** is Off by default. With Continuous shown in the monitor, one Start allows successive trades on the same ticker. Live confirmation covers the entire activation. Turn the setting On before Start for a single trade.
 
-After an automatic exit, stonker waits for the position to be flat and orders and fills to agree. It keeps the current trade feed, candle history, indicators, P&L and daily losses. A new entry needs a fresh signal on a later candle. There is no fixed restart delay. A nonzero watch timer restarts when the position closes.
+After an automatic exit, stonker waits for the position to be flat and orders and fills to agree. It keeps the current trade feed, candle history, indicators, P&L and daily losses. A new entry needs a fresh signal on a later candle. A nonzero watch timer restarts when the position closes and includes the cooldown. If it expires during the wait, monitoring stops.
+
+### Re-entry cooldown
+
+In **Automation → Entry → Re-entry cooldown**, set **After a loss (seconds)** (default 60) and **After a profit (seconds)** (default 0). Both accept whole seconds from 0 to 14400. Set both to zero to restore the previous behavior. Older INIs inherit these defaults under `auto.cooldownLoss` and `auto.cooldownWin`.
+
+The Monitor counts down from the completed exit. Net breakeven skips the pause. Paper and Live use estimated fees until IBKR reports the commissions. A correction to the latest trade can change the wait, measured from the original close. The chop filter still applies independently.
+
+During the wait, candles and indicators update. The controller discards breakouts and Automation buy requests, so a missed breakout needs a new setup. A new Start resets the timer. Stop after trade still ends monitoring.
+
+To check it in Shadow, leave Stop after trade off and Watch timeout at zero. Following a net loss, check the Monitor for “Cooldown after loss” and the decision log for “cooldown 60s”. Confirm the countdown ends without a queued buy. A net win with the default settings should skip the countdown.
 
 Stop buying suppresses further entries and cancels any remaining buy while managing filled shares. Exit all requests an exit and prevents another entry. Take over ends management. An unfilled entry, exhausted daily loss budget, session cutoff or unresolved alarm prevents automatic continuation. A partial sale does not restart monitoring.
 

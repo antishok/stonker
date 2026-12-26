@@ -40,6 +40,8 @@ python tools/replay/replay.py --ini stonker.ini --out build/comparison --variant
 
 Use `python3` where needed. Each `--variant NAME:key=value,key=value` starts from the same baseline. Use [automation setting names](../../src/automation/settings.hpp) without the `auto.` prefix. Choices are zero-based. For example, **Automation → Exit → Trailing candles** uses 1 for five seconds and 5 for one minute. **Automation → Filters → MACD above signal** uses `signal=0` to disable it. Preserve units such as `chase=1%`. The runner always forces Shadow, honors `stopAfterTrade` when present and rejects execution-mode overrides.
 
+Older INIs default to a 60-second cooldown after a loss and zero after a profit. Compare the earlier behavior with `--variant previous:cooldownLoss=0,cooldownWin=0`.
+
 ## Read the results
 
 The terminal prints mean, median and range of net USD from closed trades for each recording and variant. The output folder contains
