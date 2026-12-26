@@ -11,7 +11,7 @@ When suggesting a change, add or update its entry here. Include the question, st
 | Detect late entries into exhausted breakouts | Next experiment | Compare early and late pullbacks in the same run. On EZGO, entries near $2.75 and $3.89 repeatedly lost money. Check whether the rule also blocks early winners on other symbols. Use only information available before entry. |
 | Explain position size in the Monitor | Proposed | Show the risk, share and value limits, the binding constraint, requested shares and actual fill. Compare with the existing audit fields `byRisk`, `byShares`, `byValue`, `limitedBy` and `chosen`. Test partial fills and a nearly exhausted daily budget. |
 | Position scale in Automation → Risk | Deferred | Preview effective risk, share and value caps from a single multiplier. Keep the daily loss cap independent. Revisit if multiple caps regularly bind. |
-| In-app replay and settings comparison | Proposed | Replay one complete automatic recording offline and match its decisions before comparing settings. Show missed fills and timing sensitivity. Validate displayed size against paper executions. |
+| In-app replay and settings comparison | Historical CLI available, in-app replay proposed | Replay one complete automatic recording offline and match its decisions before comparing settings. Show missed fills and timing sensitivity. Validate displayed size against paper executions. |
 | Red candles that make higher highs | Untested | Check whether a meaningful retracement should count as a pullback even when the candle makes a higher high. |
 | Reversal volume and MACD | Untested together | Compare volume over equal elapsed intervals, then isolate the MACD filter. Include failed breakouts and longer consolidations. |
 
@@ -19,7 +19,7 @@ When suggesting a change, add or update its entry here. Include the question, st
 
 ### Test conditions
 
-The main comparison used stonker 0.14.16 logic in a separate offline harness. It covered DDC, EHGO, EZGO, GNLN, HIHO, NRSN, PMAX, SEAT, SVRE and TRUG. The harness and market data are outside this repository.
+The main comparison used stonker 0.14.16 logic in a separate offline harness. It covered DDC, EHGO, EZGO, GNLN, HIHO, NRSN, PMAX, SEAT, SVRE and TRUG. [Offline replay](../tools/replay/README.md) now reproduces the reference runs using the production controller. Market data and personal settings remain external.
 
 The reference profile used five-second entry candles, a 5% minimum run over 60 seconds, 1% max chase, 1.5% max spread with a 1¢ exception, and **Chop filter → After a loss** at 30% over 12 changes. Fixed risk was $50 with 2,000-share and $3,000 caps. Shadow used displayed size, 180 ms delay and 0.5045¢ per share per side. The first sale took 50% at 1R, where R is the initial risk per share including estimated fees. The remainder used breakeven protection and a one-minute trail.
 

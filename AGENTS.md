@@ -45,7 +45,7 @@ Report which suites passed, what failed and whether Windows UI or broker behavio
 ## Compare strategies
 
 1. Identify the source version, settings and recording window. Prefer a complete session folder. Read `session.txt` for timing, activation settings, coverage and completion. Use `market.tsv` for market events and `automation.tsv` when available to check decisions and fills.
-2. Run the unchanged controller first with simulated time and an in-memory transport. Rebuild indicators from warm-up bars and eligible trades. Preserve recorded quote ages and contract identity. The earlier replay harness was external to this repo.
+2. Run the unchanged controller first with simulated time and an in-memory transport. Rebuild indicators from warm-up bars and eligible trades. Preserve recorded quote ages and contract identity. For historical exports use [tools/replay](tools/replay/README.md). Rebuild it after header changes, run its synthetic test and check unfinished runs before reporting closed P&L.
 3. For historical data preserve order within each stream and vary the unknown ordering within a second. Pair baseline and candidate on identical inputs and seeds. Count independent recordings separately from timing variations.
 4. Check partial fills, misses, fees and open positions at the end. Compare net P&L by ticker, downside and outlier dependence. Report assumptions and limitations. Keep simulated results distinct from broker executions.
 

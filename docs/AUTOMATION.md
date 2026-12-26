@@ -187,6 +187,6 @@ The first target uses the fee-adjusted risk described above. The target sale rou
 
 Run tests/run.cmd with Zig 0.14.1. The automation tests include repeated historical bars, time aggregation, delayed and duplicate callbacks, partial cancellations, late fills, missing confirmations, rejected orders, stale feeds, shadow execution, target and stop management and risk file recovery. Test the full broker flow in Paper with a one-share cap, including loss of connectivity, before relying on it. Compare the monitor to a chart with matching session and candle settings.
 
-The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. A future replay adapter can drive Strategy directly or feed simulated events and clocks to Controller with an in-memory transport.
+The strategy consumes time-stamped Bar values and explicit book inputs. Controller handles protocol events, time, account reconciliation and execution. The [offline replay tool](../tools/replay/README.md) feeds historical exports to Controller with a simulated clock and an in-memory transport.
 
 See [feature ideas and replay findings](IDEAS.md) for proposed changes, previous experiments and follow-up tests.
