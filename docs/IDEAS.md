@@ -97,3 +97,20 @@ Three separate 8 December recordings, using the 0.14.16 reference profile and 42
 - **Repeat entries.** FRSX took a losing entry at 07:42–07:43 in every timing. Counting only the first closed trade in each replay raised FRSX to +$14.72. The same calculation on the earlier ten recordings reduced combined net from $1,172.69 to $518.96, mainly on SVRE and SEAT. Keep continuous monitoring as the reference. For the late-entry experiment, separate repeat attempts at the same level from fresh runs.
 - **MACD and distance from the high.** CRE had no reference entries. Disabling the signal check admitted one profitable setup around 06:57, much earlier than the 09:05 move near $3.80. At that price the stock was about 12.2% below the $4.33 session high, outside the 10% maximum. Keep testing recoveries on fresh recordings before relaxing filters.
 - **Exits.** The faster trail helped FRSX but hurt TWG. All 42 reference TWG replays entered at $3.12 and finished positive. Keeping the one-minute trail remains the working choice.
+
+### Heavy red volume bars — 26 December 2026
+
+**Defer automatic blocking.** Test a Shadow-only flag on fresh recordings first. Verify the panel colors against the chart at matching timestamps. The chart's exact preset was unconfirmed. For this test a volume bar was red if its close was below the preceding close, even if it closed above its own open. Its entire volume counted. This measures price direction alongside activity, without identifying which side initiated trades.
+
+An isolated 0.14.16 replay experiment used the reference settings including MACD above signal. All 13 historical recordings above used 42 paired timings each. A heavy bar had at least 1.5× the mean volume of the ten completed same-session bars preceding the test window. Only completed bars counted. The window had to be consecutive. Missing history allowed entry. A block skipped the entry and left monitoring active.
+
+| Entry rule | Sum of per-recording mean net USD |
+|---|---:|
+| Reference | 1,177.63 |
+| Block on 2 of 3 heavy red five-second bars | 1,183.30 |
+| Block on 2 of 3 heavy red ten-second bars | 684.25 |
+| Block on 2 of 3 heavy red one-minute bars | 678.35 |
+| Block on the last two one-minute bars both heavy and red | 1,133.31 |
+| Block on 3 of 5 heavy red one-minute bars | 1,217.62 |
+
+The 3-of-5 rule changed only EZGO (+$24.04), FRSX (+$15.35) and TWG (+$0.60). Combined net improved from $835.70 to $884.31 at 300 ms delay and 1¢ slippage per side. Results were sensitive to the volume threshold. On SVRE alone, lowering 1.50× to 1.45× caught a 1.474× bar and cut average net from $570.65 to $12.59. Defining red by close below open instead also reversed the overall result ($1,163.22 at 1.50×). Treat these as exploratory comparisons. Record the qualifying bars, blocked winners and avoided losses on independent sessions before choosing a threshold.
