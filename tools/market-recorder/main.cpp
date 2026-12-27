@@ -34,7 +34,7 @@ struct Handle {
     ~Handle(){if(h)WinHttpCloseHandle(h);}
 };
 struct Client {
-    Handle session{WinHttpOpen(L"stonkerMarketRecorder/1.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    Handle session{WinHttpOpen(L"stonkerMarketRecorder/1.1",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
     Handle server{session.h?WinHttpConnect(session.h,L"data.alpaca.markets",443,0):nullptr};
     wstring headers;
@@ -77,7 +77,7 @@ void work(string id,string secret,Job job,int mode){
         check(fs::create_directories(folder),"Output folder exists. Retry in a second.");
         auto file=output(folder/"diagnostic.txt");
         auto log=[&](string s){file<<s<<"\r\n"<<flush;send(Line,s);};
-        log("stonkerMarketRecorder 1.0 | Alpaca historical SIP | ET | end exclusive");
+        log("stonkerMarketRecorder 1.1 | Alpaca historical SIP | ET | end exclusive");
         log("Output: "+folder.filename().string()+"  /  diagnostic.txt");
         vector<Job> jobs{job};
         if(mode==Diagnostic){
@@ -114,7 +114,7 @@ void work(string id,string secret,Job job,int mode){
         file.close();
         if(saved!=jobs.size() && result=="Finished")result="Partial results";
         result+="   /   Open output and share diagnostic.txt";
-    }catch(...){result="Cannot initialize or write output. Check Documents access and disk space.";}
+    }catch(...){result="Cannot initialize or write output. Check write access beside the EXE and disk space.";}
     SecureZeroMemory(id.data(),id.size());SecureZeroMemory(secret.data(),secret.size());
     send(Finished,result);
 }
@@ -161,7 +161,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
         };
         auto button=[](int id,const wchar_t* s,int x,int y,int len){item(L"BUTTON",s,x,y,len,32,WS_TABSTOP|BS_PUSHBUTTON,id);};
         item(L"STATIC",L"stonkerMarketRecorder",20,14,370,32,0,0,titleFont);
-        label(L"ALPACA   /   Historical SIP   /   v1.0",443,22,270);
+        label(L"ALPACA   /   Historical SIP   /   v1.1",443,22,270);
         label(L"Paper API key ID",20,58,270);label(L"Secret key   (kept in memory only)",327,58,370);
         keyBox=field(L"",20,80,290,true);secretBox=field(L"",327,80,370,true);
         button(Diagnostic,L"Run diagnostics",20,122,168);
@@ -186,7 +186,9 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
         case Cancel:cancelled=true;SetWindowTextW(statusBox,L"Stopping after current operation...");break;
         case Open:{
             error_code ec;fs::create_directories(basePath,ec);
-            ShellExecuteW(h,L"open",basePath.c_str(),nullptr,nullptr,SW_SHOWNORMAL);break;
+            if(ec || (INT_PTR)ShellExecuteW(h,L"open",basePath.c_str(),nullptr,nullptr,SW_SHOWNORMAL)<=32)
+                MessageBoxW(h,L"Cannot open Recordings beside the EXE. Check folder permissions.",L"stonkerMarketRecorder",MB_ICONWARNING);
+            break;
         }}
         return 0;
     case Line:case Progress:case Finished:{
@@ -207,9 +209,13 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
 }
 int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR,int){
     SetProcessDPIAware();
-    wchar_t path[MAX_PATH];
-    if(FAILED(SHGetFolderPathW(nullptr,CSIDL_PERSONAL,nullptr,0,path)))return 1;
-    basePath=fs::path(path)/"stonkerMarketRecorder";
+    wchar_t path[32768];
+    const DWORD length = GetModuleFileNameW(nullptr, path, 32768);
+    if (!length || length >= 32768) {
+        MessageBoxW(nullptr, L"Cannot locate the recorder executable.", L"stonkerMarketRecorder", MB_ICONERROR);
+        return 1;
+    }
+    basePath = fs::path(path).parent_path() / L"Recordings";
     auto dc=GetDC(nullptr);dpi=GetDeviceCaps(dc,LOGPIXELSX);ReleaseDC(nullptr,dc);
     auto font=[](int height,int weight,const wchar_t* name){return CreateFontW(-px(height),0,0,0,weight,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,name);};
     normal=font(15,400,L"Segoe UI");titleFont=font(24,600,L"Segoe UI");codeFont=font(13,400,L"Consolas");

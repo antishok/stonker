@@ -1,4 +1,4 @@
-# stonkerMarketRecorder 1.0
+# stonkerMarketRecorder 1.1
 
 Standalone 64-bit Windows historical data utility. Unzip to a writable location and launch stonkerMarketRecorder.exe. It uses only HTTPS GET requests to data.alpaca.markets. No TWS, account or order connection. Use your Alpaca paper API key ID and secret key, not your password. Both inputs are masked. Close the tool to clear the session. Never send keys with a report.
 
@@ -14,7 +14,7 @@ Choose **Run diagnostics**. The custom symbol and time fields are ignored in thi
 | DKI | 2026-10-08 | 06:30–08:15 | Previous empty IBKR ticks |
 | HKIT | 2026-10-08 | 07:00–09:30 | Availability sample only |
 
-**Open output** opens Documents/stonkerMarketRecorder. Each run gets a new UTC folder. Share just diagnostic.txt from the newest run for the first check. It contains no headers, account identifiers, server response text, keys or local paths. It reports prices, counts, timestamps, gaps, HTTP retries, decoded bytes and elapsed time including processing. IBKR and SIP trade eligibility and quote updates differ. Counts need not match. An empty result does not establish why the data is missing.
+**Open output** opens the Recordings folder beside the executable, regardless of the working directory. Each run gets a new UTC folder. Share just diagnostic.txt from the newest run for the first check. It contains no headers, account identifiers, server response text, keys or local paths. It reports prices, counts, timestamps, gaps, HTTP retries, decoded bytes and elapsed time including processing. IBKR and SIP trade eligibility and quote updates differ. Counts need not match. An empty result does not establish why the data is missing.
 
 HTTP 401 or 403 stops the run. Check the key pair and SIP access. HTTP 429 waits and retries up to three times. Requests are sequential with a 340 ms minimum pause. Cancel may wait for an active Windows network operation or file write. Partial directories can remain after cancellation. Only completed exports have a finished session.txt.
 
