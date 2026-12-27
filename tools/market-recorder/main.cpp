@@ -15,13 +15,13 @@ namespace {
 HWND window,keyBox,secretBox,symbolBox,dateBox,startBox,endBox,statusBox,consoleBox;
 HFONT normal,titleFont,codeFont;
 fs::path basePath,iniPath,cachePath;
-HWND results,remember,tabScan,tabManual;
+HWND toOpenBox,results,remember,tabScan,tabManual;
 vector<HWND> scanUI,manualUI;
 vector<scan::Hit> hits;
 bool scanner=true;
 atomic<bool> paused{false};
 constexpr UINT AddHit=WM_APP+4;
-enum {Search=150,RecordSelected,RecordAll,Save,Pause,SwitchScan,SwitchManual,LastScan};
+enum {Search=150,RecordSelected,RecordAll,Save,Pause,SwitchScan,SwitchManual,LastScan,ToOpen};
 
 atomic<bool> cancelled{false};
 bool running=false;
@@ -45,7 +45,7 @@ struct Handle {
     ~Handle(){if(h)WinHttpCloseHandle(h);}
 };
 struct Client {
-    Handle session{WinHttpOpen(L"market-recorder/1.2",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    Handle session{WinHttpOpen(L"market-recorder/1.3",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
     Handle server{session.h?WinHttpConnect(session.h,L"data.alpaca.markets",443,0):nullptr};
     Handle paper{session.h?WinHttpConnect(session.h,L"paper-api.alpaca.markets",443,0):nullptr};
@@ -89,7 +89,7 @@ void work(string id,string secret,Job job,int mode,scan::Options opts,vector<sca
         check(fs::create_directories(folder),"Output folder exists. Retry in a second.");
         auto file=output(folder/"diagnostic.txt");
         auto log=[&](string s){file<<s<<"\r\n"<<flush;send(Line,s);};
-        log("market-recorder 1.2 | Alpaca historical SIP | ET | end exclusive");
+        log("market-recorder 1.3 | Alpaca historical SIP | ET | end exclusive");
         log("Output: "+folder.filename().string()+"  /  diagnostic.txt");
         vector<Job> jobs{job};
         if(!batch.empty()){jobs.clear();for(auto& hit:batch)jobs.push_back(hit.job);}
@@ -213,12 +213,14 @@ string unprotect(string hex){
     check(CryptUnprotectData(&in,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out),"Could not unlock keys on this Windows profile");
     string result((char*)out.pbData,out.cbData);SecureZeroMemory(out.pbData,out.cbData);LocalFree(out.pbData);return result;
 }
+bool toOpen(){return SendMessageW(toOpenBox,BM_GETCHECK,0,0)==BST_CHECKED;}
 void saveIni(){
     bool keep=SendMessageW(remember,BM_GETCHECK,0,0)==BST_CHECKED;
     auto k=keep?protect(readField(keyBox)):"",s=keep?protect(readField(secretBox)):"";
     auto tmp=iniPath;tmp+=L".tmp";
     auto f=output(tmp);
     f<<"[Alpaca]\r\nremember="<<keep<<"\r\nkey_dpapi="<<k<<"\r\nsecret_dpapi="<<s<<"\r\n\r\n[Scanner]\r\n";
+    f<<"toOpen="<<toOpen()<<"\r\n";
     for(auto& x:fields)f<<x.name<<"="<<readField(x.h)<<"\r\n";
     f.close();
     check(MoveFileExW(tmp.c_str(),iniPath.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH),"Cannot save market-recorder.ini beside the executable");
@@ -230,6 +232,7 @@ void loadIni(){
         auto i=line.find('=');if(i!=string::npos)cfg[line.substr(0,i)]=line.substr(i+1);
     }
     for(auto& x:fields)if(cfg.count(x.name))SetWindowTextW(x.h,wide(cfg[x.name]).c_str());
+    SendMessageW(toOpenBox,BM_SETCHECK,cfg["toOpen"]=="0"?BST_UNCHECKED:BST_CHECKED,0);
     bool keep=cfg["remember"]!="0";
     SendMessageW(remember,BM_SETCHECK,keep?BST_CHECKED:BST_UNCHECKED,0);
     if(keep)try{
@@ -245,7 +248,7 @@ scan::Options options(){
         return n;
     };
     auto whole=[&](int i){double v=num(i);check(v==floor(v)&&v<=10000,"Use whole numbers for time fields");return int(v);};
-    scan::Options o{text(0),text(1),text(2),text(3),text(4),num(5),num(6),num(7),num(8),num(10),num(11),whole(9),whole(12),whole(13)};
+    scan::Options o{text(0),text(1),text(2),text(3),text(4),num(5),num(6),num(7),num(8),num(10),num(11),whole(9),whole(12),toOpen()?30:whole(13),toOpen()};
     o.validate();scan::watch(o.tickers);return o;
 }
 void busy(bool on){
@@ -254,6 +257,8 @@ void busy(bool on){
     for(int i:{RecordSelected,RecordAll})EnableWindow(GetDlgItem(window,i),!on&&!hits.empty());
     for(auto box:{keyBox,secretBox,symbolBox,dateBox,startBox,endBox,remember})EnableWindow(box,!on);
     for(auto& f:fields)EnableWindow(f.h,!on);
+    EnableWindow(toOpenBox,!on);
+    EnableWindow(fields[13].h,!on&&!toOpen());
     EnableWindow(GetDlgItem(window,Cancel),on);EnableWindow(GetDlgItem(window,Pause),on);
     paused=false;SetWindowTextW(GetDlgItem(window,Pause),L"Pause");
 }
@@ -263,6 +268,29 @@ void showTab(bool scan){
     for(auto h:scanUI)ShowWindow(h,scan?SW_SHOW:SW_HIDE);
     SendMessageW(tabScan,BM_SETCHECK,scan?BST_CHECKED:BST_UNCHECKED,0);
     SendMessageW(tabManual,BM_SETCHECK,!scan?BST_CHECKED:BST_UNCHECKED,0);
+}
+void updateEnds(vector<scan::Hit>& rows){
+    int after=0;
+    if(!toOpen()){
+        auto value=readField(fields[13].h);
+        check(!value.empty() && value.size()<=3 && value.find_first_not_of("0123456789")==string::npos,"Post min must be 1 to 480.");
+        after=stoi(value);
+    }
+    for(auto& hit:rows){
+        hit.job.to=scan::recordingEnd(hit.job,hit.ns,toOpen(),after);
+        hit.job.validate();
+    }
+}
+void refreshEnds(){
+    auto rows=hits;
+    updateEnds(rows);
+    hits.swap(rows);
+    for(int i=0;i<int(hits.size());++i){
+        auto& j=hits[i].job;
+        auto value=wide(j.from+" - "+j.to);
+        LVITEMW item{};item.iSubItem=8;item.pszText=value.data();
+        SendMessageW(results,LVM_SETITEMTEXTW,i,(LPARAM)&item);
+    }
 }
 void start(int mode){
     if(running)return;
@@ -278,6 +306,7 @@ void start(int mode){
         if(mode==Search){
             opts=options();hits.clear();ListView_DeleteAllItems(results);
         }else if(mode==RecordAll||mode==RecordSelected){
+            refreshEnds();
             for(int i=0;i<int(hits.size());++i)
                 if(mode==RecordAll || ListView_GetItemState(results,i,LVIS_SELECTED))batch.push_back(hits[i]);
             check(!batch.empty(),"Select one or more rows with Ctrl or Shift.");
@@ -314,7 +343,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
         item(L"STATIC",L"market-recorder",16,9,244,32,0,0,titleFont);
         tabScan=button(SwitchScan,L"Historical scanner",286,10,170,BS_PUSHLIKE|BS_CHECKBOX);
         tabManual=button(SwitchManual,L"Single / diagnostics",460,10,178,BS_PUSHLIKE|BS_CHECKBOX);
-        label(L"ALPACA   /   SIP   /   1.2",697,16,175);
+        label(L"ALPACA   /   SIP   /   1.3",697,16,175);
         label(L"Paper API key ID",16,49,235);label(L"Secret key",268,49,224);
         keyBox=field(L"",16,69,240,true);secretBox=field(L"",268,69,290,true);
         remember=item(L"BUTTON",L"Remember on this PC",574,68,183,26,WS_TABSTOP|BS_AUTOCHECKBOX);
@@ -339,7 +368,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
         }
         button(Search,L"Scan",16,218,120);
         button(LastScan,L"Load last scan",146,218,145);
-        label(L"Ctrl / Shift to select rows",307,225,216);
+        toOpenBox=button(ToOpen,L"Record until 09:30 ET",305,218,218,BS_AUTOCHECKBOX);
         button(RecordSelected,L"Record selected",532,218,162);button(RecordAll,L"Record all",705,218,159);
         results=track(item(WC_LISTVIEWW,L"",16,258,848,216,WS_BORDER|WS_TABSTOP|LVS_REPORT|LVS_SHOWSELALWAYS|LVS_NOSORTHEADER));
         ListView_SetExtendedListViewStyle(results,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER|LVS_EX_GRIDLINES);
@@ -357,8 +386,19 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
         loadIni();showTab(true);busy(false);SetFocus(keyBox);return 0;
     }
     case WM_COMMAND:
+        if(HIWORD(w)==EN_KILLFOCUS && (HWND)l==fields[13].h && !running && !hits.empty()){
+            try{refreshEnds();}catch(const exception& e){SetWindowTextW(statusBox,wide(e.what()).c_str());}
+        }
         if(HIWORD(w)!=BN_CLICKED)return 0;
         switch(LOWORD(w)){
+        case ToOpen:
+            try{if(!hits.empty())refreshEnds();}
+            catch(const exception& e){
+                SendMessageW(toOpenBox,BM_SETCHECK,toOpen()?BST_UNCHECKED:BST_CHECKED,0);
+                MessageBoxA(h,e.what(),"market-recorder",MB_ICONWARNING);
+            }
+            EnableWindow(fields[13].h,!toOpen());
+            break;
         case LastScan:
             if(!running)try{
                 fs::path latest;
@@ -369,11 +409,11 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
                     if(f>latest && fs::is_regular_file(f) && fs::file_size(f)>120)latest=f;
                 }
                 check(!latest.empty(),"No previous scan with results in Recordings.");
-                ifstream in(latest);auto previous=scan::readTable(in);
+                ifstream in(latest);auto previous=scan::readTable(in);updateEnds(previous);
                 hits.clear();ListView_DeleteAllItems(results);
                 for(auto& hit:previous)addRow(hit);
                 busy(false);
-                SetWindowTextW(statusBox,wide("Loaded "+to_string(hits.size())+" rows from "+latest.parent_path().filename().string()+"  /  Using saved time windows").c_str());
+                SetWindowTextW(statusBox,wide("Loaded "+to_string(hits.size())+" rows from "+latest.parent_path().filename().string()+"  /  Using current recording end").c_str());
             }catch(const exception& e){MessageBoxA(h,e.what(),"market-recorder",MB_ICONWARNING);}
             break;
         case SwitchScan:case SwitchManual:if(!running)showTab(LOWORD(w)==SwitchScan);break;

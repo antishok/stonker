@@ -38,6 +38,25 @@ int main(int argc,char** argv){
     istringstream table("symbol,date,alert_et,alert_utc_ns,price,gain_pct,move_pct,volume,rvol,from_et,until_et\nABC,2026-10-05,08:11:00.123,1791202260123456789,1.16,16,16,10000,,08:08,08:42\n");
     auto restored=readTable(table);
     assert(restored.size()==1 && restored[0].ns==hits[0].ns && restored[0].id()==hits[0].id());
+    o.toOpen=true;o.gap=15;o.validate();test();
+    assert(hits.size()==4 && hits.back().job.from=="08:08" && hits.back().job.to=="09:30");
+    auto& old=restored.front();
+    old.job.to=recordingEnd(old.job,old.ns,true,30);
+    assert(old.id()==hits.back().id() && old.id()!=hits.front().id());
+    for(string date:{"2026-10-05","2026-12-18"}){
+        Job j{"ABC",date,"04:00","09:30"};
+        auto open=(j.zero()+hm("09:30"))*NS;
+        assert(recordingEnd(j,(j.zero()+hm("04:00"))*NS,true,30)=="09:30");
+        assert(recordingEnd(j,open-1,true,30)=="09:30");
+        assert(recordingEnd(j,open-1,false,30)=="10:00");
+        bool rejected=false;
+        try{recordingEnd(j,open,true,30);}catch(const runtime_error&){rejected=true;}
+        assert(rejected);
+    }
+    o.until="09:31";bool rejected=false;
+    try{o.validate();}catch(const runtime_error&){rejected=true;}
+    assert(rejected);
+    o.until="08:50";o.toOpen=false;o.gap=100;
     fs::remove_all(tmp);cout<<"Scanner checks passed\n";
     // Optional local raw fixtures: run the candidate sieve and rolling detector on recorded SIP trades.
     for(int i=1;i<argc;i++){

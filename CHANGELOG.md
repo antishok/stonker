@@ -1,5 +1,9 @@
 # Changelog
 
+## market-recorder 1.3
+
+The historical scanner now records through the end of premarket by default. Reopened scans use the current end setting. Uncheck **Record until 09:30 ET** for fixed windows. Earlier recordings remain intact.
+
 ## Changes in 0.14.19
 
 Historical downloads now show progress on the Windows taskbar. Find **Skip size-only quotes** in **Settings → General → Automation & recording**. It defaults to off. Save settings to keep your choice across restarts.

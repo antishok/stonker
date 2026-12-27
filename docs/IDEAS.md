@@ -143,3 +143,7 @@ The offline controller replay used 42 paired timings per recording, 5-second ent
 At 8%, average closed trades fell from 36.3 to 26.2 across the set. NCPL, NUWE and PEPG had no fills. HIHO, PXLW and SEAT worsened. Excluding PMAX reduced the improvement from $133.16 to $32.55. With 350 ms delay and 1¢ per side of slippage over eight paired timings, 5% returned $729.50 and 8% returned $910.74. All comparisons reuse the same 21 market paths.
 
 **Proposed experiment, no app change.** Stop opening new positions on the ticker after its first net losing trade in that recording. Truncating each simulated sequence at this point reduced the 5% total to $900.21 but raised the 8% total to $1,168.24. Waiting for two losses produced $996.31 and $1,112.08 respectively. Stopping after any first trade, including a winner, returned $480.86 and $681.19. Test the loss rule separately on fresh sessions and measure missed recoveries as well as avoided losses.
+
+## Premarket coverage after a scanner alert
+
+Shipped in market-recorder 1.3. One alert per symbol and date with a fixed 30-minute tail can miss later moves or include opening trades. The scanner now defaults to an exclusive 09:30 ET end. Offline boundary tests cover summer and winter dates and reopening shorter windows. Next, compare the first 30 minutes and later entries on the same alerts with identical replay settings.

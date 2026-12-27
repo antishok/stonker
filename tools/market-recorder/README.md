@@ -1,4 +1,4 @@
-# market-recorder 1.2
+# market-recorder 1.3
 
 Extract to a writable folder on Windows x64 and open market-recorder.exe. No TWS required. The app uses HTTPS GET requests to data.alpaca.markets for historical SIP data and paper-api.alpaca.markets for the active asset list. It never places orders.
 
@@ -13,8 +13,8 @@ For a quick check, use JUNS on 2026-12-18 from 07:58 to 08:45 ET. Set Gain % and
 - The default screen takes the first qualifying trade per ticker per day at $0.50–20, at least 15% above the previous raw daily close and up 8% from the rolling low with 10,000 shares in the same 60 seconds. Splits can distort the prior-close comparison. Zero Gain % disables that test.
 - Optional RVOL compares rolling volume with the corresponding time on up to five preceding sessions using time-weighted minute bars. A positive threshold requires a usable baseline.
 - Minute bars narrow the search. Individual trades determine the alert using data through that trade. Differences in bar and trade eligibility can cause missed moves. Completed historical bar requests are cached in Cache beside the EXE. Close the app before deleting Cache to refresh it.
-- Select rows with Ctrl or Shift and choose **Record selected**, or use **Record all**. By default each window includes the alert minute, three minutes before and 30 after. Windows may extend outside the scan range within 04:00–20:00 ET.
-- Use **Pause** to suspend work. After reopening, **Load last scan** restores the latest nonempty alerts.csv with its original windows. Repeat **Record all** to skip matching completed exports. Keep Recordings/Completed and the recording folders together.
+- Select rows with Ctrl or Shift and choose **Record selected**, or use **Record all**. **Record until 09:30 ET** is on by default, including when upgrading from 1.2. Recording starts three minutes before the alert minute by default, no earlier than 04:00. It stops just before the opening bell, even when the scan ends earlier. The opening print is excluded. Set Until ET to 09:30 or earlier. Uncheck the box to use Post min and allow later scans. Fixed windows include the alert minute and the specified number of minutes after it, subject to the 20:00 ET and historical data cutoffs.
+- Use **Pause** to suspend work. After reopening, **Load last scan** restores the latest nonempty alerts.csv with the saved starts. The current checkbox and Post min determine the ends, including for 1.2 scans. Check the Record ET column before recording. The original scan CSV stays unchanged. A longer recording gets a new folder and leaves earlier exports intact. Repeat **Record all** to skip matching completed exports. Keep Recordings/Completed and the recording folders together.
 
 Scan results are in Recordings under a UTC run folder. Recording creates a separate run folder with alert.txt in each symbol folder. Use the precise alert time to exclude pre-alert entries in simulations.
 

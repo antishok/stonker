@@ -8,8 +8,11 @@ struct Options {
     string first,last,from,until,tickers;
     double lo,hi,gap,move,volume,rvol;
     int seconds,before,after;
+    bool toOpen=false;
     void validate() const {
         Job{"ABC",last,from,until}.validate();
+        check(!toOpen || hm(until)<=hm("09:30"),"Set Until ET to 09:30 or earlier, or uncheck Record until 09:30 ET.");
+        if(toOpen)Job{"ABC",last,from,"09:30"}.validate();
         check(day(first)<=day(last),"Check date range");
         check(lo>0 && hi>=lo && gap>=0 && move>0 && volume>=0 && rvol>=0,
               "Check prices, minimum gain, volume, RVOL and positive momentum");
@@ -17,6 +20,16 @@ struct Options {
               "Momentum period 1-600 seconds, context 0-180 minutes, after 1-480 minutes");
     }
 };
+inline string recordingEnd(const Job& job,I ns,bool toOpen,int after){
+    I sec=ns/NS-job.zero();
+    if(toOpen){
+        check(sec<hm("09:30"),"This scan includes alerts at or after 09:30 ET. Uncheck Record until 09:30 ET.");
+        return "09:30";
+    }
+    check(after>=1 && after<=480,"Post min must be 1 to 480.");
+    string end=stamp(min<I>(72000,(sec/60+1+after)*60),"%H:%M");
+    return job.zero()+hm(end)>time(nullptr)-900?job.to:end;
+}
 struct Hit {
     Job job;
     I ns;
@@ -192,8 +205,7 @@ inline optional<Hit> detect(Store& store,const Options& o,Job job,const vector<S
                     relative=det.volume/avg;
                 }
                 job.from=stamp(max<I>(14400,sec/60*60-o.before*60),"%H:%M");
-                job.to=stamp(min<I>(72000,(sec/60+1+o.after)*60),"%H:%M");
-                if(zero+hm(job.to)>time(nullptr)-900)job.to=o.until;
+                job.to=recordingEnd(job,ns,o.toOpen,o.after);
                 hit=Hit{job,ns,p,close?100*(p/close-1):-999,move,det.volume,relative};
                 throw Found{};
             });
