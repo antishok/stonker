@@ -8,7 +8,7 @@ struct Options {
     string first,last,from,until,tickers;
     double lo,hi,gap,move,volume,rvol;
     int seconds,before,after;
-    bool toOpen=false;
+    bool toOpen=false,cumulative=false,strictFloat=false;
     void validate() const {
         Job{"ABC",last,from,until}.validate();
         check(!toOpen || hm(until)<=hm("09:30"),"Set Until ET to 09:30 or earlier, or uncheck Record until 09:30 ET.");
@@ -34,6 +34,7 @@ struct Hit {
     Job job;
     I ns;
     double price,gain,move,volume,rvol;
+    I floatShares=0;
     string alert()const{
         return job.clock(ns/NS)+"."+to_string(1000+ns%NS/1000000).substr(1);
     }
@@ -173,9 +174,27 @@ struct Detector{
                (!o.gap || (close>0 && 100*(p/close-1)+1e-8>=o.gap));
     }
 };
+using Floats=map<pair<string,string>,I>;
+inline Floats readFloats(istream& in){
+    Floats out;string line;int n=0;
+    while(getline(in,line)){
+        ++n;if(!line.empty()&&line.back()=='\r')line.pop_back();
+        if(n==1 && line.rfind("\xef\xbb\xbf",0)==0)line.erase(0,3);
+        if(line.empty() || (n==1 && line=="symbol,date,float_shares"))continue;
+        istringstream row(line);string sym,dt,v;
+        getline(row,sym,',');getline(row,dt,',');getline(row,v);
+        for(char& c:sym)c=toupper((unsigned char)c);
+        check(validTicker(sym)&&!v.empty()&&v.size()<=15&&v.find_first_not_of("0123456789")==string::npos,
+              "Invalid floats.csv line "+to_string(n));
+        day(dt);
+        check(stoll(v)>0 && out.emplace(make_pair(sym,dt),stoll(v)).second,"Zero or duplicate float on line "+to_string(n));
+    }
+    return out;
+}
+inline bool passesFloat(I shares){return shares>0 && shares<10000000;}
 struct Found{};
 inline optional<Hit> detect(Store& store,const Options& o,Job job,const vector<Span>& spans,
-                            const vector<Candle>& prior){
+                            const vector<Candle>& prior,const vector<Candle>& today){
     I zero=job.zero();
     double close=prior.empty()?0:prior.back().close;
     map<int,double> history;
@@ -183,20 +202,48 @@ inline optional<Hit> detect(Store& store,const Options& o,Job job,const vector<S
         if(prior.empty())return {};
         for(int i=int(prior.size())-1;i>=max(0,int(prior.size())-5);--i){
             I past=midnight(stamp(prior[i].t,"%Y-%m-%d"));
-            auto b=store.batch(job.sym,past+hm(o.from),past+hm(o.until),false);
+            auto b=store.batch(job.sym,past+(o.cumulative?14400:hm(o.from)),past+hm(o.until),false);
             for(auto& x:b[job.sym])history[int(x.t-past)]+=x.vol/min(size_t(5),prior.size());
         }
     }
+    // Index the volume completed before each minute. Only observed ticks count in the live minute.
+    bool cumulative=o.cumulative && o.rvol>0;
+    vector<double> baseline,completed;
+    if(cumulative){
+        baseline.resize(1441);completed.resize(1441);
+        for(auto [t,x]:history)baseline.at(t/60+1)+=x;
+        auto collect=[&](const vector<Candle>& list){
+            for(auto& x:list)completed.at((x.t-zero)/60+1)+=x.vol;
+        };
+        if(hm(o.from)>14400){
+            auto early=store.batch(job.sym,zero+14400,zero+hm(o.from),false);
+            collect(early[job.sym]);
+        }
+        collect(today);
+        for(int i=1;i<=1440;++i){baseline[i]+=baseline[i-1];completed[i]+=completed[i-1];}
+    }
     optional<Hit> hit;
-    for(auto [lo,hi]:spans){
-        Detector det;
+    for(auto span:spans){
+        I lo=span.first,hi=span.second;
+        Detector det;I minute=-1;double partial=0;
         try{
-            store.api.pages(job.sym,"trades",lo,hi,[&](const Json& r,I ns){
+            store.api.pages(job.sym,"trades",cumulative?lo-lo%60:lo,hi,[&](const Json& r,I ns){
                 double p=r.num("p"),v=r.num("s"),move=0;
-                if(!p||!v||!eligible(conditions(r))||!det.add(o,ns,p,v,close,move))return;
+                if(!p||!v||!eligible(conditions(r)))return;
+                if(cumulative){
+                    I k=(ns/NS-zero)/60;
+                    if(k!=minute){minute=k;partial=0;}
+                    partial+=v;
+                }
+                if(ns/NS<lo || !det.add(o,ns,p,v,close,move))return;
                 I sec=ns/NS-zero;
                 double relative=-1;
-                if(o.rvol){
+                if(cumulative){
+                    double avg=baseline.at(minute)+(baseline.at(minute+1)-baseline.at(minute))*(ns%(60*NS))/(60.*NS);
+                    if(avg<=0)return;
+                    relative=(completed.at(minute)+partial)/avg;
+                    if(relative<o.rvol)return;
+                }else if(o.rvol){
                     // Mean volume of matching minute buckets across preceding sessions.
                     double avg=0;
                     for(auto [t,x]:history)if(t<=sec && t+60>sec-o.seconds)
@@ -213,7 +260,7 @@ inline optional<Hit> detect(Store& store,const Options& o,Job job,const vector<S
     }
     return {};
 }
-inline void search(Store& store,const Options& o,const set<string>& symbols,Log log,function<void(Hit)> add){
+inline void search(Store& store,const Options& o,const set<string>& symbols,Log log,function<void(Hit)> add,const Floats& floats={}){
     o.validate();fs::create_directories(store.root);
     for(I date=day(o.first);date<=day(o.last);date+=86400){
         auto dow=calendar(date).tm_wday;if(!dow||dow==6)continue;
@@ -223,6 +270,17 @@ inline void search(Store& store,const Options& o,const set<string>& symbols,Log 
         auto data=store.fetch(symbols,z+hm(o.from),z+hm(o.until),false,info);
         set<string> candidates;
         for(auto& [s,b]:data)if(!windows(o,b,0).empty())candidates.insert(s);
+        if(o.strictFloat){
+            int unknown=0,large=0;
+            for(auto it=candidates.begin();it!=candidates.end();){
+                auto f=floats.find({*it,dt});
+                if(f==floats.end())++unknown;
+                else if(!passesFloat(f->second))++large;
+                else{++it;continue;}
+                it=candidates.erase(it);
+            }
+            log(dt+" / float exclusions: "+to_string(unknown)+" unknown, "+to_string(large)+" at or above 10M");
+        }
         auto prior=store.fetch(candidates,midnight(stamp(date-14*86400,"%Y-%m-%d")),z,true,info);
         log(dt+"  /  "+to_string(data.size())+" symbols with bars, "+to_string(candidates.size())+" to verify");
         int hits=0,missing=0;
@@ -232,8 +290,11 @@ inline void search(Store& store,const Options& o,const set<string>& symbols,Log 
             if(prev.empty()){++missing;if(o.gap||o.rvol)continue;}
             auto spans=windows(o,data[s],prev.empty()?0:prev.back().close);
             if(spans.empty())continue;
-            auto hit=detect(store,o,Job{s,dt,o.from,o.until},spans,prev);
-            if(hit){add(*hit);++hits;}
+            auto hit=detect(store,o,Job{s,dt,o.from,o.until},spans,prev,data[s]);
+            if(hit){
+                auto f=floats.find({s,dt});if(f!=floats.end())hit->floatShares=f->second;
+                add(*hit);++hits;
+            }
         }
         log(dt+"  /  "+to_string(hits)+" alerts, "+to_string(missing)+" missing prior close");
     }
@@ -251,12 +312,13 @@ inline vector<Hit> readTable(istream& in){
         if(line.empty())continue;
         istringstream row(line);vector<string> a;
         for(string col;getline(row,col,',');)a.push_back(col);
-        check(a.size()==11,"Incomplete alerts row");
+        check(a.size()==11 || a.size()==12,"Incomplete alerts row");
         Job job{a[0],a[1],a[9],a[10]};job.validate();
         check(seen.emplace(job.date,job.sym).second,"Duplicate alert");
         I t=stoll(a[3]);
         check(t/NS>=job.zero()+hm(job.from) && t/NS<job.zero()+hm(job.to),"Invalid alert time");
         Hit h{job,t,stod(a[4]),a[5].empty()?-999:stod(a[5]),stod(a[6]),stod(a[7]),a[8].empty()?-1:stod(a[8])};
+        if(a.size()==12 && a[11]!="unknown")h.floatShares=stoll(a[11]);
         check(h.alert()==a[2],"Alert timestamp mismatch");rows.push_back(h);
     }
     return rows;

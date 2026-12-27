@@ -57,6 +57,19 @@ int main(int argc,char** argv){
     try{o.validate();}catch(const runtime_error&){rejected=true;}
     assert(rejected);
     o.until="08:50";o.toOpen=false;o.gap=100;
+    istringstream csv("symbol,date,float_shares\nabc,2026-10-05,9999999\n");
+    auto floats=readFloats(csv);
+    assert(!passesFloat(0)&&!passesFloat(10000000)&&passesFloat(9999999));
+    o.gap=15;o.strictFloat=true;o.cumulative=true;o.from="04:00";o.rvol=2;
+    hits.clear();test();assert(hits.empty());
+    auto strict=[&](){search(store,o,{"ABC"},nop,[&](Hit h){hits.push_back(h);},floats);};
+    strict();assert(hits.size()==1 && hits.back().floatShares==9999999 && hits.back().rvol==2);
+    // Prior 5,000 shares, plus today's completed 6,000 and 4,000 observed so far.
+    // The later 9,000 shares in the same minute must not cause an early hit.
+    o.rvol=3;strict();assert(hits.size()==2 && hits.back().ns==(t+90)*NS);
+    floats.begin()->second=10000000;strict();assert(hits.size()==2);
+    istringstream dated("symbol,date,alert_et,alert_utc_ns,price,gain_pct,move_pct,volume,rvol,from_et,until_et,float_shares\nABC,2026-10-05,08:11:00.123,1791202260123456789,1.16,16,16,10000,2,08:08,08:42,9999999\n");
+    assert(readTable(dated).at(0).floatShares==9999999);
     fs::remove_all(tmp);cout<<"Scanner checks passed\n";
     // Optional local raw fixtures: run the candidate sieve and rolling detector on recorded SIP trades.
     for(int i=1;i<argc;i++){

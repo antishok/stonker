@@ -1,8 +1,25 @@
-# market-recorder 1.3
+# market-recorder 1.4
 
 Extract to a writable folder on Windows x64 and open market-recorder.exe. No TWS required. The app uses HTTPS GET requests to data.alpaca.markets for historical SIP data and paper-api.alpaca.markets for the active asset list. It never places orders.
 
 Enter your Alpaca paper key ID and secret. **Save** or starting a job creates market-recorder.ini beside the EXE. With **Remember on this PC** checked, Windows DPAPI encrypts both keys for your Windows profile. Uncheck it and click **Save** to remove stored keys. Scanner preferences are plain text. Keep the INI private.
+
+## Ross preset
+
+In **Historical scanner**, click **Ross preset**, then **Scan**. The button sets Min $ to 2, Max $ to 20, Gain % to 10, RVOL x to 5 and enables cumulative RVOL. It leaves the separate float checkbox, hours, dates, momentum and volume settings unchanged. No news test. For premarket, try 06:00–09:30 ET with Record until 09:30 ET checked. Filters apply to new scans only. Load last scan restores the old selection.
+
+Cumulative RVOL compares shares from 04:00 ET through the trigger against the average to the same time across up to five previous daily sessions available in the prior 14 calendar days. It counts earlier completed minute bars and eligible trades so far in the current minute. Historical partial minutes are prorated by time. A zero or missing average cannot pass a positive threshold. This approximation uses raw volume and may be affected by corporate actions. Turning cumulative off restores the previous rolling-window method.
+
+### Float data
+
+The scanner optionally reads floats.csv beside the EXE. Use whole shares and one row per symbol and trading date, based on information available by the alert. For example, a synthetic row would look like this.
+
+```csv
+symbol,date,float_shares
+ABC,2026-12-01,4250000
+```
+
+The Float column shows ? for missing data. **Require float < 10M** excludes missing values and anything at or above 10,000,000. The scan stops with an explanation if the filter is enabled without any data. Leave it off to inspect coverage. No float service or API subscription is bundled. The recorder never substitutes today's float or shares outstanding. Do not carry forward old figures over splits or issuance without verifying them.
 
 ## Historical scanner
 
@@ -11,7 +28,7 @@ For a quick check, use JUNS on 2026-12-18 from 07:58 to 08:45 ET. Set Gain % and
 - Enter comma- or space-separated tickers or leave Symbols empty for today's active US equity list excluding OTC. This list can miss delisted or renamed stocks. Try their historical ticker explicitly.
 - Dates include both endpoints and skip weekends. Times are Eastern, with an exclusive end at least 15 minutes in the past. Default hours are 04:00–09:30.
 - The default screen takes the first qualifying trade per ticker per day at $0.50–20, at least 15% above the previous raw daily close and up 8% from the rolling low with 10,000 shares in the same 60 seconds. Splits can distort the prior-close comparison. Zero Gain % disables that test.
-- Optional RVOL compares rolling volume with the corresponding time on up to five preceding sessions using time-weighted minute bars. A positive threshold requires a usable baseline.
+- With cumulative off, optional RVOL compares rolling volume with the corresponding time on up to five preceding sessions using time-weighted minute bars. A positive threshold requires a usable baseline.
 - Minute bars narrow the search. Individual trades determine the alert using data through that trade. Differences in bar and trade eligibility can cause missed moves. Completed historical bar requests are cached in Cache beside the EXE. Close the app before deleting Cache to refresh it.
 - Select rows with Ctrl or Shift and choose **Record selected**, or use **Record all**. **Record until 09:30 ET** is on by default, including when upgrading from 1.2. Recording starts three minutes before the alert minute by default, no earlier than 04:00. It stops just before the opening bell, even when the scan ends earlier. The opening print is excluded. Set Until ET to 09:30 or earlier. Uncheck the box to use Post min and allow later scans. Fixed windows include the alert minute and the specified number of minutes after it, subject to the 20:00 ET and historical data cutoffs.
 - Use **Pause** to suspend work. After reopening, **Load last scan** restores the latest nonempty alerts.csv with the saved starts. The current checkbox and Post min determine the ends, including for 1.2 scans. Check the Record ET column before recording. The original scan CSV stays unchanged. A longer recording gets a new folder and leaves earlier exports intact. Repeat **Record all** to skip matching completed exports. Keep Recordings/Completed and the recording folders together.

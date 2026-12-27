@@ -15,13 +15,13 @@ namespace {
 HWND window,keyBox,secretBox,symbolBox,dateBox,startBox,endBox,statusBox,consoleBox;
 HFONT normal,titleFont,codeFont;
 fs::path basePath,iniPath,cachePath;
-HWND toOpenBox,results,remember,tabScan,tabManual;
+HWND cumulativeBox,floatBox,toOpenBox,results,remember,tabScan,tabManual;
 vector<HWND> scanUI,manualUI;
 vector<scan::Hit> hits;
 bool scanner=true;
 atomic<bool> paused{false};
 constexpr UINT AddHit=WM_APP+4;
-enum {Search=150,RecordSelected,RecordAll,Save,Pause,SwitchScan,SwitchManual,LastScan,ToOpen};
+enum {Search=150,RecordSelected,RecordAll,Save,Pause,SwitchScan,SwitchManual,LastScan,ToOpen,Pillars,Cumulative,StrictFloat};
 
 atomic<bool> cancelled{false};
 bool running=false;
@@ -45,7 +45,7 @@ struct Handle {
     ~Handle(){if(h)WinHttpCloseHandle(h);}
 };
 struct Client {
-    Handle session{WinHttpOpen(L"market-recorder/1.3",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+    Handle session{WinHttpOpen(L"market-recorder/1.4",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
     Handle server{session.h?WinHttpConnect(session.h,L"data.alpaca.markets",443,0):nullptr};
     Handle paper{session.h?WinHttpConnect(session.h,L"paper-api.alpaca.markets",443,0):nullptr};
@@ -89,7 +89,7 @@ void work(string id,string secret,Job job,int mode,scan::Options opts,vector<sca
         check(fs::create_directories(folder),"Output folder exists. Retry in a second.");
         auto file=output(folder/"diagnostic.txt");
         auto log=[&](string s){file<<s<<"\r\n"<<flush;send(Line,s);};
-        log("market-recorder 1.3 | Alpaca historical SIP | ET | end exclusive");
+        log("market-recorder 1.4 | Alpaca historical SIP | ET | end exclusive");
         log("Output: "+folder.filename().string()+"  /  diagnostic.txt");
         vector<Job> jobs{job};
         if(!batch.empty()){jobs.clear();for(auto& hit:batch)jobs.push_back(hit.job);}
@@ -113,6 +113,14 @@ void work(string id,string secret,Job job,int mode,scan::Options opts,vector<sca
                 log("Scan "+opts.first+" to "+opts.last+" | "+opts.from+"-"+opts.until+" ET | price "+numberText(opts.lo)+"-"+numberText(opts.hi)+
                     " | gain "+numberText(opts.gap)+"% | move "+numberText(opts.move)+"% / "+to_string(opts.seconds)+
                     "s | shares "+numberText(opts.volume)+" | RVOL "+numberText(opts.rvol));
+                scan::Floats floats;
+                auto floatFile=iniPath.parent_path()/"floats.csv";
+                if(fs::exists(floatFile)){
+                    ifstream input(floatFile);check(bool(input),"Could not open floats.csv");
+                    floats=scan::readFloats(input);
+                }
+                check(!opts.strictFloat||!floats.empty(),"Add dated floats.csv beside market-recorder.exe or uncheck Require float < 10M.");
+                log(string("RVOL mode: ")+(opts.cumulative?"cumulative from 04:00 ET":"rolling")+" / dated floats: "+to_string(floats.size())+(opts.strictFloat?" / require <10M":" / optional"));
                 auto universe=scan::watch(opts.tickers);
                 if(universe.empty()){
                     api.progress("Loading active US equities from Alpaca paper...");
@@ -121,16 +129,16 @@ void work(string id,string secret,Job job,int mode,scan::Options opts,vector<sca
                 log("Universe: "+to_string(universe.size())+" symbols");
                 scan::Store store{api,cachePath};
                 auto table=output(folder/"alerts.csv");
-                table<<"symbol,date,alert_et,alert_utc_ns,price,gain_pct,move_pct,volume,rvol,from_et,until_et\n";
+                table<<"symbol,date,alert_et,alert_utc_ns,price,gain_pct,move_pct,volume,rvol,from_et,until_et,float_shares\n";
                 scan::search(store,opts,universe,log,[&](scan::Hit hit){
                     auto& j=hit.job;
                     table<<j.sym<<','<<j.date<<','<<hit.alert()<<','<<hit.ns<<','<<hit.price<<','
                          <<(hit.gain==-999?"":numberText(hit.gain))<<','<<hit.move<<','<<hit.volume<<','
-                         <<(hit.rvol<0?"":numberText(hit.rvol))<<','<<j.from<<','<<j.to<<'\n'<<flush;
+                         <<(hit.rvol<0?"":numberText(hit.rvol))<<','<<j.from<<','<<j.to<<','<<(hit.floatShares?to_string(hit.floatShares):"unknown")<<'\n'<<flush;
                     auto p=new scan::Hit(hit);
                     if(!PostMessageW(window,AddHit,0,(LPARAM)p))delete p;
                     ++saved;
-                });
+                },floats);
                 log("Reused "+to_string(store.reused)+" cached bar batches");
                 jobs.clear();
             }
@@ -213,6 +221,7 @@ string unprotect(string hex){
     check(CryptUnprotectData(&in,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&out),"Could not unlock keys on this Windows profile");
     string result((char*)out.pbData,out.cbData);SecureZeroMemory(out.pbData,out.cbData);LocalFree(out.pbData);return result;
 }
+bool checked(HWND h){return SendMessageW(h,BM_GETCHECK,0,0)==BST_CHECKED;}
 bool toOpen(){return SendMessageW(toOpenBox,BM_GETCHECK,0,0)==BST_CHECKED;}
 void saveIni(){
     bool keep=SendMessageW(remember,BM_GETCHECK,0,0)==BST_CHECKED;
@@ -220,6 +229,7 @@ void saveIni(){
     auto tmp=iniPath;tmp+=L".tmp";
     auto f=output(tmp);
     f<<"[Alpaca]\r\nremember="<<keep<<"\r\nkey_dpapi="<<k<<"\r\nsecret_dpapi="<<s<<"\r\n\r\n[Scanner]\r\n";
+    f<<"cumulative="<<checked(cumulativeBox)<<"\r\nstrictFloat="<<checked(floatBox)<<"\r\n";
     f<<"toOpen="<<toOpen()<<"\r\n";
     for(auto& x:fields)f<<x.name<<"="<<readField(x.h)<<"\r\n";
     f.close();
@@ -232,6 +242,8 @@ void loadIni(){
         auto i=line.find('=');if(i!=string::npos)cfg[line.substr(0,i)]=line.substr(i+1);
     }
     for(auto& x:fields)if(cfg.count(x.name))SetWindowTextW(x.h,wide(cfg[x.name]).c_str());
+    SendMessageW(cumulativeBox,BM_SETCHECK,cfg["cumulative"]=="1"?BST_CHECKED:BST_UNCHECKED,0);
+    SendMessageW(floatBox,BM_SETCHECK,cfg["strictFloat"]=="1"?BST_CHECKED:BST_UNCHECKED,0);
     SendMessageW(toOpenBox,BM_SETCHECK,cfg["toOpen"]=="0"?BST_UNCHECKED:BST_CHECKED,0);
     bool keep=cfg["remember"]!="0";
     SendMessageW(remember,BM_SETCHECK,keep?BST_CHECKED:BST_UNCHECKED,0);
@@ -248,7 +260,7 @@ scan::Options options(){
         return n;
     };
     auto whole=[&](int i){double v=num(i);check(v==floor(v)&&v<=10000,"Use whole numbers for time fields");return int(v);};
-    scan::Options o{text(0),text(1),text(2),text(3),text(4),num(5),num(6),num(7),num(8),num(10),num(11),whole(9),whole(12),toOpen()?30:whole(13),toOpen()};
+    scan::Options o{text(0),text(1),text(2),text(3),text(4),num(5),num(6),num(7),num(8),num(10),num(11),whole(9),whole(12),toOpen()?30:whole(13),toOpen(),checked(cumulativeBox),checked(floatBox)};
     o.validate();scan::watch(o.tickers);return o;
 }
 void busy(bool on){
@@ -257,7 +269,7 @@ void busy(bool on){
     for(int i:{RecordSelected,RecordAll})EnableWindow(GetDlgItem(window,i),!on&&!hits.empty());
     for(auto box:{keyBox,secretBox,symbolBox,dateBox,startBox,endBox,remember})EnableWindow(box,!on);
     for(auto& f:fields)EnableWindow(f.h,!on);
-    EnableWindow(toOpenBox,!on);
+    for(HWND h:{toOpenBox,cumulativeBox,floatBox,GetDlgItem(window,Pillars)})EnableWindow(h,!on);
     EnableWindow(fields[13].h,!on&&!toOpen());
     EnableWindow(GetDlgItem(window,Cancel),on);EnableWindow(GetDlgItem(window,Pause),on);
     paused=false;SetWindowTextW(GetDlgItem(window,Pause),L"Pause");
@@ -319,9 +331,9 @@ void addRow(scan::Hit& hit){
     auto& j=hit.job;
     auto fmt=[](double v,int n){ostringstream s;s<<fixed<<setprecision(n)<<v;return s.str();};
     string columns[]={j.sym,j.date,hit.alert(),fmt(hit.price,4),hit.gain==-999?"-":fmt(hit.gain,1),
-        fmt(hit.move,1),fmt(hit.volume,0),hit.rvol<0?"off":fmt(hit.rvol,1),j.from+" - "+j.to};
+        fmt(hit.move,1),fmt(hit.volume,0),hit.rvol<0?"off":fmt(hit.rvol,1),j.from+" - "+j.to,hit.floatShares?to_string(hit.floatShares):"?"};
     LVITEMW it{};it.mask=LVIF_TEXT;it.iItem=int(hits.size());
-    for(int i=0;i<9;++i){
+    for(int i=0;i<10;++i){
         wstring val=wide(columns[i]);it.pszText=val.data();it.iSubItem=i;
         SendMessageW(results,i?LVM_SETITEMTEXTW:LVM_INSERTITEMW,it.iItem,(LPARAM)&it);
     }
@@ -343,7 +355,7 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
         item(L"STATIC",L"market-recorder",16,9,244,32,0,0,titleFont);
         tabScan=button(SwitchScan,L"Historical scanner",286,10,170,BS_PUSHLIKE|BS_CHECKBOX);
         tabManual=button(SwitchManual,L"Single / diagnostics",460,10,178,BS_PUSHLIKE|BS_CHECKBOX);
-        label(L"ALPACA   /   SIP   /   1.3",697,16,175);
+        label(L"ALPACA   /   SIP   /   1.4",697,16,175);
         label(L"Paper API key ID",16,49,235);label(L"Secret key",268,49,224);
         keyBox=field(L"",16,69,240,true);secretBox=field(L"",268,69,290,true);
         remember=item(L"BUTTON",L"Remember on this PC",574,68,183,26,WS_TABSTOP|BS_AUTOCHECKBOX);
@@ -370,11 +382,14 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
         button(LastScan,L"Load last scan",146,218,145);
         toOpenBox=button(ToOpen,L"Record until 09:30 ET",305,218,218,BS_AUTOCHECKBOX);
         button(RecordSelected,L"Record selected",532,218,162);button(RecordAll,L"Record all",705,218,159);
-        results=track(item(WC_LISTVIEWW,L"",16,258,848,216,WS_BORDER|WS_TABSTOP|LVS_REPORT|LVS_SHOWSELALWAYS|LVS_NOSORTHEADER));
+        button(Pillars,L"Ross preset",16,254,142);
+        cumulativeBox=button(Cumulative,L"Cumulative RVOL from 04:00 ET",177,254,270,BS_AUTOCHECKBOX);
+        floatBox=button(StrictFloat,L"Require float < 10M (dated floats.csv)",464,254,395,BS_AUTOCHECKBOX);
+        results=track(item(WC_LISTVIEWW,L"",16,291,848,183,WS_BORDER|WS_TABSTOP|LVS_REPORT|LVS_SHOWSELALWAYS|LVS_NOSORTHEADER));
         ListView_SetExtendedListViewStyle(results,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER|LVS_EX_GRIDLINES);
-        const wchar_t* names[]={L"Symbol",L"Date",L"Alert ET",L"Price",L"Gain %",L"Move %",L"Shares",L"RVOL",L"Record ET"};
-        int sizes[]={72,104,116,78,74,78,104,68,128};
-        for(int i=0;i<9;++i){
+        const wchar_t* names[]={L"Symbol",L"Date",L"Alert ET",L"Price",L"Gain %",L"Move %",L"Shares",L"RVOL",L"Record ET",L"Float"};
+        int sizes[]={64,96,103,65,66,67,80,62,121,93};
+        for(int i=0;i<10;++i){
             LVCOLUMNW col{};col.mask=LVCF_TEXT|LVCF_WIDTH;col.cx=px(sizes[i]);col.pszText=(LPWSTR)names[i];
             SendMessageW(results,LVM_INSERTCOLUMNW,i,(LPARAM)&col);
         }
@@ -391,6 +406,13 @@ LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
         }
         if(HIWORD(w)!=BN_CLICKED)return 0;
         switch(LOWORD(w)){
+        case Pillars:
+            SetWindowTextW(fields[5].h,L"2");SetWindowTextW(fields[6].h,L"20");
+            SetWindowTextW(fields[7].h,L"10");SetWindowTextW(fields[11].h,L"5");
+            SendMessageW(cumulativeBox,BM_SETCHECK,BST_CHECKED,0);
+            SetWindowTextW(statusBox,L"Preset set. Float is separate. Click Scan to apply filters to new results.");break;
+        case StrictFloat:case Cumulative:
+            SetWindowTextW(statusBox,L"Click Scan to apply filters. Loaded alerts keep their original selection.");break;
         case ToOpen:
             try{if(!hits.empty())refreshEnds();}
             catch(const exception& e){
