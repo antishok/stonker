@@ -170,6 +170,9 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
         if (id == 83)
             return "Show silent halt and resume indicators on the ticket, in Portfolio and in the "
                    "recorder. Logging and automation checks stay active.";
+        if (id == 88)
+            return "Skip bid/ask updates that only change size in the next historical download. "
+                   "This can speed up downloads but reduces the quote detail available for replay.";
         if (id == 84)
             return "Off keeps watching for another entry after a completed trade. On stops after "
                    "one trade. Applies to Shadow, Paper and Live at the next Start.";

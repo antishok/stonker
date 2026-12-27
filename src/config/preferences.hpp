@@ -5,7 +5,7 @@
 struct Preferences {
     Advanced advanced;
     bool connect = true, restore = true, arm = false, tray = true, minimized = false, top = false;
-    bool showHalts = true, stopAfterTrade = false;
+    bool showHalts = true, stopAfterTrade = false, skipSizeOnly = false;
     int timeout = 3;
     template <class Read> void load(Read read) {
         advanced.load(read);
@@ -13,6 +13,7 @@ struct Preferences {
             return read(name, fallback ? "1" : "0") == "1";
         };
         stopAfterTrade = flag("stopAfterTrade", false);
+        skipSizeOnly = flag("skipSizeOnly", false);
         showHalts = flag("showHalts", true);
         connect = flag("connectOnStartup", true);
         restore = flag("restoreTicker", true);
@@ -29,6 +30,7 @@ struct Preferences {
     template <class Write> void save(Write write) const {
         advanced.save(write);
         write("stopAfterTrade", std::to_string(stopAfterTrade));
+        write("skipSizeOnly", std::to_string(skipSizeOnly));
         write("showHalts", std::to_string(showHalts));
         write("connectOnStartup", std::to_string(connect));
         write("restoreTicker", std::to_string(restore));
@@ -40,6 +42,9 @@ struct Preferences {
     }
     void toggle(int id) {
         switch (id) {
+        case 88:
+            skipSizeOnly = !skipSizeOnly;
+            break;
         case 84:
             stopAfterTrade = !stopAfterTrade;
             break;

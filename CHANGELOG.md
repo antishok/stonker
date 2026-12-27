@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.14.19
+
+Historical downloads now show progress on the Windows taskbar. Find **Skip size-only quotes** in **Settings → General → Automation & recording**. It defaults to off. Save settings to keep your choice across restarts.
+
 ## Changes in 0.14.18
 
 Automation → Entry → Re-entry cooldown adds separate waits after net losses (60 seconds) and profits (0 seconds). These defaults also apply to existing settings files. Set both to 0 for the previous behavior. Monitor shows the remaining wait. Blocked signals are discarded while indicators continue updating.

@@ -4,6 +4,10 @@ Use this page to decide what to try next and which experiments are worth repeati
 
 When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
 
+## Shipped in 0.14.19
+
+Historical downloads show progress on the recorder taskbar button so the user can follow a long download while working elsewhere. Hiding the recorder transfers progress to the main window if visible. Check cancel, completion and an IB error on Windows. Settings → General now saves Skip size-only quotes for the next download. Check persistence and the exported ignore_size_only flag.
+
 ## Shipped in 0.14.18
 
 On December 26, 2026, the 0.14.17 replay experiment covered 25 historical recordings from 14 dates with 42 paired timing schedules and an 8% minimum run. A 60-second wait after net losses increased summed mean closed net P&L from $1,011.68 to $1,080.87. Waiting after every exit cut it to $598.02 by missing a large continuation. Requiring a complete new 8% run after each exit also missed the continuation. The selected rule changed five recordings. Test on new dates with multiple trades and compare 30 and 60 seconds after losses against zero. Timing schedules share the same price paths.

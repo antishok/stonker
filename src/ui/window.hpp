@@ -22,7 +22,12 @@ class StonkerWindow {
     Service service;
     HWND recWin = nullptr, recInputs[3]{};
     string recError;
-    bool downloadExpanded = false, priceOnlyQuotes=false;
+    bool downloadExpanded = false;
+    void updateDownloadProgress(bool closing = false);
+    UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarButtonCreated");
+    HWND progressWindow = nullptr;
+    int progressValue = -1;
+    struct ITaskbarList3 *taskbar = nullptr;
     void expandDownload(bool expand);
     void showRecorder();
     void updateRecorder();

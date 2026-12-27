@@ -1,4 +1,5 @@
 #include "ui/window.hpp"
+#include <objbase.h>
 #include "ui/version.hpp"
 
 HICON StonkerWindow::appIcon(int size) {
@@ -161,6 +162,10 @@ void StonkerWindow::restore() {
 
 LRESULT StonkerWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
     try {
+        if (taskbarCreated && m == taskbarCreated) {
+            progressValue = -1;
+            return 0;
+        }
         switch (m) {
         case WM_CREATE:
             win = h;
@@ -421,6 +426,7 @@ LRESULT StonkerWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             break;
         case WM_DESTROY:
+            updateDownloadProgress(true);
             if (tipWindow) {
                 DestroyWindow(tipWindow);
                 tipWindow = nullptr;
@@ -745,7 +751,11 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     static StonkerWindow app;
-    return app.run(instance, [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    int result = app.run(instance, [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
         return app.handleMessage(h, m, w, l);
     });
+    if (SUCCEEDED(com))
+        CoUninitialize();
+    return result;
 }

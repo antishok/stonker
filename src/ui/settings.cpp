@@ -338,24 +338,26 @@ void StonkerWindow::config() {
         label(pad, 193, col, 24, "STARTUP", muted, 0);
         label(right, 193, col, 24, "WINDOW", muted, 0);
         auto toggle = [&](int id, int x, int y, string title, bool on) {
-            box(x, y, col, 44, panel, 8);
-            label(x + 12, y, col - 84, 44, title, white, 1);
-            button(id, x + col - 64, y + 7, 54, 30, on ? "On" : "Off", on ? bg : muted,
+            box(x, y, col, 40, panel, 8);
+            label(x + 12, y, col - 84, 40, title, white, 1);
+            button(id, x + col - 64, y + 5, 54, 30, on ? "On" : "Off", on ? bg : muted,
                    on ? (id == 74 ? gold : mint) : field, 0);
-            hits.push_back({{x, y, x + col, y + 44}, id});
+            hits.push_back({{x, y, x + col, y + 40}, id});
         };
         toggle(72, pad, 222, "Connect on startup", pendingPrefs.connect);
-        toggle(73, pad, 272, "Restore last ticker", pendingPrefs.restore);
-        toggle(74, pad, 322, "Arm on startup (paper)", pendingPrefs.arm);
+        toggle(73, pad, 266, "Restore last ticker", pendingPrefs.restore);
+        toggle(74, pad, 310, "Arm on startup (paper)", pendingPrefs.arm);
         toggle(75, right, 222, "Minimize to tray", pendingPrefs.tray);
-        toggle(76, right, 272, "Start minimized", pendingPrefs.minimized);
-        toggle(77, right, 322, "Always on top", pendingPrefs.top);
-        toggle(83, right, 372, "Halt indicators", pendingPrefs.showHalts);
-        label(pad, 377, col, 34, "AUTOMATION", muted, 0);
-        toggle(84, pad, 422, "Stop after trade", pendingPrefs.stopAfterTrade);
-        box(right, 422, col, 44, panel, 8);
-        label(right + 12, 422, col - 113, 44, "Revert ticker after", white, 1);
-        button(78, right + col - 96, 429, 86, 30,
+        toggle(76, right, 266, "Start minimized", pendingPrefs.minimized);
+        toggle(77, right, 310, "Always on top", pendingPrefs.top);
+        toggle(83, right, 377, "Halt indicators", pendingPrefs.showHalts);
+        label(right, 350, col, 26, "TICKER", muted, 0);
+        label(pad, 350, col, 26, "AUTOMATION & RECORDING", muted, 0);
+        toggle(84, pad, 377, "Stop after trade", pendingPrefs.stopAfterTrade);
+        toggle(88, pad, 422, "Skip size-only quotes", pendingPrefs.skipSizeOnly);
+        box(right, 422, col, 40, panel, 8);
+        label(right + 12, 422, col - 113, 40, "Revert ticker after", white, 1);
+        button(78, right + col - 96, 427, 86, 30,
                pendingPrefs.timeout ? to_string(pendingPrefs.timeout) + " sec   v" : "Never   v", blue);
     } else {
         const string names[] = {"Arm", "Auto", "Ticker"};
