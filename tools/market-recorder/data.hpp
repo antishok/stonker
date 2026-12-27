@@ -92,8 +92,8 @@ struct Parser {
                 if(c=='u'){
                     int n=0;
                     for(int j=0;j<4;++j){check(i<b.size()&&isxdigit((unsigned char)b[i]));int x=tolower((unsigned char)b[i++]);n=16*n+(x>='a'?x-'a'+10:x-'0');}
-                    check(n<=127);c=char(n);
-                }else check(c=='"'||c==92||c=='/');
+                    c=n<=127?char(n):'?';
+                }else if(string("bfnrt").find(c)!=string::npos)c=32; else check(c=='"'||c==92||c=='/');
             }
             check((unsigned char)c>=32);s+=c;
         }

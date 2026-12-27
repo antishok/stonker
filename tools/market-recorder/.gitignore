@@ -4,3 +4,5 @@
 *.o
 check
 /Recordings/
+/market-recorder.ini*
+/Cache/

@@ -1,10 +1,26 @@
-# stonkerMarketRecorder 1.1
+# market-recorder 1.2
 
-Standalone 64-bit Windows historical data utility. Unzip to a writable location and launch stonkerMarketRecorder.exe. It uses only HTTPS GET requests to data.alpaca.markets. No TWS, account or order connection. Use your Alpaca paper API key ID and secret key, not your password. Both inputs are masked. Close the tool to clear the session. Never send keys with a report.
+Extract to a writable folder on Windows x64 and open market-recorder.exe. No TWS required. The app uses HTTPS GET requests to data.alpaca.markets for historical SIP data and paper-api.alpaca.markets for the active asset list. It never places orders.
 
-## First run
+Enter your Alpaca paper key ID and secret. **Save** or starting a job creates market-recorder.ini beside the EXE. With **Remember on this PC** checked, Windows DPAPI encrypts both keys for your Windows profile. Uncheck it and click **Save** to remove stored keys. Scanner preferences are plain text. Keep the INI private.
 
-Choose **Run diagnostics**. The custom symbol and time fields are ignored in this mode. First expect an AAPL SIP access check. Then the app runs five independent tests with US Eastern times and exclusive end times.
+## Historical scanner
+
+For a quick check, use JUNS on 2026-12-18 from 07:58 to 08:45 ET. Set Gain % and RVOL to zero and keep the other defaults. Look for a hit around 08:35:02 ET. Restore Gain % to 15 for the default screen.
+
+- Enter comma- or space-separated tickers or leave Symbols empty for today's active US equity list excluding OTC. This list can miss delisted or renamed stocks. Try their historical ticker explicitly.
+- Dates include both endpoints and skip weekends. Times are Eastern, with an exclusive end at least 15 minutes in the past. Default hours are 04:00–09:30.
+- The default screen takes the first qualifying trade per ticker per day at $0.50–20, at least 15% above the previous raw daily close and up 8% from the rolling low with 10,000 shares in the same 60 seconds. Splits can distort the prior-close comparison. Zero Gain % disables that test.
+- Optional RVOL compares rolling volume with the corresponding time on up to five preceding sessions using time-weighted minute bars. A positive threshold requires a usable baseline.
+- Minute bars narrow the search. Individual trades determine the alert using data through that trade. Differences in bar and trade eligibility can cause missed moves. Completed historical bar requests are cached in Cache beside the EXE. Close the app before deleting Cache to refresh it.
+- Select rows with Ctrl or Shift and choose **Record selected**, or use **Record all**. By default each window includes the alert minute, three minutes before and 30 after. Windows may extend outside the scan range within 04:00–20:00 ET.
+- Use **Pause** to suspend work. After reopening, **Load last scan** restores the latest nonempty alerts.csv with its original windows. Repeat **Record all** to skip matching completed exports. Keep Recordings/Completed and the recording folders together.
+
+Scan results are in Recordings under a UTC run folder. Recording creates a separate run folder with alert.txt in each symbol folder. Use the precise alert time to exclude pre-alert entries in simulations.
+
+## Diagnostics
+
+Under **Single / diagnostics**, choose **Run diagnostics**. The custom symbol and time fields are ignored in this mode. First expect an AAPL SIP access check. Then the app runs five independent tests with US Eastern times and exclusive end times.
 
 | Symbol | Date | Window | Purpose |
 | --- | --- | --- | --- |
@@ -31,3 +47,5 @@ The replay subfolder is for tools/replay only. The legacy historical adapter gro
 ## Building
 
 From this directory run build.cmd with Zig 0.14.1 on PATH. The only project dependency is ../../src/ibkr/wire.hpp. For the portable synthetic test, compile test.cpp with g++ -std=c++17 -o check and run ./check with a fresh output directory argument. Feed its replay subfolder to tools/replay/replay.py for an end-to-end check.
+
+Compile scanner_test.cpp the same way and run without arguments for synthetic scanner tests. Optionally supply recording directories containing trades.tsv to inspect historical triggers.
