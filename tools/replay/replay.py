@@ -44,6 +44,7 @@ def read_settings(path, overrides):
     # Older INIs inherit the same defaults as the Automation window.
     base.setdefault("cooldownLoss", "60")
     base.setdefault("cooldownWin", "0")
+    base.setdefault("stopRun", "0")
     configs = {"base": base}
     for spec in overrides:
         label, _, changes = spec.partition(":")

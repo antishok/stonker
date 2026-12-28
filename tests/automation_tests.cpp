@@ -660,6 +660,31 @@ int main() {
         check(krun, 99, "Run too small");
         check(kdepth, 1, "Pullback too deep");
         check(kdistance, 1, "Stop too far");
+        check(kstopRun, 10, "Stop too wide for run");
+    }
+    {
+        Config cfg;
+        assert(cfg.v[kstopRun] == 0 && !cfg.set(kstopRun, "-1") && !cfg.set(kstopRun, "101"));
+        assert(cfg.set(kstopRun, "40") && cfg.v[kstopRun] == 40);
+        cfg.v[kdepth] = 65;
+        Run r(true, false, cfg);
+        r.history();
+        r.tick(4.94);
+        auto &s = r.c.s;
+        auto plan = [&] { return s.evaluate(4.93, 4.94, .01, 100, 5.02); };
+        // Limit 4.97, stop 4.83. A 35-cent run permits exactly 14 cents at 40%.
+        s.entry.bars = {{utc-20, 4.67, 5.02, 4.67, 5.00}, {utc-10, 4.90, 4.93, 4.84, 4.86},
+                        {utc, 4.94, 4.94, 4.94, 4.94}};
+        auto p = plan();
+        assert(p.reason.empty() && abs(p.limit - p.stop - .14) < 1e-8);
+        s.entry.bars.front().l = 4.68;
+        assert(plan().reason == "Stop too wide for run");
+        s.cfg.v[kstopRun] = 0;
+        assert(plan().reason.empty());
+        s.cfg.v[kstopRun] = 40;
+        s.entry.bars.front().l = 4.67;
+        s.cfg.v[kdistance] = 1;
+        assert(plan().reason == "Stop too far");
     }
     {
         DecisionLog log;

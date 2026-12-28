@@ -31,7 +31,7 @@ constexpr Group groups[] = {
     group(Filters, "High of day and resistance", khod, kroom, kround),
 
     group(Risk, "Position sizing", ksize, krisk, kshares, kvalue),
-    group(Risk, "Stops and loss limits", kstop, kdistance, kslip, kloss),
+    group(Risk, "Stops and loss limits", kstop, kdistance, kstopRun, kslip, kloss),
     group(Risk, "Quotes and orders", kage, kwait),
     group(Risk, "Estimated fees", kfeeCents, kfeeMin),
 

@@ -205,6 +205,11 @@ struct Strategy {
         double risk = p.limit - p.stop;
         if (p.stop <= 0 || risk <= 0)
             return block("Invalid stop price");
+        // Use the same peak and lookback low as Minimum run, before fees or fill slippage.
+        if (v[kstopRun] > 0 && risk > (top - base) * v[kstopRun] / 100 + 1e-8) {
+            p.detail = fmt(100 * risk / (top - base)) + "% of run / max " + fmt(v[kstopRun]) + "%";
+            return block("Stop too wide for run");
+        }
         if (100 * risk / p.limit > v[kdistance]) {
             p.detail = fmt(100 * risk / p.limit) + "% / max " + fmt(v[kdistance]) + "%";
             return block("Stop too far");

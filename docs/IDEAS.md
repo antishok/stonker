@@ -147,3 +147,7 @@ At 8%, average closed trades fell from 36.3 to 26.2 across the set. NCPL, NUWE a
 ## Premarket coverage after a scanner alert
 
 Shipped in market-recorder 1.3. One alert per symbol and date with a fixed 30-minute tail can miss later moves or include opening trades. The scanner now defaults to an exclusive 09:30 ET end. Offline boundary tests cover summer and winter dates and reopening shorter windows. Next, compare the first 30 minutes and later entries on the same alerts with identical replay settings.
+
+## Stop width relative to the price run
+
+Shipped as an optional filter in 0.14.20. Automation → Risk → Max stop / run (%, 0 off) defaults to 0. A cap of 40 skips setups risking more than two fifths of the preceding move. In the exploratory replay it improved five of 34 historical recordings on average and left the rest unchanged. The larger scanner sample still lost money. Compare 0 and 40 on new sessions and count later entries as well as missed winners.

@@ -2,6 +2,14 @@
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
+## Optional stop distance relative to the run
+
+In **Automation → Risk → Stops and loss limits**, set **Max stop / run (%, 0 off)** to **40** and save. Enter **0** to disable it, the default for existing and new INIs. It applies to new automation entries in Shadow, Paper and Live.
+
+The run is the price rise from the lookback low to the peak before the pullback, using the same prices as Minimum run. The planned distance is the buy limit minus the initial stop, before fees. A 20¢ rise allows up to 8¢ at 40%. A wider stop skips the setup and Monitor shows **Stop too wide for run**. The filter leaves stop prices and open trades unchanged. Both this limit and Max stop distance (%) must pass. Later signals can still qualify.
+
+The INI key is `auto.stopRun`. For offline comparisons use `--variant capped:stopRun=40` with a baseline of zero.
+
 ## Automatic recording
 
 Each successful Start creates a separate recording for the automation ticker. The Monitor shows recording status. Stop buying keeps recording through position management. After the session, zip the entire folder under Recordings for analysis. See [file format and timing](RECORDING.md).

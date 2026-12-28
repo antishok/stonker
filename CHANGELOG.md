@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.14.20
+
+Automation → Risk → Stops and loss limits adds **Max stop / run (%, 0 off)**. Set it to 40 to skip entries whose planned stop distance exceeds 40% of the preceding price rise. Existing INIs default to off.
+
 ## market-recorder 1.3
 
 The historical scanner now records through the end of premarket by default. Reopened scans use the current end setting. Uncheck **Record until 09:30 ET** for fixed windows. Earlier recordings remain intact.

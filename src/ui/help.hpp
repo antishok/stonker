@@ -105,7 +105,10 @@ inline constexpr const char *automation[] = {
     "Wait after a net loss, starting when flat. Zero disables the pause. Signals during the wait "
     "are discarded. The watch timeout keeps running.",
     "Wait after a net profit, starting when flat. Zero disables the pause. Breakeven has no pause. "
-    "Estimated fees are corrected when broker commissions arrive."};
+    "Estimated fees are corrected when broker commissions arrive.",
+    "Skip entries when the buy limit minus the initial stop exceeds this percentage of the price run. "
+    "At 40%, a 20-cent run allows an 8-cent stop distance. Zero disables this check. "
+    "Max stop distance still applies."};
 static_assert(sizeof(automation) / sizeof(*automation) == autom::tabs[4]);
 inline constexpr const char *advanced[] = {
     "Wait this long before holding an arrow starts repeating size or price changes.",
