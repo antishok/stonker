@@ -540,7 +540,13 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
             }
             continue;
         }
+        if (scanWin && msg.message==WM_MOUSEWHEEL && IsWindowVisible(scanWin) &&
+            GetAncestor(WindowFromPoint(msg.pt), GA_ROOT)==scanWin) {
+            SendMessageA(scanWin,WM_MOUSEWHEEL,msg.wParam,msg.lParam);
+            continue;
+        }
         if (scanWin && (msg.hwnd == scanWin || IsChild(scanWin, msg.hwnd))) {
+            if (msg.message==WM_MOUSEWHEEL) continue;
             if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
                 ShowWindow(scanWin, SW_HIDE);
             else if (!IsDialogMessageA(scanWin, &msg)) {

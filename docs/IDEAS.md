@@ -159,3 +159,7 @@ A single manual symbol misses overlapping setups. The Scanner preview ranks loca
 ### Scanner priority · 0.15.0 preview
 
 The previous ranking could leave a qualifying rank-four HOD alert without a subscription. Scanner now has its own button, separate alerts and gainers tables and optional recording and Shadow. Timely eligible alerts outrank idle gainers. Synthetic tests cover replacement, pinned positions, initial history, stale observations and monitoring without a writer. Verify live slot churn, Last pacing and missed setups during warm-up. Compare the default 60-second HOD gate against other windows before changing it.
+
+### Scanner visibility · 0.15.1 preview
+
+Two short sessions alternated between qualifying fifth-place stocks without fresh HOD observations. Earlier recordings could not explain rejections for higher ranks. Show pre-HOD monitoring explicitly and log the first rejection for each ranked candidate on change. Keep ranking rules unchanged. Verify that the hover area, scrollbar, resizing and tooltip delay work on Windows and compare selection events against the dashboard.

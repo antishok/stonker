@@ -1,4 +1,4 @@
-# Scanner · 0.15.0 preview
+# Scanner · 0.15.1 preview
 
 Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Use the private Firefox extension 0.4 for the separate High of Day Momentum table. Older 0.3 snapshots only populate Top Gainers.
 
@@ -13,11 +13,11 @@ The bridge uses Windows session-local shared memory. Other processes in the sess
 
 ## How selection works
 
-High of Day Momentum shows the latest 12 alerts, five at a time. Scroll to see older rows. The time is Eastern. Rank is captured when the extension observes the row, including names outside the top ten. A dash means the symbol was absent from the available ranking. Initial rows are labeled History. When a new row arrives more than five seconds behind the PC clock or more than two seconds ahead, it is marked late and ignored for priority. Keep Windows time synchronized.
+High of Day Momentum holds the latest 12 alerts. Resize or maximize Scanner to see more rows. Scroll with the right-hand scrollbar, or use the mouse wheel over the HOD header or rows. Hover over a filter label or input for help using the usual tooltip delay. The time is Eastern. Rank is captured when the extension observes the row, including names outside the top ten. A dash means the symbol was absent from the available ranking. Initial rows are labeled History. When a new row arrives more than five seconds behind the PC clock or more than two seconds ahead, it is marked late and ignored for priority. Keep Windows time synchronized.
 
 Top Gainers shows current metrics for the top ten. A candidate must currently pass all filters. The defaults are top five, price $2–20, float up to 10 million shares, daily RVOL at least 5 and gain from close at least 10%. Unknown float or daily RVOL fails. **News 0/1** defaults to 0. Set 1 to require a visible flame of any age. A flame alone does not establish a catalyst.
 
-Open simulated positions keep their slots. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension tracks priority timestamps for tickers in the top ten when observed. A qualifying rank-four alert can replace a warm-up ticker ranked third. Other slots pre-warm by gainers rank. Alerts are informational until the normal strategy independently generates a signal.
+Open simulated positions keep their slots. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension tracks priority timestamps for tickers in the top ten when observed. A qualifying rank-four alert can replace a warm-up ticker ranked third. Other slots pre-warm by gainers rank. **Pre-HOD watch** means the stock qualifies for advance monitoring while waiting for a timely alert. A dash under **Last HOD** means the extension has no eligible alert timestamp for this symbol. Alerts are informational until the normal strategy independently generates a signal.
 
 **HOD sec** sets priority and Shadow entry eligibility for 60 seconds by default. A new alert refreshes the window. The original observation time survives subscription setup. Starting monitoring within that window can use the remaining time. History never activates it. Set 0 to remove the Shadow entry gate while retaining 60 seconds of selection priority.
 
@@ -40,7 +40,7 @@ Shadow loads saved Automation settings at start and forces simulation on a local
 
 Compare HOD times and strategies against the browser, including historical rows. Start monitoring with both switches off and confirm no session folder appears. Change the ticket and confirm the scanner stays on its own feeds. Stop, enable both switches and start again. Watch for a qualifying HOD alert and confirm the selected feed moves to Monitoring. Close the dashboard to check stale handling.
 
-With Record on, **Open folder** opens the session under Recordings beside stonker.exe. Check session.txt for scanner=1 and symbols_at_us, market.tsv for feed data and scanner.tsv for selected metrics, HOD observation milliseconds, decisions and simulated fills. Do not count unfinished simulations as closed trades.
+With Record on, **Open folder** opens the session under Recordings beside stonker.exe. Check session.txt for scanner=1 and symbols_at_us, market.tsv for feed data and scanner.tsv for selected metrics, HOD observation milliseconds, decisions and simulated fills. The selection event in scanner.tsv lists the ranks and the first filter each stock failed when the selection changes during recording. Do not count unfinished simulations as closed trades.
 
 ## Local protocol
 

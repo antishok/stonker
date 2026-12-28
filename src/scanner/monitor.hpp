@@ -86,6 +86,7 @@ struct Monitor {
     map<string,unique_ptr<Slot>> slots;
     uint64_t publishAt=0;
     bool owned=false;
+    string lastSelection;
     map<string,pair<double,uint64_t>> history;
     Monitor(Engine &e,recording::Recorder &r):source(e),rec(r){}
     void start(const Update &u,autom::Config settings,string folder){
@@ -168,12 +169,30 @@ struct Monitor {
                 if(owned)rec.change(names,now);
                 else {
                     rec.start(names,dir,now,input.record);
+                    lastSelection.clear();
                     owned=rec.d.running;
                     if(!owned){stop("Recorder start failed");return true;}
                 }
             }
             status.message=!online?"Scanner stale / entries paused":names.empty()?"Waiting for candidates":
                 owned?(input.record?"Recording / "+rec.d.folder:"Monitoring / no recording"):"Finishing previous recording";
+            // Record changes to the whole ranking, including names that failed a filter.
+            if(owned && input.record){
+                string summary=online?"":"stale";
+                if(online)for(const auto &r:input.frame.rows){
+                    string why=input.filters.reject(r);
+                    if(find(status.pinned.begin(),status.pinned.end(),r.symbol)!=status.pinned.end())
+                        why="position";
+                    else if(why.empty())
+                        why=!slots.count(r.symbol)?"waitlist":
+                            recent(r,input.filters,wall)?"HOD":"prewarm";
+                    summary+=to_string(r.rank)+" "+r.symbol+" ["+why+"] ";
+                }
+                if(summary!=lastSelection){
+                    rec.scannerEvent("-","selection",summary);
+                    lastSelection=summary;
+                }
+            }
             status.lines.clear();
             for(auto &f:rec.d.feeds)if(slots.count(f.symbol)){
                 auto &s=*slots.at(f.symbol);

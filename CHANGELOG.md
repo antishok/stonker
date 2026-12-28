@@ -1,5 +1,11 @@
 # Changelog
 
+## Changes in 0.15.1 (scanner branch preview)
+
+- Scanner resizes and maximizes. The HOD table has its own scrollbar and responds to the wheel only over the table.
+- Filter labels and inputs have tooltips. Pre-HOD watch distinguishes warm-up from HOD priority.
+- The scanner recording now includes ranking and selection reasons on change. The selection rules are unchanged.
+
 ## Changes in 0.15.0 (scanner branch preview)
 
 - Open **Scanner** from the main window. Firefox extension 0.4 supplies High of Day Momentum alerts separately from Top Gainers.

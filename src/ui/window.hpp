@@ -31,7 +31,11 @@ class StonkerWindow {
     void expandDownload(bool expand);
     void showRecorder();
     bool scanRecord=false,scanShadow=false;
-    int scanScroll=0;
+    int scanScroll=0,scanWheel=0;
+    HWND scanBar=nullptr;
+    void resizeScan();
+    void scrollScan(int pos);
+    string scanHelp(POINT pt);
     HWND scanWin=nullptr;
     scanner::Frame scanFrame;
     void showScan();

@@ -1,6 +1,7 @@
 #include "ui/window.hpp"
 
 string StonkerWindow::helpText(HWND owner, POINT pt) {
+    if (owner == scanWin && scanWin) return scanHelp(pt);
     int x = pt.x, y = pt.y;
     if (owner == autoWin) {
         for (int i = 0; i < autom::fieldCount; ++i) {
@@ -304,7 +305,7 @@ void StonkerWindow::hideHelp() {
 void StonkerWindow::updateHelp() {
     int delay = prefs.advanced.tooltipDelay();
     HWND active = GetForegroundWindow();
-    if (delay < 0 || !active || (active != win && active != autoWin) || GetCapture() ||
+    if (delay < 0 || !active || (active != win && active != autoWin && active != scanWin) || GetCapture() ||
         GetAsyncKeyState(VK_LBUTTON) < 0 || capturing) {
         hideHelp();
         return;

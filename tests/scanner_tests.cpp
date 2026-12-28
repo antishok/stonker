@@ -18,6 +18,12 @@ int main(){
     assert(richer.alerts[0].strategy=="HOD" && !richer.alerts[0].kind);
     assert(scanner::parse(s2+"F",wall).rows.empty());
     scanner::Filters filter;
+    auto fifth=frame;
+    for(int j=0;j<4;++j)fifth.rows[j].shares=11000000;
+    fifth.rows[4].shares=6240000;
+    assert((scanner::select(fifth,filter,wall)==vector<string>{"EE"}));
+    fifth.rows[0].shares=3000000;
+    assert((scanner::select(fifth,filter,wall)==vector<string>{"AA","EE"}));
     auto ranked=frame;
     ranked.rows[3].alert=wall-10;
     assert((scanner::select(ranked,filter,wall)==vector<string>{"DD","AA","BB"}));
@@ -102,6 +108,8 @@ int main(){
     ifstream events(root/"Recordings"/rec.d.folder/"scanner.tsv");
     string trace((istreambuf_iterator<char>(events)),{});
     assert(trace.find("SIM BUY")!=string::npos && trace.find("netUSD=")!=string::npos);
+    assert(trace.find("1 AA [prewarm]")!=string::npos && trace.find("5 EE [Float unknown]")!=string::npos);
+    assert(trace.find("4 DD [HOD]")!=string::npos && trace.find("1 AA [position]")!=string::npos);
     events.close();
     std::filesystem::remove_all(root);
     for(bool shadow:{false,true}){
