@@ -44,6 +44,7 @@ struct Display {
     vector<Feed> feeds;
     string status = "Connect to TWS or Gateway and enter up to three tickers.", folder;
     uint64_t start = 0, elapsed = 0, actions = 0;
+    bool monitorOnly = false;
     bool busy = false, running = false, alarm = false, pcStart = false;
 };
 class Recorder {
@@ -52,6 +53,7 @@ class Recorder {
     uint64_t nextUpdate = 0;
     string ending;
     void action(const Row &r, const string &what) {
+        if(!writer)return;
         for (auto &f : d.feeds)
             if (f.symbol == r.symbol || (f.con && f.con == r.con)) {
                 writer->push(0, f.symbol, what,
@@ -61,6 +63,7 @@ class Recorder {
             }
     }
     void recordHalt(int con, const HaltState &h, const string &event, uint64_t now) {
+        if(!writer)return;
         for (const auto &f : d.feeds)
             if (f.book && f.con == con) {
                 writer->push(-1, f.symbol, event,
@@ -136,14 +139,14 @@ class Recorder {
             if (id == 4) {
                 if(tap)tap(f,id,data,m,now);
                 int code = m.n(3);
-                writer->push(id, f.symbol, stream, wire::i(1, req) + wire::i(3, code));
+                if(writer)writer->push(id, f.symbol, stream, wire::i(1, req) + wire::i(3, code));
                 if (code != 2188 && code != 2104 && code != 2106 && code != 2158) {
                     f.issue = string(stream) + " IB " + to_string(code);
                     stonkerLog.add("Recorder " + f.symbol + " " + f.issue);
                 }
                 return;
             }
-            writer->push(id, f.symbol, stream, data);
+            if(writer)writer->push(id, f.symbol, stream, data);
             if (req == f.lookup && id == 10) {
                 wire::Msg c(m.t(2));
                 ++f.matches;
@@ -258,8 +261,8 @@ class Recorder {
     }
     Display d;
     explicit Recorder(Engine &engine) : e(engine) {}
-    void start(const vector<string> &symbols, const string &directory, uint64_t now) {
-        if (writer)
+    void start(const vector<string> &symbols, const string &directory, uint64_t now, bool record=true) {
+        if (writer || d.busy)
             return;
         d = Display{};
         d.alarm = true;
@@ -271,7 +274,8 @@ class Recorder {
         auto names = validatedNames(symbols);
         if (names.empty())
             return;
-        try {
+        d.monitorOnly=!record;
+        if(record)try {
             const auto pc = BrokerClock::pcUs();
             const bool synced = e.broker.fresh(now);
             d.pcStart = !synced;
@@ -290,13 +294,13 @@ class Recorder {
             d.status = "Cannot start recording writer.";
             return;
         }
-        d.folder = writer->folder;
+        if(writer)d.folder = writer->folder;
         d.start = now;
         nextUpdate = now;
         d.busy = d.running = true;
         d.alarm = false;
-        d.status = "Opening recording files...";
-        stonkerLog.add("Recording " + names + " " + d.folder);
+        d.status = record?"Opening recording files...":"Monitoring without recording";
+        stonkerLog.add(string(record?"Recording ":"Monitoring ") + names + " " + d.folder);
         e.capture = [this](int id, int req, const string &data, wire::Msg &m, uint64_t t) {
             capture(id, req, data, m, t);
         };
@@ -317,8 +321,8 @@ class Recorder {
             current += (current.empty() ? "" : ",") + f.symbol;
         if (current == names)
             return;
-        writer->changeSymbols(names);
-        stonkerLog.add("Recording tickers " + names);
+        if(writer)writer->changeSymbols(names);
+        stonkerLog.add(string(writer?"Recording tickers ":"Monitoring tickers ") + names);
         setFeeds(symbols, now);
         nextUpdate = now;
     }
@@ -336,15 +340,16 @@ class Recorder {
             if (connected)
                 unsubscribe(f);
         }
-        writer->close(why, std::move(coverage));
+        if(writer)writer->close(why, std::move(coverage));
+        else d=Display{};
         coverage.clear();
     }
     bool update(uint64_t now) {
-        if (!writer)
+        if (!writer && !d.running)
             return false;
-        if (d.running && (writer->failed || writer->overflow))
+        if (writer && d.running && (writer->failed || writer->overflow))
             stop("writer error");
-        if (!d.running && writer->finished) {
+        if (writer && !d.running && writer->finished) {
             d.busy = false;
             d.alarm = writer->failed || writer->overflow || ending != "manual";
             d.status = writer->failed       ? "File error. Check permissions and free disk space."
@@ -376,7 +381,7 @@ class Recorder {
                 (now - f.added > 15000 && (f.type != 1 || !f.trades || !f.sawBid || !f.sawAsk || f.quiet)))
                 d.alarm = true;
         }
-        if (writer->opened)
+        if (writer && writer->opened)
             d.status = d.alarm ? "Recording   /   Check feed coverage" : "Recording";
         return true;
     }

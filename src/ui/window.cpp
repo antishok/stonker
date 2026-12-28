@@ -540,6 +540,15 @@ int StonkerWindow::run(HINSTANCE instance, WNDPROC callback) {
             }
             continue;
         }
+        if (scanWin && (msg.hwnd == scanWin || IsChild(scanWin, msg.hwnd))) {
+            if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
+                ShowWindow(scanWin, SW_HIDE);
+            else if (!IsDialogMessageA(scanWin, &msg)) {
+                TranslateMessage(&msg);
+                DispatchMessageA(&msg);
+            }
+            continue;
+        }
         if (recWin && (msg.hwnd == recWin || IsChild(recWin, msg.hwnd))) {
             if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
                 (msg.hwnd == recInputs[0] || msg.hwnd == recInputs[1] || msg.hwnd == recInputs[2])) {

@@ -1,30 +1,47 @@
-# Scanner preview · 0.14.21
+# Scanner · 0.15.0 preview
 
-Open **Market recorder → Scanner**. Preview works without a broker connection. The scanner ranks by gain from close and is independent of the main ticker, buying hotkeys and the execution setting in Automation.
+Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Use the private Firefox extension 0.4 for the separate High of Day Momentum table. Older 0.3 snapshots only populate Top Gainers.
 
 ## Connect
 
-1. Extract the Windows build into a writable folder. Copy your existing stonker.ini beside stonker.exe if you want your existing settings in a separate test install.
-2. Run tools/scanner/install.cmd once from its permanent location. It registers the Firefox native messaging manifest for the current Windows user. Run it again after moving the folder. Use uninstall.cmd to remove the registration.
-3. Load the separately supplied private Firefox add-on v0.3. Remove the previous temporary version first. Refresh the dashboard. Keep one dashboard open with both panels visible. The extension icon appears in the address bar on the dashboard. Temporary installations last until Firefox exits.
-4. Check **Firefox connected** and compare the first five symbols. The popup bridge status confirms delivery to the helper only. The Scanner window confirms receipt in stonker.
+1. Extract the Windows build into a writable folder. For a separate test installation, copy your existing stonker.ini beside stonker.exe.
+2. Run tools/scanner/install.cmd once from its permanent location. This registers the local Firefox helper for the current Windows user. Run it again if you change the installation folder. Use uninstall.cmd to remove the registration.
+3. Remove the old temporary add-on. Open about:debugging in Firefox, select **This Firefox → Load Temporary Add-on**, select the new extension ZIP and refresh the dashboard. Keep one dashboard open with both scanner panels visible. The extension icon appears in the address bar on the dashboard. Temporary installations last until Firefox exits.
+4. Check **Firefox connected** and compare both tables. The popup bridge status confirms delivery to the helper. The Scanner window confirms receipt in stonker.
 
-The bridge uses Windows session-local shared memory. Only the top ten symbols, market metrics, news flags and times of recent HOD observations cross it. It does not receive account data, page URLs, credentials or order instructions. Local processes in the same session can provide input, so treat the data as untrusted. The public repo contains the Windows side only.
+The bridge uses Windows session-local shared memory. Other processes in the session can provide input. No page URLs, credentials, account identifiers or order instructions cross it. The public repo contains the Windows side only.
 
-## Use
+## How selection works
 
-**Record** starts the normal market recorder on the first three qualifying symbols. It follows rank and eligibility changes. The manual recorder and Scanner share slots. A busy manual recording prevents scanner start. The ticket and its own automation recording remain independent. If nothing qualifies, the scanner waits. Hiding the window leaves it running. **Stop** ends scanner capture and any simulations, including unfinished ones. It does not stop separate main-window automation.
+High of Day Momentum shows the latest 12 alerts, five at a time. Scroll to see older rows. The time is Eastern. Rank is captured when the extension observes the row, including names outside the top ten. A dash means the symbol was absent from the available ranking. Initial rows are labeled History. When a new row arrives more than five seconds behind the PC clock or more than two seconds ahead, it is marked late and ignored for priority. Keep Windows time synchronized.
 
-**Record + Shadow** adds a separate simulation per contract. It loads saved Automation settings at start, forces Shadow and uses local simulated engines with no broker transport. This works on either account type. Manual actions and separately started Automation retain their own execution settings. Scanner cannot start Paper or Live orders. A simulated open position keeps its slot and exit logic if it drops out of rank. Each symbol has its own loss budget and cooldown. There is no shared portfolio budget. Net is realized P&L minus fees since that slot opened. Re-entering the watchlist starts fresh indicators and display statistics.
+Top Gainers shows current metrics for the top ten. A candidate must currently pass all filters. The defaults are top five, price $2–20, float up to 10 million shares, daily RVOL at least 5 and gain from close at least 10%. Unknown float or daily RVOL fails. **News 0/1** defaults to 0. Set 1 to require a visible flame of any age. A flame alone does not establish a catalyst.
 
-The default filters are rank 1–5, price $2–20, float up to 10 million shares, daily RVOL at least 5 and gain from close at least 10%. Missing float or daily RVOL fails the filter. **News 0/1** defaults to 0. Set 1 to require a visible news flag of any age. A flag does not establish that a headline caused the move. Edit filters before starting. They save when starting.
+Open simulated positions keep their slots. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension tracks priority timestamps for tickers in the top ten when observed. A qualifying rank-four alert can replace a warm-up ticker ranked third. Other slots pre-warm by gainers rank. Alerts are informational until the normal strategy independently generates a signal.
 
-**HOD sec** defaults to 60. A qualifying stock subscribes and warms up immediately. Only a new HOD alert observed after admission opens the entry window. Repeated alerts extend it. Set 0 to remove the gate. Entries still require a live book, warm history, broker clock, fresh trades and a strategy signal. The initial table is history. A browser snapshot older than four seconds pauses new admissions and simulated entries. Existing streams stay subscribed. A heartbeat confirms browser communication only. It cannot establish upstream data freshness. Disconnecting IBKR ends the session.
+**HOD sec** sets priority and Shadow entry eligibility for 60 seconds by default. A new alert refreshes the window. The original observation time survives subscription setup. Starting monitoring within that window can use the remaining time. History never activates it. Set 0 to remove the Shadow entry gate while retaining 60 seconds of selection priority.
+
+## Monitor, record and simulate
+
+Choose **Record** and **Shadow** independently before pressing **Start monitoring**. Both are initially off. Stop to change the filters or switches. The choices save on start.
+
+| Record | Shadow | Result |
+|---|---|---|
+| Off | Off | Monitor IBKR feeds only |
+| On | Off | Monitor and save recordings |
+| Off | On | Monitor and simulate without a recording folder |
+| On | On | Monitor, simulate and save recordings with decisions |
+
+Monitoring uses up to three subscriptions through the same feed slots as the manual recorder. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Disconnecting IBKR ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
+
+Shadow loads saved Automation settings at start and forces simulation on a local engine for each symbol. It requires live quotes, fresh trades, broker time and warm history. Scanner has no order transport. Manual orders and separately started Automation retain their own execution settings. Each ticker has its own loss budget and cooldown. Net is realized P&L minus fees since that slot opened. Re-entry starts fresh indicators and display statistics.
 
 ## Verify
 
-Start **Record** and confirm the active feeds in Market recorder. Change the main ticket and confirm the monitored symbols stay put. Close the dashboard and check for a stale status. Stop, then reopen the dashboard and try **Record + Shadow**. Watch the feed line change from warming up to warm. **Open folder** shows the session under Recordings beside stonker.exe. Check session.txt for scanner=1 and symbols_at_us, market.tsv for market events and scanner.tsv for selection metrics, HOD observation milliseconds, decisions and simulated fills. Do not count open simulations as closed trades.
+Compare HOD times and strategies against the browser, including historical rows. Start monitoring with both switches off and confirm no session folder appears. Change the ticket and confirm the scanner stays on its own feeds. Stop, enable both switches and start again. Watch for a qualifying HOD alert and confirm the selected feed moves to Monitoring. Close the dashboard to check stale handling.
+
+With Record on, **Open folder** opens the session under Recordings beside stonker.exe. Check session.txt for scanner=1 and symbols_at_us, market.tsv for feed data and scanner.tsv for selected metrics, HOD observation milliseconds, decisions and simulated fills. Do not count unfinished simulations as closed trades.
 
 ## Local protocol
 
-The helper accepts a length-prefixed Firefox native message containing an ASCII JSON string. S1, UTC epoch milliseconds, row count (1–10), then each row in descending gain order, separated by spaces. Row fields are symbol, price, float shares, daily relative volume, percent gain, news 0/1 and the latest qualifying HOD receipt epoch milliseconds (0 for none). Missing float or relative volume uses -1. An empty message clears availability. See src/scanner/feed.hpp for validation.
+The helper accepts a length-prefixed Firefox native message containing an ASCII JSON string. S2 sends UTC epoch milliseconds and 1–10 gainers in descending gain order. Each row contains symbol, price, float shares, daily relative volume, gain percent, news flag and HOD receipt milliseconds or 0. A count of 0–12 alert rows follows. Each contains the first six market fields, observation rank, Eastern seconds since midnight, kind (history, fresh or late), receipt milliseconds and hexadecimal ASCII strategy text. S1 omits the alert list. The receiver rejects malformed, oversized and stale frames. See src/scanner/feed.hpp.

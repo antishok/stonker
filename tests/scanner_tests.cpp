@@ -12,7 +12,20 @@ int main(){
     assert(scanner::parse(data+" BUY",wall).rows.empty());
     assert(scanner::parse(prefix+"1 AA 2 20 3 20 1 9999999999999",wall).rows.empty());
     assert(scanner::parse(prefix+"2 AA 2 20 3 20 1 0 AA 2 20 3 20 1 0",wall).rows.empty());
+    string s2="S2"+data.substr(2)+" 1 XX 3 100000 10 20 1 14 31000 0 "+to_string(wall)+" 484F44";
+    auto richer=scanner::parse(s2,wall);
+    assert(richer.hasAlerts && richer.alerts.size()==1 && richer.alerts[0].rank==14);
+    assert(richer.alerts[0].strategy=="HOD" && !richer.alerts[0].kind);
+    assert(scanner::parse(s2+"F",wall).rows.empty());
     scanner::Filters filter;
+    auto ranked=frame;
+    ranked.rows[3].alert=wall-10;
+    assert((scanner::select(ranked,filter,wall)==vector<string>{"DD","AA","BB"}));
+    ranked.rows[2].alert=wall-5;
+    assert((scanner::select(ranked,filter,wall,{"BB"})==vector<string>{"BB","CC","DD"}));
+    ranked.rows[3].alert=wall-61000;
+    assert((scanner::select(ranked,filter,wall)==vector<string>{"CC","AA","BB"}));
+    assert((scanner::select(ranked,filter,wall+5000,{"BB"})==vector<string>{"BB"}));
     assert(filter.reject(frame.rows.front()).empty());
     assert(filter.reject(frame.rows[1]).empty());
     assert(filter.reject(frame.rows.back())=="Float unknown");
@@ -66,9 +79,13 @@ int main(){
     a.signal=true;
     mon.cycle(145,wall+45);
     assert(a.d.exposed && a.qty==10);
+    mon.input.frame.rows[3].alert=wall+100;
+    mon.input.frame.stamp=wall+100;
     mon.input.frame.rows[0].shares=5e7;
     mon.cycle(420,wall+320);
     assert(mon.slots.count("AA") && mon.slots.size()==3);
+    assert(mon.slots.count("DD") && !mon.slots.count("CC"));
+    assert(scanner::recent(mon.input.frame.rows[3],mon.input.filters,wall+320));
     mon.input.frame={};
     mon.cycle(740,wall+640);
     assert(rec.d.running && mon.slots.size()==3);
@@ -87,5 +104,26 @@ int main(){
     assert(trace.find("SIM BUY")!=string::npos && trace.find("netUSD=")!=string::npos);
     events.close();
     std::filesystem::remove_all(root);
+    for(bool shadow:{false,true}){
+        u.shadow=shadow;
+        u.record=false;
+        mon.start(u,cfg,root.string());
+        uint64_t now=shadow?50000:30000;
+        mon.cycle(now,wall);
+        assert(rec.d.running && rec.d.monitorOnly && rec.d.folder.empty() && !mon.status.recording);
+        assert(mon.status.shadow==shadow && rec.d.feeds.size()==3);
+        auto &f=rec.d.feeds.front();
+        e.receive(10,i(1,f.lookup)+s(2,stock(f.symbol,"SMART",con++))+s(3,s(2,"0.01")),now+10);
+        e.receive(52,i(1,f.lookup),now+11);
+        e.receive(58,i(1,f.book)+i(2,1),now+12);
+        assert(mon.slots.at(f.symbol)->attached==shadow);
+        rec.update(now+20);
+        mon.input.frame.rows[3].alert=wall;
+        mon.cycle(now+300,wall+300);
+        assert(mon.slots.count("DD") && !mon.slots.count("CC"));
+        mon.stop("manual");
+        assert(!rec.d.busy && !e.capture && !std::filesystem::exists(root));
+    }
+    assert(count(sent.begin(),sent.end(),3)==0);
     cout<<"Scanner tests passed\n";
 }

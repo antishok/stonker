@@ -14,6 +14,10 @@ struct Row {
     int news=0;
     int64_t alert=0; // UTC milliseconds when a new HOD row was observed
 };
+struct Alert : Row {
+    int secondsET=0, kind=0; // initial history, timely arrival, late arrival
+    std::string strategy;
+};
 struct Filters {
     int rank=5, window=60;
     double low=2, high=20, shares=10000000, relative=5, gain=10;
@@ -23,6 +27,7 @@ struct Filters {
             shares>0 && shares<=1e12 && relative>=0 && relative<=1e9 && gain>=0 && gain<=1e9;
     }
     std::string reject(const Row &r) const {
+        if (!r.rank) return "Not ranked";
         if (r.rank>rank) return "Rank";
         if (r.price<low || r.price>high) return "Price";
         if (r.shares<=0) return "Float unknown";
@@ -37,6 +42,8 @@ struct Filters {
 struct Frame {
     int64_t stamp=0;
     std::vector<Row> rows;
+    std::vector<Alert> alerts;
+    bool hasAlerts=false;
     bool fresh(int64_t now) const {return stamp>0 && stamp<=now+500 && now-stamp<=4000;}
 };
 inline Frame parse(std::string packet,int64_t now) {
@@ -45,7 +52,7 @@ inline Frame parse(std::string packet,int64_t now) {
     Frame f;
     std::string tag;
     int count;
-    if(!(input>>tag>>f.stamp>>count) || tag!="S1" || !f.fresh(now) || count<1 || count>10) return {};
+    if(!(input>>tag>>f.stamp>>count) || (tag!="S1" && tag!="S2") || !f.fresh(now) || count<1 || count>10) return {};
     for(int i=1;i<=count;++i) {
         Row r;
         r.rank=i;
@@ -58,7 +65,53 @@ inline Frame parse(std::string packet,int64_t now) {
         for(auto &prev:f.rows) if(prev.symbol==r.symbol || prev.gain<r.gain) return {};
         f.rows.push_back(r);
     }
+    if(tag=="S2"){
+        f.hasAlerts=true;
+        int n=0;
+        if(!(input>>n)||n<0||n>12)return {};
+        for(int i=0;i<n;++i){
+            Alert a;
+            std::string hex;
+            if(!(input>>a.symbol>>a.price>>a.shares>>a.relative>>a.gain>>a.news>>a.rank
+                >>a.secondsET>>a.kind>>a.alert>>hex))return {};
+            if(a.symbol.size()>12 || a.symbol.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.")!=std::string::npos ||
+               a.rank<0 || a.rank>10000 || a.kind<0 || a.kind>2 || a.secondsET<0 || a.secondsET>=86400 ||
+               a.price<=0 || a.price>1e8 || a.shares< -1 || a.shares>1e14 || a.relative< -1 || a.relative>1e12 ||
+               a.gain< -101 || a.gain>1e10 || a.news<0 || a.news>1 || a.alert<0 || a.alert>f.stamp ||
+               hex.size()>96 || hex.size()%2)return {};
+            const std::string digits="0123456789ABCDEF";
+            for(size_t j=0;j<hex.size();j+=2){
+                auto hi=digits.find(hex[j]),lo=digits.find(hex[j+1]);
+                if(hi>=16 || lo>=16)return {};
+                int c=int(hi*16+lo);
+                if(c<32||c>126)return {};
+                a.strategy+=char(c);
+            }
+            f.alerts.push_back(a);
+        }
+    }
     if(input>>tag) return {};
     return f;
+}
+
+// A disabled HOD entry gate leaves one minute of selection priority.
+inline bool recent(const Row &r,const Filters &rules,int64_t now){
+    return r.alert>0 && r.alert<=now && now-r.alert<=1000LL*(rules.window?rules.window:60);
+}
+inline std::vector<std::string> select(const Frame &frame,const Filters &rules,int64_t now,
+                                       std::vector<std::string> pinned={}){
+    if(!frame.fresh(now))return pinned;
+    std::vector<const Row*> eligible;
+    for(const auto &r:frame.rows)
+        if(rules.reject(r).empty())eligible.push_back(&r);
+    std::stable_sort(eligible.begin(),eligible.end(),[&](auto a,auto b){
+        auto priority=[&](auto r){return recent(*r,rules,now)?r->alert:int64_t(0);};
+        return priority(a)>priority(b);
+    });
+    for(auto r:eligible){
+        if(pinned.size()>=3)break;
+        if(std::find(pinned.begin(),pinned.end(),r->symbol)==pinned.end())pinned.push_back(r->symbol);
+    }
+    return pinned;
 }
 }

@@ -312,7 +312,7 @@ template <class Platform> class Trader {
             recorder.change(c.symbols, io.now());
             break;
         case Op::RecordStop:
-            monitor.stop("Stopped from recorder");
+            if(monitor.status.active)break;
             recorder.stop("manual");
             break;
         case Op::Watch:

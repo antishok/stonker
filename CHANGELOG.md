@@ -1,5 +1,12 @@
 # Changelog
 
+## Changes in 0.15.0 (scanner branch preview)
+
+- Open **Scanner** from the main window. Firefox extension 0.4 supplies High of Day Momentum alerts separately from Top Gainers.
+- Fresh qualifying alerts take priority over idle warm-up symbols. Open simulated positions keep their feeds. Set Record and Shadow independently before starting monitoring.
+- Removed Copy quote info and the duplicate spread. Compact layouts keep spread in the status line.
+- See [scanner setup](docs/SCANNER.md).
+
 ## Changes in 0.14.21 (scanner branch preview)
 
 - Market recorder → Scanner previews ranked candidates, explains filter failures and automatically follows up to three qualifying tickers.

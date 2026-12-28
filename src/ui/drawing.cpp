@@ -86,7 +86,7 @@ void StonkerWindow::ticket() {
         if (e.paper() && !value(7).empty())
             feedStatus += "Manual limit  /  No buffer";
         else if (liveBook)
-            feedStatus += "DAY  /  Outside RTH      Spread " + price(e.ask - e.bid);
+            feedStatus += compact ? "DAY  /  Outside RTH      Spread " + price(e.ask - e.bid) : "DAY  /  Outside RTH";
         else if (e.type == 1)
             feedStatus += e.bid > e.ask ? "Bid exceeds ask" : "Waiting for bid and ask";
         else if (e.delayedPaper() && e.book())
@@ -441,15 +441,16 @@ void StonkerWindow::paint() {
             status = "Disarm without cancelling working orders.";
     }
     if (!settings)
-        button(80, W - 143, H - 35, 130, 30, "Copy quote info", blue, field, 0);
+        button(80, W - 143, H - 35, 130, 30, view.scan.active ? "Scanner ON" : "Scanner",
+               view.scan.active ? mint : blue, field, 0);
     if (!settings) {
         auto &rec = view.recordingInfo;
         button(82, W - 371, H - 35, 89, 30,
-               rec.alarm     ? (rec.running ? "REC !" : "Check rec")
+               rec.monitorOnly ? "Record" : rec.alarm     ? (rec.running ? "REC !" : "Check rec")
                : rec.running ? "REC"
                : rec.busy    ? "Saving"
                              : "Record",
-               rec.alarm     ? gold
+               rec.monitorOnly ? blue : rec.alarm     ? gold
                : rec.running ? red
                              : blue,
                field, 0);

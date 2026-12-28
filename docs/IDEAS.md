@@ -155,3 +155,7 @@ Shipped as an optional filter in 0.14.20. Automation → Risk → Max stop / run
 ### Scanner and concurrent monitoring · 0.14.21 preview
 
 A single manual symbol misses overlapping setups. The Scanner preview ranks local snapshots by gain from close, monitors up to three qualifying names and can run separate Shadow simulations against recorder feeds. The normal ticket and Automation are independent. An alert alone cannot place orders. The provisional 60-second HOD setting is adjustable. Test fresh versus stale data, same-second alerts, rank churn, feed pacing and whether warming up before an alert helps capture the first pullback. Compare top 1, 3 and 5 on future sessions at equal portfolio risk. Independent simulated P&L does not model a shared account. No scanner-driven broker execution.
+
+### Scanner priority · 0.15.0 preview
+
+The previous ranking could leave a qualifying rank-four HOD alert without a subscription. Scanner now has its own button, separate alerts and gainers tables and optional recording and Shadow. Timely eligible alerts outrank idle gainers. Synthetic tests cover replacement, pinned positions, initial history, stale observations and monitoring without a writer. Verify live slot churn, Last pacing and missed setups during warm-up. Compare the default 60-second HOD gate against other windows before changing it.

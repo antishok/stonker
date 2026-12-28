@@ -30,6 +30,8 @@ class StonkerWindow {
     struct ITaskbarList3 *taskbar = nullptr;
     void expandDownload(bool expand);
     void showRecorder();
+    bool scanRecord=false,scanShadow=false;
+    int scanScroll=0;
     HWND scanWin=nullptr;
     scanner::Frame scanFrame;
     void showScan();
@@ -270,7 +272,6 @@ class StonkerWindow {
 
     // actions.cpp
     int choose(vector<string> items, int current);
-    bool copyReport(const string &text);
     void action(int id);
     void keypress(int key);
 };

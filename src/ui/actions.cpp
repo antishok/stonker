@@ -11,27 +11,6 @@ int StonkerWindow::choose(vector<string> items, int current) {
     return result ? result - 1 : current;
 }
 
-bool StonkerWindow::copyReport(const string &text) {
-    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
-    if (!h)
-        return false;
-    void *dest = GlobalLock(h);
-    if (!dest) {
-        GlobalFree(h);
-        return false;
-    }
-    memcpy(dest, text.c_str(), text.size() + 1);
-    GlobalUnlock(h);
-    if (!OpenClipboard(win)) {
-        GlobalFree(h);
-        return false;
-    }
-    bool ok = EmptyClipboard() && SetClipboardData(CF_TEXT, h);
-    CloseClipboard();
-    if (!ok)
-        GlobalFree(h);
-    return ok;
-}
 void StonkerWindow::action(int id) {
     if (id == statusId) {
         showHistory();
@@ -141,10 +120,7 @@ void StonkerWindow::action(int id) {
         return;
     }
     if (id == 80) {
-        stonkerLog.add("Quote info copied " + e.streamInfo());
-        note = copyReport(e.report(GetTickCount64()))
-                   ? "Quote info copied. No account ID or orders included."
-                   : "Clipboard unavailable. Try again.";
+        showScan();
         return;
     }
     if (id == 1) {

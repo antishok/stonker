@@ -20,7 +20,7 @@ stonker uses IBKR halt status 49 and recognizes paired zero-price, zero-size hal
 
 ## Clock synchronization
 
-stonker requests time from TWS or Gateway on connection and every minute. It prefers milliseconds and falls back to whole seconds if needed. The automation monitor and recorder show the latest measured IBKR minus Windows offset. Copy quote info includes clock status. Search stonker.log for Clock sync. File log timestamps still use Windows UTC so you can compare them with other local logs.
+stonker requests time from TWS or Gateway on connection and every minute. It prefers milliseconds and falls back to whole seconds if needed. The automation monitor and recorder show the latest measured IBKR minus Windows offset. Search stonker.log for Clock sync. File log timestamps still use Windows UTC so you can compare them with other local logs.
 
 The clock advances using monotonic elapsed time. Corrections are applied gradually. stonker ignores samples with round trips above 500 ms or jumps above 1.5 seconds from the projected broker time. If it stays stale, reconnect to obtain a fresh baseline. Windows settings are unchanged. Manual trading remains independent of sync. Automation requires a sample less than five minutes old to start or enter a new trade. Existing position management continues. See [RECORDING.md](RECORDING.md) for recording fallback behavior.
 
@@ -74,9 +74,9 @@ The log records connections, contract IDs and venues, quote requests, retries, f
 
 ## Quote diagnostics
 
-Load a ticker, wait about 40 seconds and click Copy quote info at the bottom right. It copies the symbol, API version, feed type, tick counts, latest price fields, history state and broker error numbers. It leaves out account identifiers, raw error text, orders and positions.
+The top row shows spread as ask minus bid. Below 760 pixels wide, the live quote status line shows it instead.
 
-When the stream has no last trade after four seconds and live data is unconfirmed or unavailable, stonker requests historical TRADES data for one-minute bars. It repeats this request once a minute while the last price is missing and the feed is non-live. If IBKR returns data, the latest returned bar close appears as 1 MIN BAR with its UTC start time. This is a historical value. stonker never uses it for order pricing. The timestamp changes only when IBKR provides a newer bar. Advisory 2188 is recorded in the report and does not override a successful historical response. Streaming last trades take priority. A new ticker resets both the report and the historical value.
+When the stream has no last trade after four seconds and live data is unconfirmed or unavailable, stonker requests historical TRADES data for one-minute bars. It repeats this request once a minute while the last price is missing and the feed is non-live. If IBKR returns data, the latest returned bar close appears as 1 MIN BAR with its UTC start time. This is a historical value. stonker never uses it for order pricing. The timestamp changes only when IBKR provides a newer bar. Advisory 2188 does not override a successful historical response. Streaming last trades take priority. A new ticker resets the historical value.
 
 When a quote subscription stays silent, stonker replaces it with a fresh subscription after 5, 15 and 35 seconds from initial subscription. It stops retrying once a last price, bid or ask arrives, a live or frozen stream is confirmed, or a blocking data error is recorded. Late ticks for replaced requests cannot update the ticket. These retries apply only to quotes. Manual orders are never automatically resubmitted. Managed exits have separate rules.
 
@@ -219,4 +219,4 @@ Engine tests use simulated callbacks. They cannot establish that IBKR accepts th
 
 The worker test uses the production trader loop with simulated hotkeys, a synthetic clock and simulated broker callbacks. It holds the UI consumer idle during a buy, fill and exit. It also checks queue ordering, stale inputs, connection changes and failed hotkey registration. It does not test actual Windows event delivery.
 
-See [Scanner preview](SCANNER.md) for automatic ticker selection, recording and optional multi-symbol Shadow monitoring. Open **Market recorder → Scanner**.
+See [Scanner preview](SCANNER.md) for automatic ticker selection, recording and optional multi-symbol Shadow monitoring. Open **Scanner** at the bottom right of the main window.

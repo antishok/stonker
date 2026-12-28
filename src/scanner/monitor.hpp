@@ -7,12 +7,14 @@ namespace scanner {
 struct Update {
     Frame frame;
     Filters filters;
-    bool shadow=false;
+    bool shadow=false,record=true;
 };
 struct Status {
     bool active=false,shadow=false;
     string message;
     vector<string> lines;
+    bool recording=false;
+    vector<string> pinned;
 };
 inline int64_t epochMs(){return BrokerClock::pcUs()/1000;}
 
@@ -21,7 +23,7 @@ inline int64_t epochMs(){return BrokerClock::pcUs()/1000;}
 struct Slot {
     Engine local;
     autom::Controller bot{local};
-    int64_t admitted=0;
+
     bool attached=false;
     string lastSummary;
     void attach(const recording::Feed &f,const autom::Config &cfg,uint64_t now,autom::Stamp utc){
@@ -91,6 +93,8 @@ struct Monitor {
         settings.v[autom::kmode]=0;
         if(u.shadow&&!settings.valid())return;
         status={true,u.shadow,"Waiting for scanner",{}};
+        status.recording=u.record;
+        publishAt=0;
         history.clear();
         input=u;
         cfg=settings;
@@ -113,7 +117,7 @@ struct Monitor {
             s.local.halts.states[f.con]=source.halts.get(f.con);
             s.input(f,id,data,m,now,utc);
         };
-        stonkerLog.add(status.shadow?"Scanner started with Shadow":"Scanner recording enabled");
+        stonkerLog.add(string("Scanner monitoring")+(u.record?" + recording":"")+(u.shadow?" + Shadow":""));
     }
     void stop(string why,bool connected=true){
         if(!status.active)return;
@@ -133,18 +137,16 @@ struct Monitor {
             return true;
         }
         bool online=input.frame.fresh(wall);
-        vector<string> names;
-        // Keep open simulations and their exits even when rank or browser changes.
-        for(auto &p:slots)if(p.second->bot.d.exposed)names.push_back(p.first);
-        if(online)for(auto &r:input.frame.rows){
-            if(names.size()==3)break;
-            if(input.filters.reject(r).empty()&&find(names.begin(),names.end(),r.symbol)==names.end())
-                names.push_back(r.symbol);
-        }
-        // Freeze the existing recorder on browser loss. Never admit new entries.
-        if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&
-            find(names.begin(),names.end(),f.symbol)==names.end())names.push_back(f.symbol);
-        if(now>=publishAt){
+        bool refresh=now>=publishAt;
+        if(refresh){
+            vector<string> names;
+            // Keep open simulations and their exits even when rank or browser changes.
+            for(auto &p:slots)if(p.second->bot.d.exposed)names.push_back(p.first);
+            status.pinned=names;
+            names=scanner::select(input.frame,input.filters,wall,std::move(names));
+            // Freeze the existing recorder on browser loss. Never admit new entries.
+            if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&
+                find(names.begin(),names.end(),f.symbol)==names.end())names.push_back(f.symbol);
             publishAt=now+250;
             for(auto it=slots.begin();it!=slots.end();)
                 if(find(names.begin(),names.end(),it->first)==names.end()){
@@ -161,17 +163,17 @@ struct Monitor {
                 for(auto &sym:names)if(!slots.count(sym)){
                     auto &s=slots[sym];
                     s=make_unique<Slot>();
-                    s->admitted=wall;
+
                 }
                 if(owned)rec.change(names,now);
                 else {
-                    rec.start(names,dir,now);
+                    rec.start(names,dir,now,input.record);
                     owned=rec.d.running;
                     if(!owned){stop("Recorder start failed");return true;}
                 }
             }
             status.message=!online?"Scanner stale / entries paused":names.empty()?"Waiting for candidates":
-                owned?"Recording / "+rec.d.folder:"Finishing previous recording";
+                owned?(input.record?"Recording / "+rec.d.folder:"Monitoring / no recording"):"Finishing previous recording";
             status.lines.clear();
             for(auto &f:rec.d.feeds)if(slots.count(f.symbol)){
                 auto &s=*slots.at(f.symbol);
@@ -187,6 +189,10 @@ struct Monitor {
                 }
                 string line=f.symbol+"   "+f.state();
                 if(status.shadow){
+                    bool activeHod=false;
+                    for(auto &r:input.frame.rows)if(r.symbol==f.symbol)activeHod=recent(r,input.filters,wall);
+                    if(bot.d.exposed)line+="   In position";
+                    else if(input.filters.hod&&!activeHod)line+="   Waiting for HOD";
                     line+="   "+string(bot.warm?"Warm":"Warming up");
                     auto &stats=bot.d.stats();
                     line+="   Net $"+fmt(stats.realized-stats.fees)+"   "+bot.d.status;
@@ -200,12 +206,12 @@ struct Monitor {
             bool allow=false;
             if(online&&source.broker.fresh(now))for(auto &r:input.frame.rows)
                 if(r.symbol==pair.first && input.filters.reject(r).empty() &&
-                   (!input.filters.hod || (r.alert>=s.admitted && wall>=r.alert && wall-r.alert<=1000LL*input.filters.window)))allow=true;
+                   (!input.filters.hod || recent(r,input.filters,wall)))allow=true;
             auto &halt=source.halts.get(s.local.con);
             s.local.halts.states[s.local.con]=halt;
             s.cycle(allow&&!halt.active()&&s.bot.ledger.lost<cfg.v[autom::kloss],now,source.broker.seconds(now));
         }
-        return now+250==publishAt;
+        return refresh;
     }
 };
 }
