@@ -50,7 +50,7 @@ void StonkerWindow::refresh() {
                    snapshot->state.automation.active != e.automation.active ||
                    snapshot->state.automation.pendingBuy != e.automation.pendingBuy ||
                    snapshot->state.automation.exposed != e.automation.exposed;
-    bool recordingError = snapshot->recordingInfo.alarm && !view.recordingInfo.alarm;
+    bool recordingError = snapshot->recordingInfo.wantsFlash() && !view.recordingInfo.wantsFlash();
     view = std::move(*snapshot);
     if (changed)
         syncAutoTicker();

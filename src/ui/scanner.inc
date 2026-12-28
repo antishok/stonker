@@ -21,13 +21,19 @@ string StonkerWindow::scanHelp(POINT pt){
         if(pt.x>=layout.column(663))
             return "Shows the first failed filter using current Top Gainers values. A fresh HOD alert only prioritizes stocks that pass all filters. Daily RVOL uses Daily Rate, not the five-minute percentage.";
     }
+    if(pt.y>=layout.statusY()+27 && pt.y<layout.statusY()+127 && pt.x>=27 && pt.x<layout.w-27){
+        const auto &lines=view.scan.lines;
+        int column=(lines.size()>5 && pt.x>=27+(layout.w-44)/2)?1:0;
+        int row=(pt.y-layout.statusY()-27)/20+5*column;
+        if(row<int(lines.size()))return lines[row];
+    }
     if(pt.y>=layout.buttonY() && pt.y<layout.buttonY()+36 && pt.x>=20){
         static const char *help[]={
             "Save market data and scanner decisions under Recordings beside stonker.exe. Turn off to monitor without writing a session.",
             "Simulate the saved Automation strategy for each monitored stock. Scanner never sends broker orders.",
             "End Scanner monitoring, recording and any unfinished simulations.",
             "Open the recording folder for this session.",
-            "Monitor up to three qualifying stocks. Set Record and Shadow before starting. Closing this window leaves monitoring active."
+            "Monitor qualifying stocks up to Max feeds. Set Record and Shadow before starting. Closing this window leaves monitoring active."
         };
         int button=(pt.x-20)/layout.buttonStep();
         if(button<5)return help[button];
@@ -47,28 +53,28 @@ void StonkerWindow::scrollScan(int pos){
 void StonkerWindow::resizeScan(){
     if(!scanBar || IsIconic(scanWin))return;
     auto layout=scannerLayout(scanWin);
-    for(int i=0;i<13;++i){
-        bool input=i<8;
+    for(int i=0;i<14;++i){
+        bool input=i<9;
         int step=input?layout.inputStep():layout.buttonStep();
-        MoveWindow(GetDlgItem(scanWin,400+i),20+step*(input?i:i-8),input?73:layout.buttonY(),
+        MoveWindow(GetDlgItem(scanWin,400+i),20+step*(input?i:i-9),input?73:layout.buttonY(),
                    step-(input?12:10),input?28:36,TRUE);
     }
     int width=GetSystemMetrics(SM_CXVSCROLL);
     MoveWindow(scanBar,layout.w-16-width,174,width,layout.bottom()-174,TRUE);
     scrollScan(scanScroll);
 }
-static const char *scanKeys[]={"rank","min","max","floatM","rvol","gain","hodSec","news"};
-static const char *scanDefaults[]={"5","2","20","10","5","10","60","0"};
+static const char *scanKeys[]={"rank","min","max","floatM","rvol","gain","hodSec","news","maxFeeds"};
+static const char *scanDefaults[]={"5","2","20","10","5","10","60","0","5"};
 static string scanValue(HWND h,int i){
     char b[40]{};
     GetDlgItemTextA(h,400+i,b,sizeof b);
     return b;
 }
 static scanner::Filters scanRules(HWND h){
-    double v[8]{};
+    double v[9]{};
     scanner::Filters f;
     f.rank=0;
-    for(int i=0;i<8;++i){
+    for(int i=0;i<9;++i){
         auto s=scanValue(h,i);
         char *end=nullptr;
         v[i]=strtod(s.c_str(),&end);
@@ -77,7 +83,7 @@ static scanner::Filters scanRules(HWND h){
     }
     if(v[7]>1)return f;
     f.rank=int(v[0]); f.low=v[1]; f.high=v[2]; f.shares=v[3]*1e6;
-    f.relative=v[4]; f.gain=v[5]; f.window=int(v[6]); f.hod=f.window>0; f.news=v[7]>0;
+    f.relative=v[4]; f.gain=v[5]; f.window=int(v[6]); f.hod=f.window>0; f.news=v[7]>0; f.maxFeeds=int(v[8]);
     return f;
 }
 void StonkerWindow::showScan(){
@@ -89,19 +95,19 @@ void StonkerWindow::showScan(){
         wc.lpszClassName="stonkerScanner";
         wc.hIcon=appIcon(32);
         RegisterClassA(&wc);
-        RECT r{0,0,940,724};
+        RECT r{0,0,980,754};
         DWORD style=WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
         AdjustWindowRect(&r,style,FALSE);
         scanWin=CreateWindowA(wc.lpszClassName,"stonker   /   Scanner",style,CW_USEDEFAULT,CW_USEDEFAULT,
             r.right-r.left,r.bottom-r.top,nullptr,nullptr,wc.hInstance,this);
         if(!scanWin)return;
-        for(int i=0;i<13;++i){
-            bool edit=i<8;
+        for(int i=0;i<14;++i){
+            bool edit=i<9;
             const char *buttons[]={"Record: Off","Shadow: Off","Stop","Open folder","Start monitoring"};
-            auto title=edit?readIni(string("scanner.")+scanKeys[i],scanDefaults[i]):string(buttons[i-8]);
+            auto title=edit?readIni(string("scanner.")+scanKeys[i],scanDefaults[i]):string(buttons[i-9]);
             auto child=CreateWindowA(edit?"EDIT":"BUTTON",title.c_str(),
                 WS_CHILD|WS_VISIBLE|WS_TABSTOP|(edit?WS_BORDER|ES_AUTOHSCROLL:BS_OWNERDRAW),
-                edit?20+114*i:20+182*(i-8),edit?73:673,edit?102:172,edit?28:36,
+                edit?20+114*i:20+182*(i-9),edit?73:673,edit?102:172,edit?28:36,
                 scanWin,(HMENU)(INT_PTR)(400+i),wc.hInstance,nullptr);
             SendMessage(child,WM_SETFONT,(WPARAM)fonts[1],0);
             if(edit)SendMessage(child,EM_SETLIMITTEXT,12,0);
@@ -118,20 +124,20 @@ void StonkerWindow::showScan(){
     SetForegroundWindow(scanWin);
 }
 void StonkerWindow::scanAction(int id){
-    if(id==410){submit(Command(Op::ScanStop));return;}
-    if(id==411){recAction(103);return;}
+    if(id==411){submit(Command(Op::ScanStop));return;}
+    if(id==412){recAction(103);return;}
     if(view.scan.active)return;
-    if(id==408 || id==409){
-        bool &flag=id==408?scanRecord:scanShadow;
+    if(id==409 || id==410){
+        bool &flag=id==409?scanRecord:scanShadow;
         flag=!flag;
         pollScan();
         return;
     }
-    if(id!=412 || !e.ready() || view.recordingInfo.busy)return;
+    if(id!=413 || !e.ready() || view.recordingInfo.busy)return;
     Command c(Op::ScanStart);
     c.scan.filters=scanRules(scanWin);
     if(!c.scan.filters.valid()||!scanFrame.fresh(scanner::epochMs()))return;
-    for(int i=0;i<8;++i)saveIni(string("scanner.")+scanKeys[i],scanValue(scanWin,i));
+    for(int i=0;i<9;++i)saveIni(string("scanner.")+scanKeys[i],scanValue(scanWin,i));
     c.scan.frame=scanFrame;
     c.scan.record=scanRecord;
     c.scan.shadow=scanShadow;
@@ -168,7 +174,7 @@ void StonkerWindow::pollScan(){
         service.channel.push(std::move(c)); // A dropped heartbeat expires without affecting the main ticket.
     }
     if(!IsWindowVisible(scanWin))return;
-    for(int i=0;i<8;++i)EnableWindow(GetDlgItem(scanWin,400+i),!status.active);
+    for(int i=0;i<9;++i)EnableWindow(GetDlgItem(scanWin,400+i),!status.active);
     bool ready=!status.active&&!view.recordingInfo.busy&&e.ready()&&scanFrame.fresh(wall)&&scanRules(scanWin).valid();
     auto toggle=[&](int id,string title,bool on){
         HWND h=GetDlgItem(scanWin,id);
@@ -177,11 +183,11 @@ void StonkerWindow::pollScan(){
         if(before!=title)SetWindowTextA(h,title.c_str());
         EnableWindow(h,!status.active);
     };
-    toggle(408,"Record",scanRecord);
-    toggle(409,"Shadow",scanShadow);
-    EnableWindow(GetDlgItem(scanWin,412),ready);
-    EnableWindow(GetDlgItem(scanWin,411),!view.recordingInfo.folder.empty());
-    EnableWindow(GetDlgItem(scanWin,410),status.active);
+    toggle(409,"Record",scanRecord);
+    toggle(410,"Shadow",scanShadow);
+    EnableWindow(GetDlgItem(scanWin,413),ready);
+    EnableWindow(GetDlgItem(scanWin,412),!view.recordingInfo.folder.empty());
+    EnableWindow(GetDlgItem(scanWin,411),status.active);
     InvalidateRect(scanWin,nullptr,FALSE);
 }
 void StonkerWindow::paintScan(){
@@ -200,13 +206,13 @@ void StonkerWindow::paintScan(){
     auto now=scanner::epochMs();
     bool online=scanFrame.fresh(now);
     label(20,10,210,34,"Scanner",white,3);
-    label(220,10,410,34,online?"Firefox connected":"Waiting for dashboard",online?mint:gold,1);
+    label(220,10,411,34,online?"Firefox connected":"Waiting for dashboard",online?mint:gold,1);
     string mode=st.active?string("Monitoring")+(st.recording?" + Record":"")+(st.shadow?" + Shadow":""):"Preview";
     label(488,10,width-508,34,mode,mint,1,DT_RIGHT);
-    const char *names[]={"Top N","Min $","Max $","Float M","Min RVOL","Gain %","HOD sec","News 0/1"};
-    for(int i=0;i<8;++i)label(20+layout.inputStep()*i,45,layout.inputStep()-6,26,names[i],muted,0);
+    const char *names[]={"Top N","Min $","Max $","Float M","Min RVOL","Gain %","HOD sec","News 0/1","Max feeds"};
+    for(int i=0;i<9;++i)label(20+layout.inputStep()*i,45,layout.inputStep()-6,26,names[i],muted,0);
     label(20,102,width-40,22,rules.valid()?"HOD sec sets the Shadow entry window. 0 removes the gate. News 1 requires a flame.":
-          "Check filters. Top 1-10, HOD 0-3600 seconds, news 0 or 1.",rules.valid()?muted:gold,0);
+          "Check filters. Top N and Max feeds 1-10, HOD 0-3600 seconds, news 0 or 1.",rules.valid()?muted:gold,0);
     auto selected=scanner::select(scanFrame,rules,now,st.pinned);
     auto chosen=[&](const string &name){
         return find(selected.begin(),selected.end(),name)!=selected.end();
@@ -249,7 +255,7 @@ void StonkerWindow::paintScan(){
         row(y,ax,av,7,reason=="Priority"||reason=="Monitoring"?mint:muted);
     }
     label(20,gain,330,26,"Top Gainers",mint,2);
-    label(370,gain,width-390,26,"Up to 3 monitored feeds",muted,0,DT_RIGHT);
+    label(370,gain,width-390,26,"Up to "+to_string(rules.maxFeeds)+" monitored feeds",muted,0,DT_RIGHT);
     const int gx[]={23,60,147,231,311,397,506,573,663,924};
     const string gh[]={"#","Ticker","Gain %","Price","Float M","Daily RVOL","News","Last HOD","Selection"};
     row(gain+26,gx,gh,9,muted,true);
@@ -268,12 +274,13 @@ void StonkerWindow::paintScan(){
         if(r.rank%2)box(16,y,width-32,rh,panel);
         row(y,gx,vals,9,chosen(r.symbol)?mint:muted);
     }
-    box(16,statusY,width-32,101,panel);
+    box(16,statusY,width-32,131,panel);
     string msg=st.active?st.message:!e.ready()?"Connect to TWS or Gateway to monitor.":
         view.recordingInfo.busy?"Recorder busy.":st.message.empty()?"Set Record and Shadow independently, then start monitoring.":st.message;
     label(27,statusY+4,width-54,24,msg,white,1);
-    int y=statusY+28;
-    for(auto &line:st.lines){label(27,y,width-54,23,line,mint,1);y+=23;}
+    int colWidth=(width-44)/(st.lines.size()>5?2:1);
+    for(int i=0;i<int(st.lines.size());++i)
+        label(27+(i/5)*colWidth,statusY+27+(i%5)*20,colWidth-10,20,st.lines[i],mint,1);
     BitBlt(out,0,0,width,height,dc,0,0,SRCCOPY);
     SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);dc=prev;
     EndPaint(scanWin,&ps);
@@ -329,8 +336,8 @@ LRESULT CALLBACK StonkerWindow::scanProc(HWND h,UINT m,WPARAM w,LPARAM l){
             char title[48]{};
             GetWindowTextA(item->hwndItem,title,sizeof title);
             auto id=item->CtlID;
-            bool on=(id==408&&p->scanRecord)||(id==409&&p->scanShadow);
-            auto color=on?mint:item->itemState&ODS_DISABLED?muted:id==410?red:id==412?mint:white;
+            bool on=(id==409&&p->scanRecord)||(id==410&&p->scanShadow);
+            auto color=on?mint:item->itemState&ODS_DISABLED?muted:id==411?red:id==413?mint:white;
             p->box(0,0,item->rcItem.right,36,item->itemState&ODS_SELECTED?line:field);
             p->label(0,0,item->rcItem.right,36,title,color,1,DT_CENTER);
             p->dc=prev;

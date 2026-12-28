@@ -19,11 +19,11 @@ struct Alert : Row {
     std::string strategy;
 };
 struct Filters {
-    int rank=5, window=60;
+    int rank=5, window=60, maxFeeds=5;
     double low=2, high=20, shares=10000000, relative=5, gain=10;
     bool news=false, hod=true;
     bool valid() const {
-        return window>=0 && window<=3600 && rank>=1 && rank<=10 && low>0 && high>=low && high<=100000 &&
+        return maxFeeds>=1 && maxFeeds<=10 && window>=0 && window<=3600 && rank>=1 && rank<=10 && low>0 && high>=low && high<=100000 &&
             shares>0 && shares<=1e12 && relative>=0 && relative<=1e9 && gain>=0 && gain<=1e9;
     }
     std::string reject(const Row &r) const {
@@ -126,7 +126,7 @@ inline std::vector<std::string> select(const Frame &frame,const Filters &rules,i
         return priority(a)>priority(b);
     });
     for(auto r:eligible){
-        if(pinned.size()>=3)break;
+        if(pinned.size()>=size_t(rules.maxFeeds))break;
         if(std::find(pinned.begin(),pinned.end(),r->symbol)==pinned.end())pinned.push_back(r->symbol);
     }
     return pinned;

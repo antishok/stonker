@@ -233,7 +233,18 @@ void StonkerWindow::paintRecorder() {
     for (int j = 0; j < 5; j++)
         label(x[j], 148, x[j + 1] - x[j] - 6, 26, headers[j], muted, 0, j < 2 ? DT_LEFT : DT_RIGHT);
     int y = 176;
-    for (auto &f : r.feeds) {
+    if (r.feeds.size() > 3) {
+        // The manual editor has three slots. Show a compact feed list during scanner use.
+        box(20, 146, 600, 134, panel, 10);
+        for (int i = 0; i < int(r.feeds.size()); ++i) {
+            const auto &f = r.feeds[i];
+            int left = 32 + (i / 5) * 296, top = 152 + (i % 5) * 24;
+            const auto &halt = e.halts.get(f.con);
+            string state = prefs.showHalts && r.running && halt.visible(now) ? halt.banner(now) : f.state();
+            label(left, top, 100, 24, f.symbol, white, 1);
+            label(left + 100, top, 180, 24, state, state == "Live" ? mint : gold, 1);
+        }
+    } else for (auto &f : r.feeds) {
         auto &h = e.halts.get(f.con);
         if (prefs.showHalts && r.running && h.visible(now)) {
             auto accent = h.active() ? red : mint;

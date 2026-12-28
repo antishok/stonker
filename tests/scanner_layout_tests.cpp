@@ -3,15 +3,15 @@
 #include <iostream>
 int main(){
     using scanui::Layout;
-    Layout regular{940,724};
-    assert(regular.visible()==5);
+    Layout regular{980,754};
+    assert(regular.visible()==6);
     assert(!regular.inTable(50,151));
     assert(regular.inTable(50,152));
     assert(!regular.inTable(15,195));
-    assert(regular.inTable(920,regular.bottom()-1));
-    assert(!regular.inTable(920,regular.bottom()));
+    assert(regular.inTable(960,regular.bottom()-1));
+    assert(!regular.inTable(960,regular.bottom()));
     assert(!regular.inTable(200,regular.gainY()+30));
-    assert(regular.scroll(100,12)==7);
+    assert(regular.scroll(100,12)==6);
     assert(regular.scroll(-1,12)==0);
     assert(regular.scroll(5,1)==0);
     assert((Layout{1300,900}.visible()==12));
@@ -20,8 +20,8 @@ int main(){
             Layout l{w,h};
             assert(l.visible()>=3 && l.visible()<=12);
             assert(l.gainY()+48+10*l.rowHeight()<=l.statusY());
-            assert(l.statusY()+101<l.buttonY());
-            for(int i=0;i<8;++i){
+            assert(l.statusY()+131<l.buttonY());
+            for(int i=0;i<9;++i){
                 int x=20+i*l.inputStep();
                 assert(l.fieldAt(x,45)==i && l.fieldAt(x+40,89)==i);
                 assert(l.fieldAt(x+20,101)<0 && l.fieldAt(x,44)<0);

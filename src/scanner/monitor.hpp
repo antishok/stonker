@@ -200,14 +200,14 @@ struct Monitor {
                     owned=rec.d.running;
                     if(!owned){stop("Recorder start failed");return true;}
                     const auto &f=input.filters;
-                    rec.scannerEvent("-","filters","rank="+to_string(f.rank)+" min="+fmt(f.low,6)+
+                    rec.scannerEvent("-","filters","rank="+to_string(f.rank)+" maxFeeds="+to_string(f.maxFeeds)+" min="+fmt(f.low,6)+
                         " max="+fmt(f.high,6)+" float="+fmt(f.shares,0)+" dailyRVOL="+fmt(f.relative,6)+
                         " gain="+fmt(f.gain,6)+" news="+to_string(f.news)+" hodSec="+to_string(f.window)+
                         " shadow="+to_string(input.shadow));
                 }
             }
             status.message=!online?"Scanner stale / entries paused":
-                names.empty()?"No matches / see Selection":"Monitoring "+to_string(names.size())+" of 3";
+                names.empty()?"No matches / see Selection":"Monitoring "+to_string(names.size())+" of "+to_string(input.filters.maxFeeds);
             if(owned)status.message+=input.record?"   /   Recording "+rec.d.folder:"   /   Record off";
             // Record changes to the whole ranking, including names that failed a filter.
             if(owned && input.record){

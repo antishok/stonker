@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.15.3 (scanner branch preview)
+
+- Set Scanner **Max feeds** independently of Top N. Monitor, record and simulate 1–10 symbols at once, default 5. Keep manual recording at three.
+- Show scanner feed warnings in the app without flashing the main taskbar icon. Keep manual recorder and separate Automation alerts unchanged.
+
 ## Changes in 0.15.2 (scanner branch preview)
 
 - Record keeps one scanner session open through empty watchlists. Log filter settings, candidate metrics and HOD observations even while waiting.

@@ -24,6 +24,28 @@ int main(){
     assert((scanner::select(fifth,filter,wall)==vector<string>{"EE"}));
     fifth.rows[0].shares=3000000;
     assert((scanner::select(fifth,filter,wall)==vector<string>{"AA","EE"}));
+    assert(filter.maxFeeds==5);
+    auto expanded=frame;
+    expanded.rows[4].shares=1000000;
+    for(int j=5;j<10;++j){
+        auto next=expanded.rows[4];
+        next.rank=j+1;
+        next.symbol=string(2,char('A'+j));
+        expanded.rows.push_back(next);
+    }
+    filter.rank=7;
+    assert(scanner::select(expanded,filter,wall).size()==5);
+    expanded.rows[5].alert=wall;
+    assert(scanner::select(expanded,filter,wall).front()=="FF");
+    expanded.rows[5].alert=wall-61000;
+    expanded.rows[1].price=.50;
+    expanded.rows[2].relative=1;
+    expanded.rows[6].price=.50;
+    assert((scanner::select(expanded,filter,wall)==vector<string>{"AA","DD","EE","FF"}));
+    filter.rank=5;
+    filter.maxFeeds=0;assert(!filter.valid());
+    filter.maxFeeds=11;assert(!filter.valid());
+    filter.maxFeeds=3;
     auto ranked=frame;
     ranked.rows[3].alert=wall-10;
     assert((scanner::select(ranked,filter,wall)==vector<string>{"DD","AA","BB"}));
@@ -49,6 +71,7 @@ int main(){
     recording::Recorder rec(e);
     scanner::Monitor mon(e,rec);
     scanner::Update u;
+    u.filters.maxFeeds=3;
     u.frame=frame;u.shadow=true;
     autom::Config cfg;
     cfg.v[autom::kmode]=1;
@@ -167,6 +190,37 @@ int main(){
     assert(records.find("XX\thod\t")!=string::npos);
     assert(records.find("filters\t")!=string::npos);
     idle.close();
+    std::filesystem::remove_all(root);
+    assert(count(sent.begin(),sent.end(),3)==0);
+    // Exercise the complete scanner subscription path at both capacities.
+    for(int limit:{5,10}){
+        u.filters.rank=10;
+        u.filters.maxFeeds=limit;
+        u.frame=expanded;
+        for(auto &row:u.frame.rows){row.price=5;row.relative=10;}
+        mon.start(u,cfg,root.string());
+        uint64_t start=100000*limit;
+        mon.cycle(start,wall);
+        assert(rec.d.running && int(rec.d.feeds.size())==limit && int(mon.slots.size())==limit);
+        for(auto &f:rec.d.feeds){
+            e.receive(10,i(1,f.lookup)+s(2,stock(f.symbol,"SMART",con++))+s(3,s(2,"0.01")),start+10);
+            e.receive(52,i(1,f.lookup),start+11);
+            assert(f.last && f.book && mon.slots.at(f.symbol)->attached);
+        }
+        rec.update(start+16000);
+        assert(rec.d.alarm && !rec.d.wantsFlash());
+        mon.cycle(start+16000,wall+16000);
+        assert(int(mon.status.lines.size())==limit);
+        mon.stop("manual");
+        for(int i=0;i<2000&&rec.d.busy;++i){
+            rec.update(start+17000);
+            this_thread::sleep_for(chrono::milliseconds(1));
+        }
+        assert(!rec.d.busy && !rec.d.wantsFlash());
+    }
+    recording::Display manual;
+    manual.alarm=true;
+    assert(manual.wantsFlash());
     std::filesystem::remove_all(root);
     assert(count(sent.begin(),sent.end(),3)==0);
     cout<<"Scanner tests passed\n";

@@ -3,14 +3,14 @@
 
 namespace scanui {
 struct Layout {
-    static constexpr int minWidth=836, minHeight=680;
+    static constexpr int minWidth=836, minHeight=684;
     int w,h;
-    int inputStep() const {return (w-28)/8;}
+    int inputStep() const {return (w-28)/9;}
     int buttonStep() const {return (w-30)/5;}
     int buttonY() const {return h-51;}
-    int statusY() const {return h-162;}
-    int rowHeight() const {return std::clamp((h-394)/22,22,34);}
-    int visible() const {return std::clamp((h-394)/rowHeight()-10,3,12);}
+    int statusY() const {return h-192;}
+    int rowHeight() const {return std::clamp((h-424)/22,20,34);}
+    int visible() const {return std::clamp((h-424)/rowHeight()-10,3,12);}
     int gainY() const {return 176+visible()*rowHeight();}
     int bottom() const {return gainY()-2;}
     bool inTable(int x,int y) const {return x>=16 && x<w-16 && y>=152 && y<bottom();}
@@ -18,7 +18,7 @@ struct Layout {
     int fieldAt(int x,int y) const {
         if(x<20 || y<45 || y>=101)return -1;
         int i=(x-20)/inputStep();
-        return i<8 && (x-20)%inputStep()<inputStep()-8?i:-1;
+        return i<9 && (x-20)%inputStep()<inputStep()-8?i:-1;
     }
     int column(int original) const {return 20+(original-20)*(w-36)/904;}
 };
@@ -30,6 +30,7 @@ inline constexpr const char *tips[]={
     "Minimum daily relative volume. Enter 5 for five times normal volume. Uses Daily Rate, not the five-minute percentage.",
     "Minimum percentage gain from the previous close. Enter 10 for a gain of at least 10%.",
     "Seconds after a fresh High of Day alert when the symbol has priority and Shadow may enter. A new alert restarts the timer. Zero removes the entry gate and keeps 60 seconds of priority.",
-    "Enter 1 to require a news flame of any color, or 0 to allow stocks with or without news."
+    "Enter 1 to require a news flame of any color, or 0 to allow stocks with or without news.",
+    "Maximum tickers to monitor at once, from 1 to 10. Top N controls which ranks qualify. IBKR must also have enough tick-by-tick subscriptions available."
 };
 }

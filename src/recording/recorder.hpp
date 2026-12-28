@@ -44,7 +44,8 @@ struct Display {
     vector<Feed> feeds;
     string status = "Connect to TWS or Gateway and enter up to three tickers.", folder;
     uint64_t start = 0, elapsed = 0, actions = 0;
-    bool monitorOnly = false;
+    bool monitorOnly = false, scannerSession = false;
+    bool wantsFlash() const { return alarm && !scannerSession; }
     bool busy = false, running = false, alarm = false, pcStart = false;
 };
 class Recorder {
@@ -190,8 +191,8 @@ class Recorder {
     }
 
     string coverage;
-    static string validatedNames(const vector<string> &symbols) {
-        if (symbols.empty() || symbols.size() > 3)
+    string validatedNames(const vector<string> &symbols) const {
+        if (symbols.empty() || symbols.size() > (tap ? 10u : 3u))
             return {};
         string names;
         for (auto &sym : symbols) {
@@ -265,12 +266,13 @@ class Recorder {
         if (writer || d.busy)
             return;
         d = Display{};
+        d.scannerSession = bool(tap);
         d.alarm = true;
         if (!e.ready()) {
             d.status = "Connect before recording.";
             return;
         }
-        d.status = "Choose one to three distinct USD stock tickers.";
+        d.status = tap ? "Invalid scanner symbols." : "Choose one to three distinct USD stock tickers.";
         auto names = validatedNames(symbols);
         // A scanner session can be idle while still collecting ranking decisions.
         if (names.empty() && !(tap && symbols.empty()))

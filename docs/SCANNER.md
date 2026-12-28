@@ -1,4 +1,4 @@
-# Scanner · 0.15.2 preview
+# Scanner · 0.15.3 preview
 
 Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Use the private Firefox extension 0.4 for the separate High of Day Momentum table. Older 0.3 snapshots only populate Top Gainers.
 
@@ -21,7 +21,7 @@ High of Day Momentum holds the latest 12 alerts. Resize or maximize Scanner to s
 
 Top Gainers shows current metrics for the top ten. A candidate must currently pass all filters. The defaults are top five, price $2–20, float up to 10 million shares, daily RVOL at least 5 and gain from close at least 10%. Unknown float or daily RVOL fails. **News 0/1** defaults to 0. Set 1 to require a visible flame of any age. A flame alone does not establish a catalyst.
 
-Open simulated positions keep their slots. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension tracks priority timestamps for tickers in the top ten when observed. A qualifying rank-four alert can replace a warm-up ticker ranked third. Other slots pre-warm by gainers rank. **Pre-HOD watch** means the stock qualifies for advance monitoring while waiting for a timely alert. A dash under **Last HOD** means the extension has no eligible alert timestamp for this symbol. Alerts are informational until the normal strategy independently generates a signal.
+Open simulated positions keep their slots. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension tracks priority timestamps for tickers in the top ten when observed. With three slots, a qualifying rank-four alert can replace a warm-up ticker ranked third. Other slots pre-warm by gainers rank. **Pre-HOD watch** means the stock qualifies for advance monitoring while waiting for a timely alert. A dash under **Last HOD** means the extension has no eligible alert timestamp for this symbol. Alerts are informational until the normal strategy independently generates a signal.
 
 **HOD sec** sets priority and Shadow entry eligibility for 60 seconds by default. A new alert refreshes the window. The original observation time survives subscription setup. Starting monitoring within that window can use the remaining time. History never activates it. Set 0 to remove the Shadow entry gate while retaining 60 seconds of selection priority.
 
@@ -36,7 +36,11 @@ Choose **Record** and **Shadow** independently before pressing **Start monitorin
 | Off | On | Monitor and simulate without a recording folder |
 | On | On | Monitor, simulate and save recordings with decisions |
 
-Monitoring uses up to three subscriptions through the same feed slots as the manual recorder. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Disconnecting IBKR ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
+**Max feeds** sets how many symbols Scanner monitors at once (1–10, default 5). With **Top N** at 7 and **Max feeds** at 5, the first seven ranks compete for five slots. Stop monitoring to change the limit, then start again. When four stocks qualify, all four can stay monitored after a priority window expires.
+
+IBKR limits simultaneous tick-by-tick subscriptions. A 100-line allowance supports five such streams across clients. Leave room for any other symbols using them. Scanner feed warnings stay visible in the app without flashing the main taskbar icon.
+
+The manual recorder retains its three-symbol limit. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Disconnecting IBKR ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
 
 Shadow loads saved Automation settings at start and forces simulation on a local engine for each symbol. It requires live quotes, fresh trades, broker time and warm history. Scanner has no order transport. Manual orders and separately started Automation retain their own execution settings. Each ticker has its own loss budget and cooldown. Net is realized P&L minus fees since that slot opened. Re-entry starts fresh indicators and display statistics.
 

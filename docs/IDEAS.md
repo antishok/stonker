@@ -167,3 +167,7 @@ Two short sessions alternated between qualifying fifth-place stocks without fres
 ### Scanner coverage · 0.15.2 preview
 
 An empty watchlist split one run into three recordings, leaving gaps exactly when rejection evidence was needed. Keep a single recording open across idle periods, record filters and both sets of metrics, and show current thresholds in the tables. The eligibility rules are unchanged. Verify that a no-match interval followed by a fresh passing candidate uses one folder from start to stop.
+
+### Scanner capacity · 0.15.3 preview
+
+With four qualifying symbols and three slots, a fresh HOD observation temporarily displaced a higher-ranked symbol. Expiry reversed the swap even though all four still qualified. Separate capacity from rank eligibility and default to five feeds. Synthetic sessions cover five and ten slots. Verify broker capacity and background warning behavior on Windows before increasing concurrency further.
