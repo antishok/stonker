@@ -57,9 +57,9 @@ class Writer {
                 << "seq\telapsed_us\tsymbol\tevent\torder_"
                    "id\tside\tqty\tlimit\troute\tstatus\tfilled\tleft\tavg\twhyHeld\tsource\tposition\n"
                 << flush;
-            if (metadata.find("automation=1\n") != string::npos) {
+            if (metadata.find("automation=1\n") != string::npos || metadata.find("scanner=1\n") != string::npos) {
                 decisions.exceptions(ios::failbit | ios::badbit);
-                decisions.open(path / "automation.tsv", ios::binary);
+                decisions.open(path / (metadata.find("scanner=1\n")!=string::npos?"scanner.tsv":"automation.tsv"), ios::binary);
                 decisions << "seq\telapsed_us\tsymbol\tevent\tdetail\n" << flush;
             }
             opened = true;

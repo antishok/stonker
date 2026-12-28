@@ -8,6 +8,7 @@
 #include "recording/recorder.hpp"
 #include "recording/automation.hpp"
 #include "recording/download.hpp"
+#include "scanner/monitor.hpp"
 
 struct Key {
     unsigned mods = 0, key = 0;
@@ -30,6 +31,7 @@ enum class Op {
     Release,
     HistoryStart,
     HistoryCancel,
+    ScanStart, ScanUpdate, ScanStop,
     RecordStart,
     RecordChange,
     RecordStop,
@@ -37,6 +39,7 @@ enum class Op {
 };
 struct Command {
     Op op;
+    scanner::Update scan;
     autom::Config config;
     hist::Request range;
     string directory;
@@ -55,6 +58,7 @@ struct Command {
 struct Snapshot {
     hist::Display downloadInfo;
     recording::Display recordingInfo;
+    scanner::Status scan;
     Engine state;
     uint64_t session = 0, revision = 0;
     bool connected = false;
@@ -92,8 +96,9 @@ struct Channel {
     unique_ptr<Snapshot> take() { return unique_ptr<Snapshot>(latest.exchange(nullptr)); }
     // Replace any unconsumed update. At most one snapshot waits for the UI.
     void publish(const Engine &state, uint64_t session, uint64_t revision, bool connected,
-                 const recording::Display &rec = {}, const hist::Display &download = {}) {
+                 const recording::Display &rec = {}, const hist::Display &download = {},const scanner::Status &scan = {}) {
         auto v = make_unique<Snapshot>();
+        v->scan=scan;
         v->state = state;
         v->state.transmit = {};
         v->state.observe = {};
@@ -132,6 +137,7 @@ template <class Platform> class Trader {
     autom::Controller bot;
     hist::Download download;
     recording::Recorder recorder;
+    scanner::Monitor monitor{state,recorder};
     recording::AutoCapture autoRec{bot};
     uint64_t session = 0, lastSend = 0, lastPaint = 0, armedAt = 0;
     Command ticket;
@@ -288,13 +294,25 @@ template <class Platform> class Trader {
         case Op::HistoryCancel:
             download.cancel();
             break;
+        case Op::ScanStart:
+            monitor.start(c.scan,c.config,c.directory);
+            break;
+        case Op::ScanUpdate:
+            if(monitor.status.active)monitor.input.frame=std::move(c.scan.frame);
+            break;
+        case Op::ScanStop:
+            monitor.stop("Stopped");
+            break;
         case Op::RecordStart:
+            if(monitor.status.active)break;
             recorder.start(c.symbols, c.directory, io.now());
             break;
         case Op::RecordChange:
+            if(monitor.status.active)break;
             recorder.change(c.symbols, io.now());
             break;
         case Op::RecordStop:
+            monitor.stop("Stopped from recorder");
             recorder.stop("manual");
             break;
         case Op::Watch:
@@ -365,6 +383,7 @@ template <class Platform> class Trader {
         case Op::Close:
             download.cancel("Disconnected. Download incomplete.");
             autoRec.stop("disconnect");
+            monitor.stop("Disconnected",false);
             recorder.stop("disconnect", false);
             disarm();
             ++session;
@@ -447,7 +466,7 @@ template <class Platform> class Trader {
     void run() {
         while (!channel.quitting.load()) {
             try {
-                io.wait(bot.d.active ? 20 : (dirty ? 15 : 200));
+                io.wait((bot.d.active || monitor.status.active) ? 20 : (dirty ? 15 : 200));
                 if (bot.d.active && !state.observe)
                     state.observe = [this](int id, const string &data, uint64_t now) {
                         bot.observe(id, data, now, state.broker.seconds(now));
@@ -513,6 +532,7 @@ template <class Platform> class Trader {
                 if (autoRec.update()) dirty = true;
                 if (recorder.update(io.now()))
                     dirty = true;
+                if(monitor.status.active&&monitor.cycle(io.now(),scanner::epochMs()))dirty=true;
                 state.checkConfirmation(io.now());
                 if (!channel.quitting.load() && state.retryStream(io.now())) {
 
@@ -533,6 +553,7 @@ template <class Platform> class Trader {
                 string name = state.autoMarket().symbol;
                 download.cancel("Disconnected. Download incomplete.");
                 autoRec.stop("disconnect");
+                monitor.stop("Disconnected",false);
                 recorder.stop("disconnect", false);
                 io.stop(ex.what());
                 channel.automating = false;
@@ -545,7 +566,7 @@ template <class Platform> class Trader {
             }
             // Limit history copies even if the data feed is much faster than painting.
             if (dirty && io.now() - lastPaint >= 30) {
-                channel.publish(state, session, ticket.revision, io.active(), recorder.d, download.d);
+                channel.publish(state, session, ticket.revision, io.active(), recorder.d, download.d, monitor.status);
                 lastPaint = io.now();
                 dirty = false;
             }
@@ -553,6 +574,7 @@ template <class Platform> class Trader {
         disarm();
         download.cancel("Shutdown. Download incomplete.");
         autoRec.stop("shutdown");
+        monitor.stop("Shutdown",false);
         recorder.stop("shutdown", false);
         io.unbind();
         io.stop("");

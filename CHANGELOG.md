@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.14.21 (scanner branch preview)
+
+- Market recorder → Scanner previews ranked candidates, explains filter failures and automatically follows up to three qualifying tickers.
+- Record independently or enable simultaneous Shadow simulations. Scanner decisions are saved in scanner.tsv. See [setup and controls](docs/SCANNER.md).
+
 ## Changes in 0.14.20
 
 Automation → Risk → Stops and loss limits adds **Max stop / run (%, 0 off)**. Set it to 40 to skip entries whose planned stop distance exceeds 40% of the preceding price rise. Existing INIs default to off.

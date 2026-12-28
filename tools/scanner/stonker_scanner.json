@@ -1,0 +1,7 @@
+{
+ "name":"stonker_scanner",
+ "description":"stonker local scanner snapshot bridge",
+ "path":"scanner-bridge.exe",
+ "type":"stdio",
+ "allowed_extensions":["scanner-diagnostic@stonker.local"]
+}

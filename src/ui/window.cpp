@@ -433,6 +433,7 @@ LRESULT StonkerWindow::handleMessage(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             if (autoWin)
                 DestroyWindow(autoWin);
+            if(scanWin)DestroyWindow(scanWin);
             if (recWin)
                 DestroyWindow(recWin);
             service.shutdown();

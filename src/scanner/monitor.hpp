@@ -1,0 +1,211 @@
+#pragma once
+#include "scanner/feed.hpp"
+#include "recording/recorder.hpp"
+#include "automation/controller.hpp"
+
+namespace scanner {
+struct Update {
+    Frame frame;
+    Filters filters;
+    bool shadow=false;
+};
+struct Status {
+    bool active=false,shadow=false;
+    string message;
+    vector<string> lines;
+};
+inline int64_t epochMs(){return BrokerClock::pcUs()/1000;}
+
+// Separate simulation engine per contract. Borrow the recorder streams without
+// owning IB subscriptions. No order transport or account state is copied.
+struct Slot {
+    Engine local;
+    autom::Controller bot{local};
+    int64_t admitted=0;
+    bool attached=false;
+    string lastSummary;
+    void attach(const recording::Feed &f,const autom::Config &cfg,uint64_t now,autom::Stamp utc){
+        attached=true;
+        local.synced=local.positions=local.orders=local.history=local.subscribed=true;
+        local.account="DU_SIM";
+        local.next=1;
+        local.transmit=[](const string &){};
+        local.symbol=f.symbol;
+        local.con=f.con;
+        local.feed=f.book;
+        local.tick=f.increment;
+        local.venues="SMART";
+        bot.session=autom::opening(utc);
+        bot.ledger.day=bot.session;
+        bot.route="SMART";
+        bot.hist=f.minute;
+        bot.fine=f.fine;
+        bot.armed=now;
+        bot.stopKind="initial";
+        auto shadow=cfg;
+        shadow.v[autom::kmode]=0;
+        bot.s.seed(bot.session,shadow);
+        bot.d.activeConfig=shadow;
+        bot.d.shadow=bot.d.active=true;
+        bot.audit("scanner "+bot.activation());
+    }
+    void input(const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now,autom::Stamp utc){
+        if(!attached || !bot.d.active)return;
+        bot.ticks=f.last;
+        if(m.n(1)==f.book){
+            if(id==58)local.setType(m.n(2));
+            if(id==1)local.applyTick(m.n(2),m.real(3),now,decimal(m.t(4)));
+            if(id==2)local.applySize(m,now);
+        }
+        if(id==17||id==108||id==99||id==1||id==4)bot.observe(id,data,now,utc);
+    }
+    void cycle(bool eligible,uint64_t now,autom::Stamp utc){
+        auto &d=bot.d;
+        if(!attached||!d.active)return;
+        if(!eligible && !d.exposed){
+            bot.signal=false;
+            d.pendingBuy=false;
+            return;
+        }
+        if(!d.exposed && (!local.liveBook()||!bot.warm||!bot.ticks||!(local.tick>0))){
+            bot.signal=false;
+            return;
+        }
+        bot.step(now,utc);
+    }
+};
+struct Monitor {
+    Engine &source;
+    recording::Recorder &rec;
+    Status status;
+    Update input;
+    autom::Config cfg;
+    string dir;
+    map<string,unique_ptr<Slot>> slots;
+    uint64_t publishAt=0;
+    bool owned=false;
+    map<string,pair<double,uint64_t>> history;
+    Monitor(Engine &e,recording::Recorder &r):source(e),rec(r){}
+    void start(const Update &u,autom::Config settings,string folder){
+        if(status.active || rec.d.busy || !source.ready() || !u.filters.valid())return;
+        settings.v[autom::kmode]=0;
+        if(u.shadow&&!settings.valid())return;
+        status={true,u.shadow,"Waiting for scanner",{}};
+        history.clear();
+        input=u;
+        cfg=settings;
+        dir=std::move(folder);
+        rec.tap=[this](const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now){
+            if(!status.shadow || !f.book)return;
+            auto it=slots.find(f.symbol);
+            if(it==slots.end())return;
+            auto &s=*it->second;
+            auto utc=source.broker.seconds(now);
+            if(!s.attached){
+                s.bot.trace=[this,sym=f.symbol](const string &kind,const string &text){
+                    rec.scannerEvent(sym,kind,text);
+                };
+                s.attach(f,cfg,now,utc);
+                auto &saved=history[f.symbol];
+                s.bot.ledger.lost=saved.first;
+                s.bot.cooldownUntil=saved.second;
+            }
+            s.local.halts.states[f.con]=source.halts.get(f.con);
+            s.input(f,id,data,m,now,utc);
+        };
+        stonkerLog.add(status.shadow?"Scanner started with Shadow":"Scanner recording enabled");
+    }
+    void stop(string why,bool connected=true){
+        if(!status.active)return;
+        rec.tap={};
+        if(owned)rec.stop(connected?"manual":why,connected);
+        for(auto &p:slots)if(p.second->bot.d.exposed)
+            stonkerLog.add("Scanner unfinished simulation "+p.first);
+        slots.clear();
+        owned=false;
+        status={false,false,why,{}};
+        stonkerLog.add("Scanner "+why);
+    }
+    bool cycle(uint64_t now,int64_t wall){
+        if(!status.active)return false;
+        if(!source.ready() || (owned&&!rec.d.running)){
+            stop("Scanner stopped. Check connection or recorder.",source.ready());
+            return true;
+        }
+        bool online=input.frame.fresh(wall);
+        vector<string> names;
+        // Keep open simulations and their exits even when rank or browser changes.
+        for(auto &p:slots)if(p.second->bot.d.exposed)names.push_back(p.first);
+        if(online)for(auto &r:input.frame.rows){
+            if(names.size()==3)break;
+            if(input.filters.reject(r).empty()&&find(names.begin(),names.end(),r.symbol)==names.end())
+                names.push_back(r.symbol);
+        }
+        // Freeze the existing recorder on browser loss. Never admit new entries.
+        if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&
+            find(names.begin(),names.end(),f.symbol)==names.end())names.push_back(f.symbol);
+        if(now>=publishAt){
+            publishAt=now+250;
+            for(auto it=slots.begin();it!=slots.end();)
+                if(find(names.begin(),names.end(),it->first)==names.end()){
+                    auto &s=*it->second;
+                    if(s.attached)history[it->first]={s.bot.ledger.lost,s.bot.cooldownUntil};
+                    rec.scannerEvent(it->first,"removed","No longer selected");
+                    it=slots.erase(it);
+                }
+                else ++it;
+            if(names.empty()){
+                if(owned)rec.stop("manual");
+                owned=false;
+            }else if(owned||!rec.d.busy){
+                for(auto &sym:names)if(!slots.count(sym)){
+                    auto &s=slots[sym];
+                    s=make_unique<Slot>();
+                    s->admitted=wall;
+                }
+                if(owned)rec.change(names,now);
+                else {
+                    rec.start(names,dir,now);
+                    owned=rec.d.running;
+                    if(!owned){stop("Recorder start failed");return true;}
+                }
+            }
+            status.message=!online?"Scanner stale / entries paused":names.empty()?"Waiting for candidates":
+                owned?"Recording / "+rec.d.folder:"Finishing previous recording";
+            status.lines.clear();
+            for(auto &f:rec.d.feeds)if(slots.count(f.symbol)){
+                auto &s=*slots.at(f.symbol);
+                auto &bot=s.bot;
+                string summary=online?"unranked":"stale";
+                if(online)for(auto &r:input.frame.rows)if(r.symbol==f.symbol){
+                    summary="rank="+to_string(r.rank)+" float="+fmt(r.shares,0)+" rvol="+fmt(r.relative)+
+                        " gain="+fmt(r.gain)+" news="+to_string(r.news)+" hodMs="+to_string(r.alert);
+                }
+                if(summary!=s.lastSummary){
+                    rec.scannerEvent(f.symbol,"scanner",summary);
+                    s.lastSummary=summary;
+                }
+                string line=f.symbol+"   "+f.state();
+                if(status.shadow){
+                    line+="   "+string(bot.warm?"Warm":"Warming up");
+                    auto &stats=bot.d.stats();
+                    line+="   Net $"+fmt(stats.realized-stats.fees)+"   "+bot.d.status;
+                }
+                status.lines.push_back(line);
+            }
+        }else if(!status.shadow)return false;
+        if(status.shadow)for(auto &pair:slots){
+            auto &s=*pair.second;
+            if(!s.attached)continue;
+            bool allow=false;
+            if(online&&source.broker.fresh(now))for(auto &r:input.frame.rows)
+                if(r.symbol==pair.first && input.filters.reject(r).empty() &&
+                   (!input.filters.hod || (r.alert>=s.admitted && wall>=r.alert && wall-r.alert<=1000LL*input.filters.window)))allow=true;
+            auto &halt=source.halts.get(s.local.con);
+            s.local.halts.states[s.local.con]=halt;
+            s.cycle(allow&&!halt.active()&&s.bot.ledger.lost<cfg.v[autom::kloss],now,source.broker.seconds(now));
+        }
+        return now+250==publishAt;
+    }
+};
+}

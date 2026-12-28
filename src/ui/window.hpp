@@ -30,6 +30,13 @@ class StonkerWindow {
     struct ITaskbarList3 *taskbar = nullptr;
     void expandDownload(bool expand);
     void showRecorder();
+    HWND scanWin=nullptr;
+    scanner::Frame scanFrame;
+    void showScan();
+    void paintScan();
+    void pollScan();
+    void scanAction(int);
+    static LRESULT CALLBACK scanProc(HWND,UINT,WPARAM,LPARAM);
     void updateRecorder();
     void recAction(int id);
     void paintRecorder();

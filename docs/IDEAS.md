@@ -151,3 +151,7 @@ Shipped in market-recorder 1.3. One alert per symbol and date with a fixed 30-mi
 ## Stop width relative to the price run
 
 Shipped as an optional filter in 0.14.20. Automation → Risk → Max stop / run (%, 0 off) defaults to 0. A cap of 40 skips setups risking more than two fifths of the preceding move. In the exploratory replay it improved five of 34 historical recordings on average and left the rest unchanged. The larger scanner sample still lost money. Compare 0 and 40 on new sessions and count later entries as well as missed winners.
+
+### Scanner and concurrent monitoring · 0.14.21 preview
+
+A single manual symbol misses overlapping setups. The Scanner preview ranks local snapshots by gain from close, monitors up to three qualifying names and can run separate Shadow simulations against recorder feeds. The normal ticket and Automation are independent. An alert alone cannot place orders. The provisional 60-second HOD setting is adjustable. Test fresh versus stale data, same-second alerts, rank churn, feed pacing and whether warming up before an alert helps capture the first pullback. Compare top 1, 3 and 5 on future sessions at equal portfolio risk. Independent simulated P&L does not model a shared account. No scanner-driven broker execution.

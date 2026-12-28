@@ -14,6 +14,7 @@ inline string actionFields(const Row &r) {
 }
 struct Feed {
     string symbol, issue;
+    double increment=0;
     int lookup = 0, matches = 0, con = 0, book = 0, last = 0, minute = 0, fine = 0, type = 0;
     uint64_t added = 0, updates = 0, trades = 0, recent = 0;
     bool pending = false, quiet = false, sawBid = false, sawAsk = false;
@@ -133,6 +134,7 @@ class Recorder {
             if (!stream)
                 continue;
             if (id == 4) {
+                if(tap)tap(f,id,data,m,now);
                 int code = m.n(3);
                 writer->push(id, f.symbol, stream, wire::i(1, req) + wire::i(3, code));
                 if (code != 2188 && code != 2104 && code != 2106 && code != 2158) {
@@ -147,6 +149,7 @@ class Recorder {
                 ++f.matches;
                 if (c.t(2) == f.symbol && c.t(3) == "STK" && c.t(10) == "USD")
                     f.con = c.n(1);
+                f.increment=decimal(wire::Msg(m.t(3)).t(2),0);
             }
             if (req == f.lookup && id == 52 && !f.book) {
                 if (f.matches != 1 || f.con <= 0)
@@ -174,6 +177,7 @@ class Recorder {
                     ++f.trades;
                 f.recent = now;
             }
+            if(tap)tap(f,id,data,m,now);
             if (id == 108 && req == f.minute)
                 f.minute = 0;
             if (id == 108 && req == f.fine)
@@ -248,6 +252,10 @@ class Recorder {
     }
 
   public:
+    function<void(const Feed &,int,const string &,wire::Msg &,uint64_t)> tap;
+    void scannerEvent(const string &symbol,const string &kind,const string &text){
+        if(writer && tap && d.running)writer->push(-3,symbol,kind,clean(text));
+    }
     Display d;
     explicit Recorder(Engine &engine) : e(engine) {}
     void start(const vector<string> &symbols, const string &directory, uint64_t now) {
@@ -276,7 +284,7 @@ class Recorder {
                           "\nclock_age_ms=" + to_string(now - e.broker.sampled) + "\n";
             writer = make_unique<Writer>(fs::path(directory) / "Recordings",
                                          "symbols=" + names + "\napi=" + to_string(e.protocol) +
-                                             "\nmode=" + (e.live ? "live" : "paper") + "\n" + timing,
+                                             (tap?"\nscanner=1":"") + "\nmode=" + (e.live ? "live" : "paper") + "\n" + timing,
                                          epoch);
         } catch (...) {
             d.status = "Cannot start recording writer.";

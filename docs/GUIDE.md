@@ -218,3 +218,5 @@ The runner stops on the first failure. Test binaries go to `build/tests/`. The a
 Engine tests use simulated callbacks. They cannot establish that IBKR accepts the wire messages, that a venue fills an order or that the GUI and hotkeys work on a particular Windows installation.
 
 The worker test uses the production trader loop with simulated hotkeys, a synthetic clock and simulated broker callbacks. It holds the UI consumer idle during a buy, fill and exit. It also checks queue ordering, stale inputs, connection changes and failed hotkey registration. It does not test actual Windows event delivery.
+
+See [Scanner preview](SCANNER.md) for automatic ticker selection, recording and optional multi-symbol Shadow monitoring. Open **Market recorder → Scanner**.

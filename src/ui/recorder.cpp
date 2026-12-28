@@ -91,7 +91,8 @@ void StonkerWindow::showRecorder() {
         add("BUTTON", 102, "Stop", 163, 369, 133, 36, BS_OWNERDRAW);
         add("BUTTON", 103, "Open folder", 314, 369, 154, 36, BS_OWNERDRAW);
         add("BUTTON", 104, "Hide", 478, 369, 142, 36, BS_OWNERDRAW);
-        add("BUTTON", 108, "Historical download", 20, 417, 600, 36, BS_OWNERDRAW);
+        add("BUTTON", 108, "Historical download", 20, 417, 385, 36, BS_OWNERDRAW);
+        add("BUTTON", 109, "Scanner", 415, 417, 205, 36, BS_OWNERDRAW);
         string values[] = {e.symbol, hist::easternDate(e.broker.seconds(GetTickCount64())), "07:00",
                            "09:30"};
         int x[] = {20, 152, 348, 489}, widths[] = {120, 184, 129, 131}, limits[] = {12, 10, 5, 5};
@@ -127,11 +128,12 @@ void StonkerWindow::updateRecorder() {
     string caption = r.running ? "Apply" : "Start";
     if (caption != title)
         SetWindowTextA(apply, caption.c_str());
-    EnableWindow(apply, (!r.busy || r.running) && e.ready());
+    EnableWindow(apply, !view.scan.active && (!r.busy || r.running) && e.ready());
     EnableWindow(GetDlgItem(recWin, 102), r.running);
     InvalidateRect(recWin, nullptr, FALSE);
 }
 void StonkerWindow::recAction(int id) {
+    if(id==109){showScan();return;}
     if (id == 108) {
         expandDownload(!downloadExpanded);
         return;
@@ -214,7 +216,7 @@ void StonkerWindow::paintRecorder() {
     snprintf(time, sizeof time, "%02u:%02u:%02u", t / 3600, t / 60 % 60, t % 60);
     label(460, 10, 160, 34, time, r.running ? mint : muted, 2, DT_RIGHT);
     label(20, 43, 590, 22,
-          r.running ? "Edit or clear tickers, then press Enter or Apply. The table shows active feeds."
+          view.scan.active ? "Scanner controls recording. Use Scanner to view feeds or stop." : r.running ? "Edit or clear tickers, then press Enter or Apply. The table shows active feeds."
                     : "US stocks   /   Level 1 quotes and tick-by-tick Last trades",
           muted, 0);
     string state = r.status;
@@ -321,7 +323,7 @@ LRESULT CALLBACK StonkerWindow::recProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         int w = item->rcItem.right;
         auto color = item->itemState & ODS_DISABLED             ? muted
                      : item->CtlID == 101 || item->CtlID == 105 ? mint
-                     : item->CtlID == 102 || item->CtlID == 106 ? red
+                     : item->CtlID == 410 || item->CtlID == 102 || item->CtlID == 106 ? red
                                                                 : white;
         p->box(0, 0, w, 36, item->itemState & (ODS_SELECTED | ODS_FOCUS) ? line : field);
         if (item->CtlID == 108) {
@@ -344,3 +346,5 @@ LRESULT CALLBACK StonkerWindow::recProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     return DefWindowProcA(h, m, w, l);
 }
+
+#include "ui/scanner.inc"
