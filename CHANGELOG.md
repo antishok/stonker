@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.15.2 (scanner branch preview)
+
+- Record keeps one scanner session open through empty watchlists. Log filter settings, candidate metrics and HOD observations even while waiting.
+- Show numeric rejection thresholds. HOD now displays float and explains how current gainers data affects the decision. Gain follows ticker in Top Gainers.
+
 ## Changes in 0.15.1 (scanner branch preview)
 
 - Scanner resizes and maximizes. The HOD table has its own scrollbar and responds to the wheel only over the table.

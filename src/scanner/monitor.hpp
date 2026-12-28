@@ -87,6 +87,34 @@ struct Monitor {
     uint64_t publishAt=0;
     bool owned=false;
     string lastSelection;
+    vector<string> previousAlerts;
+    int64_t loggedFrame=0;
+    void logFrame(){
+        if(!input.record || !owned || loggedFrame==input.frame.stamp)return;
+        loggedFrame=input.frame.stamp;
+        const auto &rules=input.filters;
+        auto describe=[&](const scanner::Row &r){
+            auto reason=rules.explain(r);
+            return "rank="+to_string(r.rank)+" price="+fmt(r.price,6)+" float="+fmt(r.shares,0)+
+                " dailyRVOL="+fmt(r.relative,6)+" gain="+fmt(r.gain,6)+" news="+to_string(r.news)+
+                " hodMs="+to_string(r.alert)+" filter="+(reason.empty()?"pass":reason);
+        };
+        vector<string> current;
+        for(const auto &a:input.frame.alerts){
+            string key=a.symbol+" "+to_string(a.secondsET)+" "+to_string(a.alert)+" "+a.strategy;
+            current.push_back(key);
+            if(find(previousAlerts.begin(),previousAlerts.end(),key)!=previousAlerts.end())continue;
+            auto row=find_if(input.frame.rows.begin(),input.frame.rows.end(),
+                             [&](const auto &r){return r.symbol==a.symbol;});
+            string detail="timeETsec="+to_string(a.secondsET)+" kind="+
+                (a.kind==0?"history":a.kind==1?"timely":"late")+" alert "+describe(a)+
+                " | gainers "+(row==input.frame.rows.end()?"outside top 10":describe(*row));
+            rec.scannerEvent(a.symbol,"hod",detail);
+        }
+        previousAlerts=std::move(current);
+        for(const auto &r:input.frame.rows)
+            if(r.rank<=rules.rank)rec.scannerEvent(r.symbol,"candidate",describe(r));
+    }
     map<string,pair<double,uint64_t>> history;
     Monitor(Engine &e,recording::Recorder &r):source(e),rec(r){}
     void start(const Update &u,autom::Config settings,string folder){
@@ -97,6 +125,8 @@ struct Monitor {
         status.recording=u.record;
         publishAt=0;
         history.clear();
+        loggedFrame=0;
+        previousAlerts.clear();
         input=u;
         cfg=settings;
         dir=std::move(folder);
@@ -157,10 +187,7 @@ struct Monitor {
                     it=slots.erase(it);
                 }
                 else ++it;
-            if(names.empty()){
-                if(owned)rec.stop("manual");
-                owned=false;
-            }else if(owned||!rec.d.busy){
+            if(owned||!rec.d.busy){
                 for(auto &sym:names)if(!slots.count(sym)){
                     auto &s=slots[sym];
                     s=make_unique<Slot>();
@@ -172,10 +199,16 @@ struct Monitor {
                     lastSelection.clear();
                     owned=rec.d.running;
                     if(!owned){stop("Recorder start failed");return true;}
+                    const auto &f=input.filters;
+                    rec.scannerEvent("-","filters","rank="+to_string(f.rank)+" min="+fmt(f.low,6)+
+                        " max="+fmt(f.high,6)+" float="+fmt(f.shares,0)+" dailyRVOL="+fmt(f.relative,6)+
+                        " gain="+fmt(f.gain,6)+" news="+to_string(f.news)+" hodSec="+to_string(f.window)+
+                        " shadow="+to_string(input.shadow));
                 }
             }
-            status.message=!online?"Scanner stale / entries paused":names.empty()?"Waiting for candidates":
-                owned?(input.record?"Recording / "+rec.d.folder:"Monitoring / no recording"):"Finishing previous recording";
+            status.message=!online?"Scanner stale / entries paused":
+                names.empty()?"No matches / see Selection":"Monitoring "+to_string(names.size())+" of 3";
+            if(owned)status.message+=input.record?"   /   Recording "+rec.d.folder:"   /   Record off";
             // Record changes to the whole ranking, including names that failed a filter.
             if(owned && input.record){
                 string summary=online?"":"stale";
@@ -218,7 +251,9 @@ struct Monitor {
                 }
                 status.lines.push_back(line);
             }
-        }else if(!status.shadow)return false;
+        }
+        if(online)logFrame();
+        if(!refresh && !status.shadow)return false;
         if(status.shadow)for(auto &pair:slots){
             auto &s=*pair.second;
             if(!s.attached)continue;

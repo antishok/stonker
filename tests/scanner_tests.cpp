@@ -133,5 +133,41 @@ int main(){
         assert(!rec.d.busy && !e.capture && !std::filesystem::exists(root));
     }
     assert(count(sent.begin(),sent.end(),3)==0);
+    // One folder per monitoring interval, including an idle start and gaps.
+    u.record=true;
+    u.shadow=true;
+    u.frame=richer;
+    for(auto &row:u.frame.rows)row.relative=2.01;
+    u.frame.rows[2].alert=wall;
+    u.frame.rows[2].news=0;
+    assert(u.filters.explain(u.frame.rows[2])=="Daily RVOL 2.01 < 5");
+    mon.start(u,cfg,root.string());
+    mon.cycle(60000,wall);
+    string folder=rec.d.folder;
+    assert(rec.d.running && !folder.empty() && rec.d.feeds.empty());
+    for(int i=1;i<=4;++i){
+        auto &input=mon.input.frame;
+        input.stamp=wall+300*i;
+        input.rows[2].relative=i%2?5:2.01;
+        mon.cycle(60000+300*i,input.stamp);
+        assert(rec.d.running && rec.d.folder==folder);
+        assert(rec.d.feeds.size()==size_t(i%2));
+        if(i%2)assert(rec.d.feeds[0].symbol=="CC");
+    }
+    mon.stop("manual");
+    for(int i=0;i<2000&&rec.d.busy;++i){
+        rec.update(63000);
+        this_thread::sleep_for(chrono::milliseconds(1));
+    }
+    assert(!rec.d.busy);
+    ifstream idle(root/"Recordings"/folder/"scanner.tsv");
+    string records((istreambuf_iterator<char>(idle)),{});
+    assert(records.find("Daily RVOL 2.01 < 5")!=string::npos);
+    assert(records.find("CC [HOD]")!=string::npos);
+    assert(records.find("XX\thod\t")!=string::npos);
+    assert(records.find("filters\t")!=string::npos);
+    idle.close();
+    std::filesystem::remove_all(root);
+    assert(count(sent.begin(),sent.end(),3)==0);
     cout<<"Scanner tests passed\n";
 }

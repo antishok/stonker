@@ -10,11 +10,16 @@ string StonkerWindow::scanHelp(POINT pt){
     const auto layout=scannerLayout(scanWin);
     int i=layout.fieldAt(pt.x,pt.y);
     if(i>=0)return scanui::tips[i];
+    if(pt.y>=152 && pt.y<174){
+        if(pt.x>=layout.column(568))return "Each HOD row is an event. History was already visible when connected. Late means the timestamp missed the freshness check. Expired means the priority window ended. The current Top Gainers values decide eligibility.";
+        if(pt.x>=layout.column(215) && pt.x<layout.column(286))return "Gainers position when this HOD row was first seen. A dash means it was absent from the ranking.";
+        if(pt.x>=layout.column(370) && pt.x<layout.column(464))return "Daily relative volume from the HOD row. It can differ from the current value in Top Gainers.";
+    }
     if(pt.y>=layout.gainY()+26 && pt.y<layout.gainY()+48){
-        if(pt.x>=layout.column(620) && pt.x<layout.column(728))
+        if(pt.x>=layout.column(573) && pt.x<layout.column(663))
             return "Seconds since a new, timely HOD alert. A dash means no qualifying alert was observed. Alerts already present at page load are history.";
-        if(pt.x>=layout.column(728))
-            return "Eligible stocks fill spare slots for warm-up. Fresh HOD alerts get priority. Open simulated positions retain their feeds.";
+        if(pt.x>=layout.column(663))
+            return "Shows the first failed filter using current Top Gainers values. A fresh HOD alert only prioritizes stocks that pass all filters. Daily RVOL uses Daily Rate, not the five-minute percentage.";
     }
     if(pt.y>=layout.buttonY() && pt.y<layout.buttonY()+36 && pt.x>=20){
         static const char *help[]={
@@ -220,46 +225,44 @@ void StonkerWindow::paintScan(){
     int total=int(alerts.size());
 
     string detail=!online?"Waiting for dashboard":!scanFrame.hasAlerts?"Update Firefox extension to 0.4":
-        !total?"Waiting for alerts":"Rank at observation   /   "+to_string(scanScroll+1)+"-"+to_string(min(total,scanScroll+rows))+
-            " of "+to_string(total)+(total>rows?"   /   Scroll for older alerts":"");
+        !total?"Waiting for alerts":to_string(scanScroll+1)+"-"+to_string(min(total,scanScroll+rows))+" of "+to_string(total);
     label(376,126,width-396,26,detail,muted,0,DT_RIGHT);
-    const int ax[]={23,119,215,286,370,464,710,892};
-    const string ah[]={"Time ET","Ticker","Rank","Price","RVOL","Strategy","Alert status"};
+    const int ax[]={23,119,215,286,370,464,568,892};
+    const string ah[]={"Time ET","Ticker","Rank","Price","Daily RVOL","Float M","HOD decision"};
     row(152,ax,ah,7,muted,true);
     for(int j=0;j<rows && j+scanScroll<total;++j){
         auto &a=alerts[j+scanScroll];
         char clock[20];
         snprintf(clock,sizeof clock,"%02d:%02d:%02d",a.secondsET/3600,a.secondsET/60%60,a.secondsET%60);
-        string reason=rules.reject(a);
-        if(a.kind==0)reason=reason.empty()?"History":"History / "+reason;
+        auto current=find_if(scanFrame.rows.begin(),scanFrame.rows.end(),[&](const auto &r){return a.symbol==r.symbol;});
+        string reason;
+        if(a.kind==0)reason="History";
         else if(a.kind==2)reason="Late / ignored";
-        else if(reason.empty()&&!scanner::recent(a,rules,now))reason="Expired";
-        else if(reason.empty()){
-            auto current=find_if(scanFrame.rows.begin(),scanFrame.rows.end(),[&](const scanner::Row &r){return a.symbol==r.symbol;});
-            if(current==scanFrame.rows.end())reason="Out of top 10";
-            else if(!rules.reject(*current).empty())reason="Now: "+rules.reject(*current);
-            else reason=watching(a.symbol)?"Monitoring":chosen(a.symbol)?"Priority":"Waitlist";
-        }
-        string av[]={clock,a.symbol,a.rank?to_string(a.rank):"--",fmt(a.price),a.relative<0?"--":fmt(a.relative),a.strategy,reason};
+        else if(!scanner::recent(a,rules,now))reason="Expired";
+        else if(current==scanFrame.rows.end())reason="Outside top 10";
+        else if(auto fail=rules.explain(*current);!fail.empty())reason="Now: "+fail;
+        else if(!scanner::recent(*current,rules,now))reason="No active HOD priority";
+        else reason=watching(a.symbol)?"Monitoring":chosen(a.symbol)?"Priority":"Waitlist";
+        string av[]={clock,a.symbol,a.rank?to_string(a.rank):"--",fmt(a.price),a.relative<0?"--":fmt(a.relative),a.shares>0?fmt(a.shares/1e6):"--",reason};
         int y=174+rh*j;
         if(!(j%2))box(16,y,width-32,rh,panel);
         row(y,ax,av,7,reason=="Priority"||reason=="Monitoring"?mint:muted);
     }
     label(20,gain,330,26,"Top Gainers",mint,2);
-    label(370,gain,width-390,26,"Current rank   /   Up to 3 monitored feeds",muted,0,DT_RIGHT);
-    const int gx[]={23,69,168,254,350,444,539,620,728,924};
-    const string gh[]={"#","Ticker","Price","Float M","RVOL","Gain %","News","Last HOD","Selection"};
+    label(370,gain,width-390,26,"Up to 3 monitored feeds",muted,0,DT_RIGHT);
+    const int gx[]={23,60,147,231,311,397,506,573,663,924};
+    const string gh[]={"#","Ticker","Gain %","Price","Float M","Daily RVOL","News","Last HOD","Selection"};
     row(gain+26,gx,gh,9,muted,true);
     for(const auto &r:scanFrame.rows){
         bool priority=scanner::recent(r,rules,now);
-        string reason=rules.reject(r);
+        string reason=rules.explain(r);
         if(watching(r.symbol)){
             bool held=find(st.pinned.begin(),st.pinned.end(),r.symbol)!=st.pinned.end();
             reason=held?"Open position":priority?"HOD / monitoring":rules.hod?"Pre-HOD watch":"Monitoring";
         }
         else if(reason.empty())reason=chosen(r.symbol)?(priority?"Priority":"Warm-up"):"Waitlist";
-        string vals[]={to_string(r.rank),r.symbol,fmt(r.price),r.shares>0?fmt(r.shares/1e6):"--",
-            r.relative>=0?fmt(r.relative):"--",fmt(r.gain),r.news?"Yes":"--",
+        string vals[]={to_string(r.rank),r.symbol,fmt(r.gain),price(r.price),r.shares>0?fmt(r.shares/1e6):"--",
+            r.relative>=0?fmt(r.relative):"--",r.news?"Yes":"--",
             r.alert?to_string(max<int64_t>(0,now-r.alert)/1000)+"s":"--",reason};
         int y=gain+48+rh*(r.rank-1);
         if(r.rank%2)box(16,y,width-32,rh,panel);

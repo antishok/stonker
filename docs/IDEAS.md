@@ -163,3 +163,7 @@ The previous ranking could leave a qualifying rank-four HOD alert without a subs
 ### Scanner visibility · 0.15.1 preview
 
 Two short sessions alternated between qualifying fifth-place stocks without fresh HOD observations. Earlier recordings could not explain rejections for higher ranks. Show pre-HOD monitoring explicitly and log the first rejection for each ranked candidate on change. Keep ranking rules unchanged. Verify that the hover area, scrollbar, resizing and tooltip delay work on Windows and compare selection events against the dashboard.
+
+### Scanner coverage · 0.15.2 preview
+
+An empty watchlist split one run into three recordings, leaving gaps exactly when rejection evidence was needed. Keep a single recording open across idle periods, record filters and both sets of metrics, and show current thresholds in the tables. The eligibility rules are unchanged. Verify that a no-match interval followed by a fresh passing candidate uses one folder from start to stop.

@@ -1,4 +1,4 @@
-# Scanner · 0.15.1 preview
+# Scanner · 0.15.2 preview
 
 Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Use the private Firefox extension 0.4 for the separate High of Day Momentum table. Older 0.3 snapshots only populate Top Gainers.
 
@@ -14,6 +14,10 @@ The bridge uses Windows session-local shared memory. Other processes in the sess
 ## How selection works
 
 High of Day Momentum holds the latest 12 alerts. Resize or maximize Scanner to see more rows. Scroll with the right-hand scrollbar, or use the mouse wheel over the HOD header or rows. Hover over a filter label or input for help using the usual tooltip delay. The time is Eastern. Rank is captured when the extension observes the row, including names outside the top ten. A dash means the symbol was absent from the available ranking. Initial rows are labeled History. When a new row arrives more than five seconds behind the PC clock or more than two seconds ahead, it is marked late and ignored for priority. Keep Windows time synchronized.
+
+**HOD decision** describes an individual event. History means the row was present at initialization. Late means the time check failed. Expired means the priority window ended. A timely alert uses the latest Top Gainers values for selection. Those can differ from the values on the original HOD row. A priority alert still needs an available subscription slot and a valid strategy signal to trigger a simulated trade.
+
+**Selection** shows current monitoring eligibility and the first failed condition, including the threshold. For example, Daily RVOL 2.01 < 5 means the Daily Rate column was below the configured minimum. Five-minute relative volume is a different metric. Ranking, eligibility and simulated trade execution are separate.
 
 Top Gainers shows current metrics for the top ten. A candidate must currently pass all filters. The defaults are top five, price $2–20, float up to 10 million shares, daily RVOL at least 5 and gain from close at least 10%. Unknown float or daily RVOL fails. **News 0/1** defaults to 0. Set 1 to require a visible flame of any age. A flame alone does not establish a catalyst.
 
@@ -40,7 +44,9 @@ Shadow loads saved Automation settings at start and forces simulation on a local
 
 Compare HOD times and strategies against the browser, including historical rows. Start monitoring with both switches off and confirm no session folder appears. Change the ticket and confirm the scanner stays on its own feeds. Stop, enable both switches and start again. Watch for a qualifying HOD alert and confirm the selected feed moves to Monitoring. Close the dashboard to check stale handling.
 
-With Record on, **Open folder** opens the session under Recordings beside stonker.exe. Check session.txt for scanner=1 and symbols_at_us, market.tsv for feed data and scanner.tsv for selected metrics, HOD observation milliseconds, decisions and simulated fills. The selection event in scanner.tsv lists the ranks and the first filter each stock failed when the selection changes during recording. Do not count unfinished simulations as closed trades.
+With Record on, starting monitoring creates one folder even if all stocks fail the filters. **No matches** means the scanner is recording its observations but no ticker currently qualifies for market data. The same folder stays open across empty intervals. Stop and start again to create a separate folder.
+
+**Open folder** opens the session under Recordings beside stonker.exe. Check session.txt for scanner=1 and symbols_at_us, market.tsv for feed data and scanner.tsv for selected metrics, HOD observation milliseconds, decisions and simulated fills. In scanner.tsv, filters records settings, candidate records current top-N metrics, and hod compares each observed alert with its gainers row. Missing float or RVOL is encoded as -1. The selection event lists the ranks and the first filter each stock failed when the selection changes during recording. Do not count unfinished simulations as closed trades.
 
 ## Local protocol
 

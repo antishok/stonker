@@ -38,6 +38,23 @@ struct Filters {
         if (news && !r.news) return "No news flag";
         return "";
     }
+    // Supply the actual threshold rather than a bare column name.
+    std::string explain(const Row &r) const {
+        auto number=[](double x){
+            std::ostringstream out;
+            out.precision(9);
+            out<<x;
+            return out.str();
+        };
+        auto reason=reject(r);
+        if(reason=="Rank")return "Rank "+std::to_string(r.rank)+" > "+std::to_string(rank);
+        if(reason=="Price")return "Price $"+number(r.price)+(r.price<low?" < $"+number(low):" > $"+number(high));
+        if(reason=="Float")return "Float "+number(r.shares/1e6)+"M > "+number(shares/1e6)+"M";
+        if(reason=="RVOL")return "Daily RVOL "+number(r.relative)+" < "+number(relative);
+        if(reason=="Gain")return "Gain "+number(r.gain)+"% < "+number(gain)+"%";
+        return reason;
+    }
+
 };
 struct Frame {
     int64_t stamp=0;

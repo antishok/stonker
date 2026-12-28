@@ -272,7 +272,8 @@ class Recorder {
         }
         d.status = "Choose one to three distinct USD stock tickers.";
         auto names = validatedNames(symbols);
-        if (names.empty())
+        // A scanner session can be idle while still collecting ranking decisions.
+        if (names.empty() && !(tap && symbols.empty()))
             return;
         d.monitorOnly=!record;
         if(record)try {
@@ -314,7 +315,8 @@ class Recorder {
         if (!d.running || !e.ready())
             return;
         auto names = validatedNames(symbols);
-        if (names.empty())
+        // A scanner session can be idle while still collecting ranking decisions.
+        if (names.empty() && !(tap && symbols.empty()))
             return;
         string current;
         for (const auto &f : d.feeds)
