@@ -18,6 +18,36 @@ struct Status {
 };
 inline int64_t epochMs(){return BrokerClock::pcUs()/1000;}
 
+// US Eastern time, using the same US DST calendar as strategy sessions.
+// Determine the offset at the actual instant, including the two transition Sundays.
+inline int64_t nextStop(int64_t wall,int minute){
+    if(minute<0)return 0;
+    int64_t base=wall/86400000*86400;
+    for(int day=-1;day<=2;++day){
+        auto date=base+day*86400;
+        auto offset=[](int64_t d){return int(autom::opening(d+43200)-d-14400);};
+        int before=offset(date-86400),after=offset(date);
+        for(int shift:{before,after}){
+            int64_t t=date+minute*60+shift;
+            if(t*1000>wall && shift==(t<date+7200+before?before:after))return t*1000;
+        }
+    }
+    return 0;
+}
+inline string reservation(const Engine &e,const string &name){
+    if(e.automation.active && e.autoMarket().symbol==name)return "Automation";
+    if(e.armed && e.symbol==name)return "Main armed";
+    for(auto &p:e.portfolio)
+        if(p.second.stockUSD && !p.second.closed && p.second.symbol==name)return "Account position";
+    for(auto &r:e.rows)if(!r.done && r.symbol==name)return "Working order";
+    return {};
+}
+inline vector<string> reservations(const Engine &e,const Frame &f){
+    vector<string> blocked;
+    for(auto &r:f.rows)if(!reservation(e,r.symbol).empty())blocked.push_back(r.symbol);
+    return blocked;
+}
+
 // Separate simulation engine per contract. Borrow the recorder streams without
 // owning IB subscriptions. No order transport or account state is copied.
 struct Slot {
@@ -87,6 +117,7 @@ struct Monitor {
     uint64_t publishAt=0;
     bool owned=false,seenDashboard=false;
     uint64_t retryAt=0;
+    int64_t stopAt=0;
     string lastSelection;
     vector<string> previousAlerts;
     int64_t loggedFrame=0;
@@ -95,9 +126,10 @@ struct Monitor {
         loggedFrame=input.frame.stamp;
         const auto &rules=input.filters;
         auto describe=[&](const scanner::Row &r){
-            auto reason=rules.explain(r);
+            auto reason=reservation(source,r.symbol);
+            if(reason.empty())reason=rules.explain(r);
             return "rank="+to_string(r.rank)+" price="+fmt(r.price,6)+" float="+fmt(r.shares,0)+
-                " dailyRVOL="+fmt(r.relative,6)+" gain="+fmt(r.gain,6)+" news="+to_string(r.news)+
+                " volume="+fmt(r.volume,0)+" dailyRVOL="+fmt(r.relative,6)+" gain="+fmt(r.gain,6)+" news="+to_string(r.news)+
                 " hodMs="+to_string(r.alert)+" filter="+(reason.empty()?"pass":reason);
         };
         vector<string> current;
@@ -118,7 +150,7 @@ struct Monitor {
     }
     map<string,pair<double,uint64_t>> history;
     Monitor(Engine &e,recording::Recorder &r):source(e),rec(r){}
-    void start(const Update &u,autom::Config settings,string folder){
+    void start(const Update &u,autom::Config settings,string folder,int64_t wall=epochMs()){
         if(status.active || rec.d.busy || !source.ready() || !u.filters.valid())return;
         settings.v[autom::kmode]=0;
         if(u.shadow&&!settings.valid())return;
@@ -131,6 +163,7 @@ struct Monitor {
         loggedFrame=0;
         previousAlerts.clear();
         input=u;
+        stopAt=nextStop(wall,u.filters.stopMinute);
         cfg=settings;
         dir=std::move(folder);
         rec.tap=[this](const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now){
@@ -191,7 +224,14 @@ struct Monitor {
         status={false,false,why,{}};
         stonkerLog.add("Scanner "+why);
     }
+    bool checkStop(int64_t wall){
+        if(!status.active||!stopAt||wall<stopAt)return false;
+        rec.scannerEvent("-","stop","Scheduled stop ET");
+        stop("Scheduled stop ET",source.ready());
+        return true;
+    }
     bool cycle(uint64_t now,int64_t wall){
+        if(checkStop(wall))return true;
         if(!status.active)return false;
         if(retryAt){
             if(!source.ready()||rec.d.busy)return false;
@@ -204,21 +244,27 @@ struct Monitor {
         }
         bool online=input.frame.fresh(wall);
         bool refresh=now>=publishAt;
+        if(!refresh)for(auto &p:slots)if(!reservation(source,p.first).empty()){refresh=true;break;}
         if(refresh){
             vector<string> names;
             // Keep open simulations and their exits even when rank or browser changes.
-            for(auto &p:slots)if(p.second->bot.d.exposed)names.push_back(p.first);
+            for(auto &p:slots)if(p.second->bot.d.exposed && reservation(source,p.first).empty())names.push_back(p.first);
             status.pinned=names;
-            names=scanner::select(input.frame,input.filters,wall,std::move(names));
+            names=scanner::select(input.frame,input.filters,wall,std::move(names),reservations(source,input.frame));
             // Freeze the existing recorder on browser loss. Never admit new entries.
-            if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&
+            if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&reservation(source,f.symbol).empty()&&
                 find(names.begin(),names.end(),f.symbol)==names.end())names.push_back(f.symbol);
             publishAt=now+250;
             for(auto it=slots.begin();it!=slots.end();)
                 if(find(names.begin(),names.end(),it->first)==names.end()){
                     auto &s=*it->second;
                     if(s.attached)history[it->first]={s.bot.ledger.lost,s.bot.cooldownUntil};
-                    rec.scannerEvent(it->first,"removed","No longer selected");
+                    auto why=reservation(source,it->first);
+                    if(s.bot.d.exposed){
+                        rec.scannerEvent(it->first,"unfinished",why);
+                        stonkerLog.add("Scanner unfinished simulation "+it->first+" / "+why);
+                    }
+                    rec.scannerEvent(it->first,"removed",why.empty()?"No longer selected":why);
                     it=slots.erase(it);
                 }
                 else ++it;
@@ -236,6 +282,7 @@ struct Monitor {
                     if(!owned){stop("Recorder start failed");return true;}
                     const auto &f=input.filters;
                     rec.scannerEvent("-","filters","rank="+to_string(f.rank)+" maxFeeds="+to_string(f.maxFeeds)+" min="+fmt(f.low,6)+
+                        " minVolume="+fmt(f.minVolume,0)+" stopMinuteET="+to_string(f.stopMinute)+
                         " max="+fmt(f.high,6)+" float="+fmt(f.shares,0)+" dailyRVOL="+fmt(f.relative,6)+
                         " gain="+fmt(f.gain,6)+" news="+to_string(f.news)+" hodSec="+to_string(f.window)+
                         " shadow="+to_string(input.shadow));
@@ -249,7 +296,8 @@ struct Monitor {
             if(owned && input.record){
                 string summary=online?"":"stale";
                 if(online)for(const auto &r:input.frame.rows){
-                    string why=input.filters.reject(r);
+                    string why=reservation(source,r.symbol);
+                    if(why.empty())why=input.filters.reject(r);
                     if(find(status.pinned.begin(),status.pinned.end(),r.symbol)!=status.pinned.end())
                         why="position";
                     else if(why.empty())
@@ -268,7 +316,7 @@ struct Monitor {
                 auto &bot=s.bot;
                 string summary=online?"unranked":"stale";
                 if(online)for(auto &r:input.frame.rows)if(r.symbol==f.symbol){
-                    summary="rank="+to_string(r.rank)+" float="+fmt(r.shares,0)+" rvol="+fmt(r.relative)+
+                    summary="volume="+fmt(r.volume,0)+" rank="+to_string(r.rank)+" float="+fmt(r.shares,0)+" rvol="+fmt(r.relative)+
                         " gain="+fmt(r.gain)+" news="+to_string(r.news)+" hodMs="+to_string(r.alert);
                 }
                 if(summary!=s.lastSummary){

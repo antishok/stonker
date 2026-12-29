@@ -3,9 +3,9 @@
 
 namespace scanui {
 struct Layout {
-    static constexpr int minWidth=836, minHeight=684;
+    static constexpr int minWidth=980, minHeight=684;
     int w,h;
-    int inputStep() const {return (w-28)/9;}
+    int inputStep() const {return (w-28)/11;}
     int buttonStep() const {return (w-30)/5;}
     int buttonY() const {return h-51;}
     int statusY() const {return h-192;}
@@ -18,7 +18,7 @@ struct Layout {
     int fieldAt(int x,int y) const {
         if(x<20 || y<45 || y>=101)return -1;
         int i=(x-20)/inputStep();
-        return i<9 && (x-20)%inputStep()<inputStep()-8?i:-1;
+        return i<11 && (x-20)%inputStep()<inputStep()-8?i:-1;
     }
     int column(int original) const {return 20+(original-20)*(w-36)/904;}
 };
@@ -31,6 +31,8 @@ inline constexpr const char *tips[]={
     "Minimum percentage gain from the previous close. Enter 10 for a gain of at least 10%.",
     "Seconds after a fresh High of Day alert when the symbol has priority and Shadow may enter. A new alert restarts the timer. Zero removes the entry gate and keeps 60 seconds of priority.",
     "Enter 1 to require a news flame of any color, or 0 to allow stocks with or without news.",
-    "Maximum tickers to monitor at once, from 1 to 10. Top N controls which ranks qualify. IBKR must also have enough tick-by-tick subscriptions available."
+    "Maximum tickers to monitor at once, from 1 to 10. Top N controls which ranks qualify. IBKR must also have enough tick-by-tick subscriptions available.",
+    "Minimum cumulative shares traded today in millions, from Top Gainers. Enter 15 for 15 million. Zero disables this filter.",
+    "Optional next stop in US Eastern time (24-hour H:MM or HH:MM). Blank runs until stopped. Stops Scanner and ends unfinished simulations. Independent Automation continues."
 };
 }

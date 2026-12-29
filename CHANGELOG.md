@@ -1,5 +1,11 @@
 # Changelog
 
+## Changes in 0.15.5 (scanner branch preview)
+
+- Give standalone Automation, armed main tickets, working orders and held stocks priority over Scanner. Show the reason for exclusion.
+- Add Min Vol M, Top Gainers volume, and volume logging with Firefox extension 0.4.4. Older snapshots remain usable with the filter disabled.
+- Add optional Stop ET for a one-time Eastern-time cutoff, including unattended and reconnecting sessions.
+
 ## Changes in 0.15.4 (scanner branch preview)
 
 - Allow Start monitoring with IBKR ready while the dashboard is offline. Pick up qualifying stocks as fresh data arrives.

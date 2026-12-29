@@ -1,6 +1,6 @@
-# Scanner · 0.15.4 preview
+# Scanner · 0.15.5 preview
 
-Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Use the private Firefox extension 0.4 for the separate High of Day Momentum table. Older 0.3 snapshots only populate Top Gainers.
+Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Update stonker first, then use private Firefox extension 0.4.4 for share volume. The existing native bridge works unchanged. Older 0.3 snapshots only populate Top Gainers.
 
 ## Connect
 
@@ -25,6 +25,12 @@ Open simulated positions keep their slots. For remaining slots, the newest timel
 
 **HOD sec** sets priority and Shadow entry eligibility for 60 seconds by default. A new alert refreshes the window. The original observation time survives subscription setup. Starting monitoring within that window can use the remaining time. History never activates it. Set 0 to remove the Shadow entry gate while retaining 60 seconds of selection priority.
 
+### Volume and ticker priority
+
+**Min Vol M** uses the cumulative share volume displayed in Top Gainers. For example, 15 requires at least 15 million shares traded so far today. Fractional millions are supported. The default 0 disables the filter. Volume can be rounded by the dashboard. A positive threshold rejects missing values, including older extension messages. **Vol M** displays the value used. Daily RVOL remains a separate test.
+
+Active standalone Automation, an armed main ticket, a working order or a nonzero US stock position reserves the ticker. A disarmed preview alone does not. Scanner releases that feed and can admit the next qualifying stock. Any open scanner simulation for a reserved symbol ends unfinished with no invented fill. Normal selection resumes after the reservation clears. This does not reserve an extra broker subscription for another ticker.
+
 ## Monitor, record and simulate
 
 Choose **Record** and **Shadow** independently before pressing **Start monitoring**. Both are initially off. Stop to change the filters or switches. The choices save on start.
@@ -43,6 +49,8 @@ IBKR limits simultaneous tick-by-tick subscriptions. A 100-line allowance suppor
 The manual recorder retains its three-symbol limit. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Choosing Disconnect ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
 
 Shadow loads saved Automation settings at start and forces simulation on a local engine for each symbol. It requires live quotes, fresh trades, broker time and warm history. Scanner has no order transport. Manual orders and separately started Automation retain their own execution settings. Each ticker has its own loss budget and cooldown. Net is realized P&L minus fees since that slot opened. Re-entry starts fresh indicators and display statistics.
+
+**Stop ET** is blank by default. Enter a 24-hour Eastern time such as 9:30 or 09:30. The next occurrence after Start is used, including tomorrow if that time has passed. The PC clock determines the cutoff using US daylight saving rules. This is a one-time stop. It applies while the dashboard is offline or broker retries are pending. It closes the scanner recording and ends scanner simulations just like Stop. It leaves standalone Automation, broker positions and orders alone.
 
 ## Starting before the dashboard comes online
 

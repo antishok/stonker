@@ -17,6 +17,28 @@ int main(){
     assert(richer.hasAlerts && richer.alerts.size()==1 && richer.alerts[0].rank==14);
     assert(richer.alerts[0].strategy=="HOD" && !richer.alerts[0].kind);
     assert(scanner::parse(s2+"F",wall).rows.empty());
+    auto s3="S3 "+to_string(wall)+" 1 AA 2 1000000 5 50 1 0 15000000 1 AA 2 1000000 5 50 1 1 31000 0 "+to_string(wall)+" 484F44 12345678";
+    auto vol=scanner::parse(s3,wall);
+    assert(vol.hasVolume && vol.rows.size()==1 && vol.alerts.size()==1);
+    assert(vol.alerts.front().volume==12345678 && vol.rows.front().volume==15000000);
+    assert(scanner::parse(s3+" extra",wall).rows.empty());
+    scanner::Filters limit;
+    limit.minVolume=15000000;
+    assert(limit.reject(vol.rows.front()).empty());
+    assert(limit.reject(richer.rows.front())=="Volume unknown");
+    vol.rows[0].volume--;
+    assert(limit.reject(vol.rows[0])=="Volume");
+    assert(scanner::Filters::parseStop("")==-1);
+    assert(scanner::Filters::parseStop("9:30")==570);
+    assert(scanner::Filters::parseStop("09:30")==570);
+    for(auto bad:{"9","9:3","24:00","12:60","-1:30","1: 2","a:bb","1:0x"})
+        assert(scanner::Filters::parseStop(bad)==-2);
+    // 09:30 ET is 14:30 UTC in winter and 13:30 UTC during daylight saving.
+    assert(scanner::nextStop(wall,-1)==0);
+    assert(scanner::nextStop(wall,570)==wall+1800000);
+    assert(scanner::nextStop(wall+1800000,570)==wall+1800000+86400000);
+    assert(scanner::nextStop(wall+180LL*86400000-3600000,570)==wall+180LL*86400000-1800000);
+    assert(scanner::nextStop(1772942400000LL,570)==1772976600000LL);
     scanner::Filters filter;
     auto fifth=frame;
     for(int j=0;j<4;++j)fifth.rows[j].shares=11000000;
@@ -252,6 +274,49 @@ int main(){
         }
         assert(!rec.d.busy && !rec.d.wantsFlash());
     }
+    // A disarmed preview does not reserve a symbol. Ownership overrides HOD
+    // and even stale dashboard snapshots, and releases the slot immediately.
+    u.record=false;
+    u.frame=frame;
+    u.filters=scanner::Filters{};
+    u.filters.maxFeeds=3;
+    u.filters.stopMinute=570;
+    e.symbol="AA";
+    mon.start(u,cfg,root.string(),wall);
+    mon.cycle(2000000,wall);
+    assert(mon.slots.count("AA"));
+    e.armed=true;
+    mon.cycle(2000001,wall+1);
+    assert(!mon.slots.count("AA") && mon.slots.count("DD"));
+    e.armed=false;
+    e.automation.active=true;
+    e.pinned.con=444;
+    e.pinned.symbol="BB";
+    mon.cycle(2000002,wall+2);
+    assert(!mon.slots.count("BB") && mon.slots.count("AA"));
+    e.automation.active=false;
+    e.pinned=Market{};
+    ::Row pending;
+    pending.symbol="AA";
+    e.rows.push_back(pending);
+    mon.cycle(2000003,wall+3);
+    assert(!mon.slots.count("AA"));
+    e.rows.back().done=true;
+    auto &held=e.portfolio[999];
+    held.symbol="CC"; held.stockUSD=true; held.closed=false;
+    mon.input.frame={};
+    mon.cycle(2000004,wall+4);
+    assert(!mon.slots.count("CC"));
+    held.closed=true;
+    mon.input.frame=frame;
+    mon.cycle(2001000,wall+1000);
+    assert(mon.slots.count("CC"));
+    mon.cycle(3800000,wall+1800000);
+    assert(!mon.status.active && !rec.d.running && !e.armed);
+    mon.start(u,cfg,root.string(),wall);
+    mon.interrupted(2000000);
+    mon.cycle(3800000,wall+1800000);
+    assert(!mon.retryAt && !mon.status.active);
     recording::Display manual;
     manual.alarm=true;
     assert(manual.wantsFlash());

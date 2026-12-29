@@ -546,6 +546,7 @@ template <class Platform> class Trader {
                 if (autoRec.update()) dirty = true;
                 if (recorder.update(io.now()))
                     dirty = true;
+                if(monitor.status.active && monitor.checkStop(scanner::epochMs()))dirty=true;
                 if(monitor.retryAt && !io.active() && !channel.quitting && io.now()>=monitor.retryAt){
                     ++session;
                     monitor.status.message="Reconnecting to IBKR / waiting for sync";

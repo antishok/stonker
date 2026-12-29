@@ -175,3 +175,7 @@ With four qualifying symbols and three slots, a fresh HOD observation temporaril
 ### Unattended scanner sessions · 0.15.4 preview
 
 Offline dashboard rows blocked starting a morning capture in advance. Allow an empty recording while connected to the broker. Recover interrupted standalone Scanner runs on the original connection and make gaps visible by splitting recording folders. Synthetic tests cover delayed dashboard data, loss and cooldown preservation, a refused retry followed by sync, Stop and manual disconnect. Verify an overnight transition with Firefox and a logged-in paper session, checking fresh subscriptions and timestamps across all segments.
+
+### Scanner selection and cutoff · 0.15.5 preview
+
+Two intervals of duplicate simulated coverage showed that manual and standalone ticker ownership need priority. Release those symbols immediately and record incomplete simulations. Add cumulative share-volume filtering alongside relative volume to distinguish thin feeds from active moves. A scheduled Eastern stop bounds overnight recording without requiring an operator at the open. Synthetic tests cover selection, transfer, missing volume and clock transitions. Check the displayed volume against the dashboard and verify recording completion at the next scheduled cutoff. Earlier scanner snapshots lack cumulative volume for a retrospective threshold comparison.
