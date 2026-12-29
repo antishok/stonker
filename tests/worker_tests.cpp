@@ -14,12 +14,14 @@ struct Simulation {
     atomic<int> stage{-2}, sent{0}, cancels{0}, ticks{0};
     int failedKey = 0, keyError = 1409;
     atomic<bool> testPress{false};
+    atomic<int> opens{0};
+    atomic<bool> refuse{false};
     bool online = false, bound = false, failBind = false;
     vector<string> orders;
     uint64_t now() { return clock; }
     void wait(int) {
         this_thread::sleep_for(1ms);
-        clock += 20;
+        clock += stage == 9 && !online ? 100 : 20;
         armedClock = clock;
     }
     void unbind() { bound = false; }
@@ -35,6 +37,8 @@ struct Simulation {
     }
     void open(bool live, int port, string acct) {
         assert(!live && port == 4002 && acct == "DU123");
+        ++opens;
+        if(refuse.exchange(false))throw runtime_error("Connection refused");
         online = true;
         started = now();
         e.transmit = [this](string bytes) {
@@ -359,6 +363,37 @@ int main() {
     await([](const Engine &e) {
         return !e.armed && e.notice.find("Windows refused CTRL+F1 (1409)") == 0;
     });
+    // Start before the dashboard connects. Drop IBKR, refuse one attempt, then sync.
+    Command startScan(Op::ScanStart);
+    startScan.session=view->session;
+    startScan.scan.record=false;
+    startScan.scan.shadow=true;
+    assert(ch.push(startScan));
+    await([&](const Engine &){return view->scan.active && view->recordingInfo.running;});
+    assert(view->scan.message.find("Waiting for dashboard")!=string::npos);
+    int before=sim.opens;
+    sim.refuse=true;
+    sim.stage=8;
+    await([&](const Engine &){return !view->connected && view->scan.active;});
+    await([&](const Engine &e){return e.ready() && view->scan.active && view->recordingInfo.running;});
+    assert(sim.opens==before+2 && !view->state.armed && view->scan.shadow);
+    assert(view->session!=startScan.session);
+    sim.stage=8;
+    await([&](const Engine &){return !view->connected && view->scan.active;});
+    Command stopScan(Op::ScanStop);
+    stopScan.session=startScan.session; // Stop can race a transport reset
+    assert(ch.push(stopScan));
+    await([&](const Engine &){return !view->scan.active;});
+    open.session=view->session;
+    assert(ch.push(open));
+    await([](const Engine &e){return e.ready();});
+    startScan.session=view->session;
+    assert(ch.push(startScan));
+    await([&](const Engine &){return view->scan.active;});
+    Command disconnect(Op::Close);
+    disconnect.session=view->session;
+    assert(ch.push(disconnect));
+    await([&](const Engine &){return !view->connected && !view->scan.active;});
     ch.quitting = true;
     trader.join();
     assert(!sim.online && !sim.bound && sim.sent == 4 && sim.cancels == 2);

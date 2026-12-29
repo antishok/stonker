@@ -171,3 +171,7 @@ An empty watchlist split one run into three recordings, leaving gaps exactly whe
 ### Scanner capacity · 0.15.3 preview
 
 With four qualifying symbols and three slots, a fresh HOD observation temporarily displaced a higher-ranked symbol. Expiry reversed the swap even though all four still qualified. Separate capacity from rank eligibility and default to five feeds. Synthetic sessions cover five and ten slots. Verify broker capacity and background warning behavior on Windows before increasing concurrency further.
+
+### Unattended scanner sessions · 0.15.4 preview
+
+Offline dashboard rows blocked starting a morning capture in advance. Allow an empty recording while connected to the broker. Recover interrupted standalone Scanner runs on the original connection and make gaps visible by splitting recording folders. Synthetic tests cover delayed dashboard data, loss and cooldown preservation, a refused retry followed by sync, Stop and manual disconnect. Verify an overnight transition with Firefox and a logged-in paper session, checking fresh subscriptions and timestamps across all segments.

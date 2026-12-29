@@ -1,4 +1,4 @@
-# Scanner · 0.15.3 preview
+# Scanner · 0.15.4 preview
 
 Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Use the private Firefox extension 0.4 for the separate High of Day Momentum table. Older 0.3 snapshots only populate Top Gainers.
 
@@ -40,9 +40,17 @@ Choose **Record** and **Shadow** independently before pressing **Start monitorin
 
 IBKR limits simultaneous tick-by-tick subscriptions. A 100-line allowance supports five such streams across clients. Leave room for any other symbols using them. Scanner feed warnings stay visible in the app without flashing the main taskbar icon.
 
-The manual recorder retains its three-symbol limit. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Disconnecting IBKR ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
+The manual recorder retains its three-symbol limit. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Choosing Disconnect ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
 
 Shadow loads saved Automation settings at start and forces simulation on a local engine for each symbol. It requires live quotes, fresh trades, broker time and warm history. Scanner has no order transport. Manual orders and separately started Automation retain their own execution settings. Each ticker has its own loss budget and cooldown. Net is realized P&L minus fees since that slot opened. Re-entry starts fresh indicators and display statistics.
+
+## Starting before the dashboard comes online
+
+Connect stonker to TWS or Gateway, set **Record** and **Shadow**, then click **Start monitoring**. With Record on, the folder opens immediately. **Waiting for dashboard / monitoring active** means the scanner is running with no fresh rows yet. Keep the PC awake and leave Firefox and the dashboard open. Selection begins when fresh scanner data arrives. A Firefox bridge connection alone is insufficient.
+
+If the broker connection drops unexpectedly while Scanner runs on its own, stonker closes the old segment and retries the same API port, mode and account every 30 seconds. TWS or Gateway must be running and logged in. A login prompt can require user action. Once broker sync completes, Record starts another folder. Keep all segments for analysis. Missing intervals are not backfilled.
+
+Shadow carries forward per-symbol losses and cooldowns. Open simulations at disconnect are unfinished. New subscriptions warm up again. Scanner recovery does not re-arm the ticket or restart separate Automation. Active standalone Automation at disconnect or a mismatched account prevents scanner recovery. **Stop**, manual **Disconnect** or quitting ends the run and cancels future retries.
 
 ## Verify
 

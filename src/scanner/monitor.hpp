@@ -85,7 +85,8 @@ struct Monitor {
     string dir;
     map<string,unique_ptr<Slot>> slots;
     uint64_t publishAt=0;
-    bool owned=false;
+    bool owned=false,seenDashboard=false;
+    uint64_t retryAt=0;
     string lastSelection;
     vector<string> previousAlerts;
     int64_t loggedFrame=0;
@@ -121,7 +122,9 @@ struct Monitor {
         if(status.active || rec.d.busy || !source.ready() || !u.filters.valid())return;
         settings.v[autom::kmode]=0;
         if(u.shadow&&!settings.valid())return;
-        status={true,u.shadow,"Waiting for scanner",{}};
+        status={true,u.shadow,"Waiting for dashboard",{}};
+        seenDashboard=false;
+        retryAt=0;
         status.recording=u.record;
         publishAt=0;
         history.clear();
@@ -150,8 +153,35 @@ struct Monitor {
         };
         stonkerLog.add(string("Scanner monitoring")+(u.record?" + recording":"")+(u.shadow?" + Shadow":""));
     }
+    // Preserve filters, tap, loss limits and cooldowns across a transport gap.
+    // A new subscription must warm up from scratch. Never carry simulated fills over a gap.
+    void interrupted(uint64_t now){
+        if(!status.active)return;
+        retryAt=now+30000;
+        status.message="IBKR disconnected / retrying every 30s";
+        status.lines.clear();
+        status.pinned.clear();
+        for(auto &pair:slots){
+            auto &s=*pair.second;
+            if(s.attached)history[pair.first]={s.bot.ledger.lost,s.bot.cooldownUntil};
+            if(s.bot.d.exposed){
+                rec.scannerEvent(pair.first,"unfinished","IBKR disconnected");
+                stonkerLog.add("Scanner unfinished simulation "+pair.first);
+            }
+        }
+        slots.clear();
+        owned=false;
+        input.frame={};
+        loggedFrame=0;
+        previousAlerts.clear();
+        seenDashboard=false;
+        publishAt=0;
+        rec.stop("disconnect",false);
+        stonkerLog.add("Scanner paused / retrying IBKR");
+    }
     void stop(string why,bool connected=true){
         if(!status.active)return;
+        retryAt=0;
         rec.tap={};
         if(owned)rec.stop(connected?"manual":why,connected);
         for(auto &p:slots)if(p.second->bot.d.exposed)
@@ -163,6 +193,11 @@ struct Monitor {
     }
     bool cycle(uint64_t now,int64_t wall){
         if(!status.active)return false;
+        if(retryAt){
+            if(!source.ready()||rec.d.busy)return false;
+            retryAt=0;
+            stonkerLog.add("Scanner resumed after broker sync");
+        }
         if(!source.ready() || (owned&&!rec.d.running)){
             stop("Scanner stopped. Check connection or recorder.",source.ready());
             return true;
@@ -206,7 +241,8 @@ struct Monitor {
                         " shadow="+to_string(input.shadow));
                 }
             }
-            status.message=!online?"Scanner stale / entries paused":
+            if(online)seenDashboard=true;
+            status.message=!online?(seenDashboard?"Scanner stale / entries paused":"Waiting for dashboard / monitoring active"):
                 names.empty()?"No matches / see Selection":"Monitoring "+to_string(names.size())+" of "+to_string(input.filters.maxFeeds);
             if(owned)status.message+=input.record?"   /   Recording "+rec.d.folder:"   /   Record off";
             // Record changes to the whole ranking, including names that failed a filter.

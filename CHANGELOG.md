@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.15.4 (scanner branch preview)
+
+- Allow Start monitoring with IBKR ready while the dashboard is offline. Pick up qualifying stocks as fresh data arrives.
+- Retry interrupted scanner connections every 30 seconds on the original account and port. Save separate recording segments and preserve Shadow loss totals and cooldowns. Stop and manual disconnect cancel retries.
+
 ## Changes in 0.15.3 (scanner branch preview)
 
 - Set Scanner **Max feeds** independently of Top N. Monitor, record and simulate 1–10 symbols at once, default 5. Keep manual recording at three.

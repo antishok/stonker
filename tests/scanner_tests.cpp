@@ -192,6 +192,40 @@ int main(){
     idle.close();
     std::filesystem::remove_all(root);
     assert(count(sent.begin(),sent.end(),3)==0);
+    // No dashboard overnight. Recover the same watch through the first fresh frame,
+    // then roll the folder and discard stale subscriptions after a broker gap.
+    u.frame={};
+    mon.start(u,cfg,root.string());
+    mon.cycle(64000,wall);
+    assert(rec.d.running && rec.d.feeds.empty() && mon.status.active);
+    string first=rec.d.folder;
+    mon.input.frame=frame;
+    mon.cycle(64300,wall);
+    assert(rec.d.folder==first && rec.d.feeds.size()==3);
+    auto &slot=*mon.slots.at("AA");
+    slot.attached=true;
+    slot.bot.ledger.lost=17;
+    slot.bot.cooldownUntil=98765;
+    mon.interrupted(65000);
+    assert(!rec.d.running && mon.retryAt==95000 && mon.slots.empty());
+    assert(mon.history.at("AA").first==17 && mon.history.at("AA").second==98765);
+    for(int i=0;i<2000&&rec.d.busy;++i){
+        rec.update(65000);
+        this_thread::sleep_for(chrono::milliseconds(1));
+    }
+    mon.cycle(96000,wall+32000);
+    assert(rec.d.running && rec.d.folder!=first && rec.d.feeds.empty());
+    mon.input.frame=frame;
+    mon.input.frame.stamp=wall+32500;
+    mon.cycle(96500,wall+32500);
+    assert(rec.d.feeds.size()==3 && !mon.retryAt);
+    mon.stop("manual");
+    for(int i=0;i<2000&&rec.d.busy;++i){
+        rec.update(97000);
+        this_thread::sleep_for(chrono::milliseconds(1));
+    }
+    assert(!rec.d.busy);
+    std::filesystem::remove_all(root);
     // Exercise the complete scanner subscription path at both capacities.
     for(int limit:{5,10}){
         u.filters.rank=10;

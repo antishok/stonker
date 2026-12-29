@@ -138,6 +138,9 @@ template <class Platform> class Trader {
     hist::Download download;
     recording::Recorder recorder;
     scanner::Monitor monitor{state,recorder};
+    int brokerPort=0;
+    bool scannerLive=false;
+    string scannerAccount;
     recording::AutoCapture autoRec{bot};
     uint64_t session = 0, lastSend = 0, lastPaint = 0, armedAt = 0;
     Command ticket;
@@ -281,7 +284,7 @@ template <class Platform> class Trader {
     }
     void command(Command c) {
         // Settings belong to the process, including across a failed startup connection.
-        if (c.op != Op::Bindings && c.session != session)
+        if (c.op != Op::Bindings && c.op != Op::ScanStop && c.session != session)
             return;
         if (bot.d.active && c.op == Op::Close) {
             state.notice = "Stop automation or take over first.";
@@ -295,7 +298,11 @@ template <class Platform> class Trader {
             download.cancel();
             break;
         case Op::ScanStart:
-            monitor.start(c.scan,c.config,c.directory);
+            if(!monitor.status.active){
+                scannerAccount=state.account;
+                scannerLive=state.live;
+                monitor.start(c.scan,c.config,c.directory);
+            }
             break;
         case Op::ScanUpdate:
             if(monitor.status.active)monitor.input.frame=std::move(c.scan.frame);
@@ -377,6 +384,13 @@ template <class Platform> class Trader {
         case Op::Open:
             if (!io.active()) {
                 ++session;
+                if(monitor.retryAt){
+                    if(c.live!=scannerLive || (!c.account.empty() && c.account!=scannerAccount) ||
+                       c.port!=brokerPort)
+                        monitor.stop("Scanner stopped / connection changed",false);
+                    else c.account=scannerAccount;
+                }
+                brokerPort=c.port;
                 io.open(c.live, c.port, c.account);
             }
             break;
@@ -532,6 +546,12 @@ template <class Platform> class Trader {
                 if (autoRec.update()) dirty = true;
                 if (recorder.update(io.now()))
                     dirty = true;
+                if(monitor.retryAt && !io.active() && !channel.quitting && io.now()>=monitor.retryAt){
+                    ++session;
+                    monitor.status.message="Reconnecting to IBKR / waiting for sync";
+                    io.open(scannerLive,brokerPort,scannerAccount);
+                    dirty=true;
+                }
                 if(monitor.status.active&&monitor.cycle(io.now(),scanner::epochMs()))dirty=true;
                 state.checkConfirmation(io.now());
                 if (!channel.quitting.load() && state.retryStream(io.now())) {
@@ -553,7 +573,13 @@ template <class Platform> class Trader {
                 string name = state.autoMarket().symbol;
                 download.cancel("Disconnected. Download incomplete.");
                 autoRec.stop("disconnect");
-                monitor.stop("Disconnected",false);
+                // Only an active scanner can request a reconnect. Never restart standalone
+                // automation, change accounts, or retry an explicit Close.
+                if(monitor.status.active && !bot.d.active && !exposed && brokerPort>0 &&
+                   !scannerAccount.empty() && reason.find("Account mismatch")==string::npos)
+                    monitor.interrupted(io.now());
+                else
+                    monitor.stop("Disconnected",false);
                 recorder.stop("disconnect", false);
                 io.stop(ex.what());
                 channel.automating = false;

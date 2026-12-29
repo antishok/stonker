@@ -33,7 +33,7 @@ string StonkerWindow::scanHelp(POINT pt){
             "Simulate the saved Automation strategy for each monitored stock. Scanner never sends broker orders.",
             "End Scanner monitoring, recording and any unfinished simulations.",
             "Open the recording folder for this session.",
-            "Monitor qualifying stocks up to Max feeds. Set Record and Shadow before starting. Closing this window leaves monitoring active."
+            "Monitor qualifying stocks up to Max feeds. Set Record and Shadow before starting. You can start before the dashboard is online. Monitoring continues with this window closed. Stop cancels automatic broker retries."
         };
         int button=(pt.x-20)/layout.buttonStep();
         if(button<5)return help[button];
@@ -136,7 +136,7 @@ void StonkerWindow::scanAction(int id){
     if(id!=413 || !e.ready() || view.recordingInfo.busy)return;
     Command c(Op::ScanStart);
     c.scan.filters=scanRules(scanWin);
-    if(!c.scan.filters.valid()||!scanFrame.fresh(scanner::epochMs()))return;
+    if(!c.scan.filters.valid())return;
     for(int i=0;i<9;++i)saveIni(string("scanner.")+scanKeys[i],scanValue(scanWin,i));
     c.scan.frame=scanFrame;
     c.scan.record=scanRecord;
@@ -175,7 +175,7 @@ void StonkerWindow::pollScan(){
     }
     if(!IsWindowVisible(scanWin))return;
     for(int i=0;i<9;++i)EnableWindow(GetDlgItem(scanWin,400+i),!status.active);
-    bool ready=!status.active&&!view.recordingInfo.busy&&e.ready()&&scanFrame.fresh(wall)&&scanRules(scanWin).valid();
+    bool ready=!status.active&&!view.recordingInfo.busy&&e.ready()&&scanRules(scanWin).valid();
     auto toggle=[&](int id,string title,bool on){
         HWND h=GetDlgItem(scanWin,id);
         title+=on?"   ON":"   OFF";
