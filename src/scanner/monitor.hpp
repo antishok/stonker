@@ -36,10 +36,8 @@ inline int64_t nextStop(int64_t wall,int minute){
 }
 inline string reservation(const Engine &e,const string &name){
     if(e.automation.active && e.autoMarket().symbol==name)return "Automation";
-    if(e.armed && e.symbol==name)return "Main armed";
     for(auto &p:e.portfolio)
         if(p.second.stockUSD && !p.second.closed && p.second.symbol==name)return "Account position";
-    for(auto &r:e.rows)if(!r.done && r.symbol==name)return "Working order";
     return {};
 }
 inline vector<string> reservations(const Engine &e,const Frame &f){

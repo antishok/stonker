@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.15.6 (scanner branch preview)
+
+- Keep monitoring an armed main ticker and unfilled orders. Reserve stocks only for open positions and active standalone Automation.
+- Move Min Vol M beside Min RVOL. Give the former help line to HOD rows and show input errors in the existing status area.
+
 ## Changes in 0.15.5 (scanner branch preview)
 
 - Give standalone Automation, armed main tickets, working orders and held stocks priority over Scanner. Show the reason for exclusion.

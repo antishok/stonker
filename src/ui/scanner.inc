@@ -10,7 +10,7 @@ string StonkerWindow::scanHelp(POINT pt){
     const auto layout=scannerLayout(scanWin);
     int i=layout.fieldAt(pt.x,pt.y);
     if(i>=0)return scanui::tips[i];
-    if(pt.y>=152 && pt.y<174){
+    if(pt.y>=layout.hodHeader && pt.y<layout.hodRows){
         if(pt.x>=layout.column(568))return "Each HOD row is an event. History was already visible when connected. Late means the timestamp missed the freshness check. Expired means the priority window ended. The current Top Gainers values decide eligibility.";
         if(pt.x>=layout.column(215) && pt.x<layout.column(286))return "Gainers position when this HOD row was first seen. A dash means it was absent from the ranking.";
         if(pt.x>=layout.column(370) && pt.x<layout.column(464))return "Daily relative volume from the HOD row. It can differ from the current value in Top Gainers.";
@@ -61,11 +61,11 @@ void StonkerWindow::resizeScan(){
                    step-(input?12:10),input?28:36,TRUE);
     }
     int width=GetSystemMetrics(SM_CXVSCROLL);
-    MoveWindow(scanBar,layout.w-16-width,174,width,layout.bottom()-174,TRUE);
+    MoveWindow(scanBar,layout.w-16-width,layout.hodRows,width,layout.bottom()-layout.hodRows,TRUE);
     scrollScan(scanScroll);
 }
-static const char *scanKeys[]={"rank","min","max","floatM","rvol","gain","hodSec","news","maxFeeds","minVolM","stopET"};
-static const char *scanDefaults[]={"5","2","20","10","5","10","60","0","5","0",""};
+static const char *scanKeys[]={"rank","min","max","floatM","rvol","minVolM","gain","hodSec","news","maxFeeds","stopET"};
+static const char *scanDefaults[]={"5","2","20","10","5","0","10","60","0","5",""};
 static string scanValue(HWND h,int i){
     char b[40]{};
     GetDlgItemTextA(h,400+i,b,sizeof b);
@@ -80,13 +80,13 @@ static scanner::Filters scanRules(HWND h){
         char *end=nullptr;
         v[i]=strtod(s.c_str(),&end);
         if(s.empty()||*end||!isfinite(v[i])||v[i]<0||v[i]>1e8||
-           ((i==0||(i>=6&&i<=8))&&v[i]!=floor(v[i])))return f;
+           ((i==0||i>=7)&&v[i]!=floor(v[i])))return f;
     }
-    if(v[7]>1)return f;
-    f.minVolume=v[9]*1e6;
+    if(v[8]>1)return f;
+    f.minVolume=v[5]*1e6;
     f.stopMinute=scanner::Filters::parseStop(scanValue(h,10));
     f.rank=int(v[0]); f.low=v[1]; f.high=v[2]; f.shares=v[3]*1e6;
-    f.relative=v[4]; f.gain=v[5]; f.window=int(v[6]); f.hod=f.window>0; f.news=v[7]>0; f.maxFeeds=int(v[8]);
+    f.relative=v[4]; f.gain=v[6]; f.window=int(v[7]); f.hod=f.window>0; f.news=v[8]>0; f.maxFeeds=int(v[9]);
     return f;
 }
 void StonkerWindow::showScan(){
@@ -212,13 +212,9 @@ void StonkerWindow::paintScan(){
     label(220,10,411,34,online?"Firefox connected":"Waiting for dashboard",online?mint:gold,1);
     string mode=st.active?string("Monitoring")+(st.recording?" + Record":"")+(st.shadow?" + Shadow":""):"Preview";
     label(488,10,width-508,34,mode,mint,1,DT_RIGHT);
-    const char *names[]={"Top N","Min $","Max $","Float M","Min RVOL","Gain %","HOD sec","News 0/1","Max feeds","Min Vol M","Stop ET"};
+    const char *names[]={"Top N","Min $","Max $","Float M","Min RVOL","Min Vol M","Gain %","HOD sec","News 0/1","Max feeds","Stop ET"};
     for(int i=0;i<11;++i)label(20+layout.inputStep()*i,45,layout.inputStep()-6,26,names[i],muted,0);
     bool missingVolumeFeed=online && !scanFrame.hasVolume && rules.minVolume>0;
-    label(20,102,width-40,22,!rules.valid()?"Check inputs. Stop ET accepts 9:30 or 09:30, or leave blank.":
-          missingVolumeFeed?"Volume unavailable. Update Firefox extension to 0.4.4 or set Min Vol M to 0.":
-          "Min Vol M uses shares traded today. Stop ET runs until the next specified Eastern time. Leave blank for no cutoff.",
-          rules.valid()&&!missingVolumeFeed?muted:gold,0);
     auto selected=scanner::select(scanFrame,rules,now,st.pinned,scanner::reservations(e,scanFrame));
     auto chosen=[&](const string &name){
         return find(selected.begin(),selected.end(),name)!=selected.end();
@@ -232,16 +228,16 @@ void StonkerWindow::paintScan(){
         for(int j=0;j<n;++j)
             label(layout.column(x[j]),y,layout.column(x[j+1])-layout.column(x[j])-4,heading?22:rh,values[j],heading?muted:j==n-1?accent:white,heading?0:1);
     };
-    label(20,126,365,26,"High of Day Momentum",mint,2);
+    label(20,layout.hodTitle,365,26,"High of Day Momentum",mint,2);
     const auto &alerts=scanFrame.alerts;
     int total=int(alerts.size());
 
     string detail=!online?"Waiting for dashboard":!scanFrame.hasAlerts?"Update Firefox extension to 0.4":
         !total?"Waiting for alerts":to_string(scanScroll+1)+"-"+to_string(min(total,scanScroll+rows))+" of "+to_string(total);
-    label(376,126,width-396,26,detail,muted,0,DT_RIGHT);
+    label(376,layout.hodTitle,width-396,26,detail,muted,0,DT_RIGHT);
     const int ax[]={23,119,215,286,370,464,568,892};
     const string ah[]={"Time ET","Ticker","Rank","Price","Daily RVOL","Float M","HOD decision"};
-    row(152,ax,ah,7,muted,true);
+    row(layout.hodHeader,ax,ah,7,muted,true);
     for(int j=0;j<rows && j+scanScroll<total;++j){
         auto &a=alerts[j+scanScroll];
         char clock[20];
@@ -257,7 +253,7 @@ void StonkerWindow::paintScan(){
         else if(!scanner::recent(*current,rules,now))reason="No active HOD priority";
         else reason=watching(a.symbol)?"Monitoring":chosen(a.symbol)?"Priority":"Waitlist";
         string av[]={clock,a.symbol,a.rank?to_string(a.rank):"--",fmt(a.price),a.relative<0?"--":fmt(a.relative),a.shares>0?fmt(a.shares/1e6):"--",reason};
-        int y=174+rh*j;
+        int y=layout.hodRows+rh*j;
         if(!(j%2))box(16,y,width-32,rh,panel);
         row(y,ax,av,7,reason=="Priority"||reason=="Monitoring"?mint:muted);
     }
@@ -285,7 +281,9 @@ void StonkerWindow::paintScan(){
     box(16,statusY,width-32,131,panel);
     string msg=st.active?st.message:!e.ready()?"Connect to TWS or Gateway to monitor.":
         view.recordingInfo.busy?"Recorder busy.":st.message.empty()?"Set Record and Shadow independently, then start monitoring.":st.message;
-    label(27,statusY+4,width-54,24,msg,white,1);
+    if(!rules.valid())msg="Check scanner settings. Stop ET accepts 9:30 or 09:30, or leave blank.";
+    else if(missingVolumeFeed)msg="Volume unavailable. Update Firefox extension to 0.4.4 or set Min Vol M to 0.";
+    label(27,statusY+4,width-54,24,msg,!rules.valid()||missingVolumeFeed?gold:white,1);
     int colWidth=(width-44)/(st.lines.size()>5?2:1);
     for(int i=0;i<int(st.lines.size());++i)
         label(27+(i/5)*colWidth,statusY+27+(i%5)*20,colWidth-10,20,st.lines[i],mint,1);

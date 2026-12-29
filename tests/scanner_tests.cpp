@@ -274,8 +274,7 @@ int main(){
         }
         assert(!rec.d.busy && !rec.d.wantsFlash());
     }
-    // A disarmed preview does not reserve a symbol. Ownership overrides HOD
-    // and even stale dashboard snapshots, and releases the slot immediately.
+    // Manual intent does not reserve a symbol. Automation and actual holdings do.
     u.record=false;
     u.frame=frame;
     u.filters=scanner::Filters{};
@@ -286,31 +285,37 @@ int main(){
     mon.cycle(2000000,wall);
     assert(mon.slots.count("AA"));
     e.armed=true;
-    mon.cycle(2000001,wall+1);
+    mon.cycle(2000300,wall+300);
+    assert(mon.slots.count("AA") && !mon.slots.count("DD"));
+    ::Row pending;
+    pending.symbol="AA";
+    e.rows.push_back(pending);
+    mon.cycle(2000600,wall+600);
+    assert(mon.slots.count("AA"));
+    auto &held=e.portfolio[999];
+    held.symbol="AA"; held.stockUSD=true; held.closed=false;
+    mon.cycle(2000601,wall+601);
     assert(!mon.slots.count("AA") && mon.slots.count("DD"));
+    held.closed=true;
+    mon.cycle(2000900,wall+900);
+    assert(mon.slots.count("AA") && !mon.slots.count("DD"));
+    e.rows.back().done=true;
     e.armed=false;
     e.automation.active=true;
     e.pinned.con=444;
     e.pinned.symbol="BB";
-    mon.cycle(2000002,wall+2);
+    mon.cycle(2000901,wall+901);
     assert(!mon.slots.count("BB") && mon.slots.count("AA"));
     e.automation.active=false;
     e.pinned=Market{};
-    ::Row pending;
-    pending.symbol="AA";
-    e.rows.push_back(pending);
-    mon.cycle(2000003,wall+3);
-    assert(!mon.slots.count("AA"));
-    e.rows.back().done=true;
-    auto &held=e.portfolio[999];
-    held.symbol="CC"; held.stockUSD=true; held.closed=false;
+    held.closed=false;
     mon.input.frame={};
-    mon.cycle(2000004,wall+4);
-    assert(!mon.slots.count("CC"));
+    mon.cycle(2000902,wall+902);
+    assert(!mon.slots.count("AA"));
     held.closed=true;
     mon.input.frame=frame;
-    mon.cycle(2001000,wall+1000);
-    assert(mon.slots.count("CC"));
+    mon.cycle(2001200,wall+1200);
+    assert(mon.slots.count("AA") && mon.slots.count("BB"));
     mon.cycle(3800000,wall+1800000);
     assert(!mon.status.active && !rec.d.running && !e.armed);
     mon.start(u,cfg,root.string(),wall);

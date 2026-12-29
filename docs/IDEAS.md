@@ -179,3 +179,7 @@ Offline dashboard rows blocked starting a morning capture in advance. Allow an e
 ### Scanner selection and cutoff · 0.15.5 preview
 
 Two intervals of duplicate simulated coverage showed that manual and standalone ticker ownership need priority. Release those symbols immediately and record incomplete simulations. Add cumulative share-volume filtering alongside relative volume to distinguish thin feeds from active moves. A scheduled Eastern stop bounds overnight recording without requiring an operator at the open. Synthetic tests cover selection, transfer, missing volume and clock transitions. Check the displayed volume against the dashboard and verify recording completion at the next scheduled cutoff. Earlier scanner snapshots lack cumulative volume for a retrospective threshold comparison.
+
+### Scanner priority refinement · 0.15.6 preview
+
+Arming a ticker can mean watching for a setup. Keep recording until an actual account position appears or standalone Automation takes over. Synthetic checks exercise arming, working orders, position open and close, and pinned Automation. The HOD table gains space by keeping input guidance in tooltips. Verify the transition on a paper fill and confirm saved volume values remain next to RVOL after reopening.

@@ -1,4 +1,4 @@
-# Scanner · 0.15.5 preview
+# Scanner · 0.15.6 preview
 
 Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Update stonker first, then use private Firefox extension 0.4.4 for share volume. The existing native bridge works unchanged. Older 0.3 snapshots only populate Top Gainers.
 
@@ -29,7 +29,7 @@ Open simulated positions keep their slots. For remaining slots, the newest timel
 
 **Min Vol M** uses the cumulative share volume displayed in Top Gainers. For example, 15 requires at least 15 million shares traded so far today. Fractional millions are supported. The default 0 disables the filter. Volume can be rounded by the dashboard. A positive threshold rejects missing values, including older extension messages. **Vol M** displays the value used. Daily RVOL remains a separate test.
 
-Active standalone Automation, an armed main ticket, a working order or a nonzero US stock position reserves the ticker. A disarmed preview alone does not. Scanner releases that feed and can admit the next qualifying stock. Any open scanner simulation for a reserved symbol ends unfinished with no invented fill. Normal selection resumes after the reservation clears. This does not reserve an extra broker subscription for another ticker.
+Active standalone Automation or a nonzero US stock position reserves the ticker. Arming the main window and submitting an unfilled order both leave Scanner monitoring in place. Even a partial fill reserves the ticker once the broker reports a position. Scanner releases that feed and can admit the next qualifying stock. Any open scanner simulation for a reserved symbol ends unfinished with no invented fill. Normal selection resumes after the reservation clears. This does not reserve an extra broker subscription for another ticker.
 
 ## Monitor, record and simulate
 

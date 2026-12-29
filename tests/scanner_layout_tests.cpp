@@ -4,14 +4,17 @@
 int main(){
     using scanui::Layout;
     Layout regular{980,754};
-    assert(regular.visible()==6);
-    assert(!regular.inTable(50,151));
-    assert(regular.inTable(50,152));
+    assert(Layout::hodRows==152);
+    assert(std::string(scanui::tips[4]).find("relative volume")!=std::string::npos);
+    assert(std::string(scanui::tips[5]).find("cumulative shares")!=std::string::npos);
+    assert(regular.visible()==7);
+    assert(!regular.inTable(50,129));
+    assert(regular.inTable(50,130));
     assert(!regular.inTable(15,195));
     assert(regular.inTable(960,regular.bottom()-1));
     assert(!regular.inTable(960,regular.bottom()));
     assert(!regular.inTable(200,regular.gainY()+30));
-    assert(regular.scroll(100,12)==6);
+    assert(regular.scroll(100,12)==5);
     assert(regular.scroll(-1,12)==0);
     assert(regular.scroll(5,1)==0);
     assert((Layout{1300,900}.visible()==12));
