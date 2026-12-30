@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.15.9 (scanner branch preview)
+
+- Add an optional profit floor in Automation → Exit for Shadow, Paper, Live and Scanner Shadow. It raises the local stop from the highest fresh bid, even before the first target sale. Existing settings leave it off.
+- Record profit-floor stop changes and exit reasons. Offline replay accepts the same settings.
+
 ## Changes in 0.15.8 (scanner branch preview)
 
 - Show time left for HOD entries and hide stale setup messages when entries are blocked.

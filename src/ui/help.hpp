@@ -111,7 +111,11 @@ inline constexpr const char *automation[] = {
     "Max stop distance still applies.",
     "Wait for one trade of at least this many shares at or above the breakout trigger in the same entry "
     "candle. Smaller trades still update indicators and stops. Zero disables the filter. Applies to "
-    "automatic entries in Shadow, Paper and Live, including Scanner Shadow."};
+    "automatic entries in Shadow, Paper and Live, including Scanner Shadow.",
+    "Raise the local stop once the best bid since entry reaches this many R above estimated breakeven. "
+    "Works before and after the first sale in all modes. Zero disables the profit floor.",
+    "Distance in initial R behind the highest bid. With activation at 2.5R and a gap of 1.5R, the stop "
+    "starts at +1R. It never moves down or below estimated breakeven once active. Fills can be lower."};
 static_assert(sizeof(automation) / sizeof(*automation) == autom::tabs[4]);
 inline constexpr const char *advanced[] = {
     "Wait this long before holding an arrow starts repeating size or price changes.",

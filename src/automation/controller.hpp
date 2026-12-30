@@ -1012,8 +1012,8 @@ struct Controller {
             closeFor("macd-cross");
         int trim = s.cfg.trimShares(initial);
         trimmed = initial - qty >= trim;
+        double previous = stop;
         if (trimmed) {
-            double previous = stop;
             double breakeven = avg + s.cfg.costsPerShare(initial, qty);
             if (breakeven > avg) {
                 double step = max(market().tick, breakeven >= 1 ? .01 : .0001);
@@ -1028,9 +1028,22 @@ struct Controller {
                 stop = bars[bars.size() - 2].l;
                 stopKind = "trailing";
             }
-            if (previous != stop)
-                audit("stopChanged reason=" + stopKind + " stop=" + fmt(stop, 6));
         }
+        // Independent of the target sale. Use the same fee basis as the displayed R multiple.
+        if (!closing && v[kfloorStart] > 0 && risk > 0) {
+            double base = avg + s.cfg.costsPerShare(initial, qty);
+            if (peak + 1e-10 >= base + risk * v[kfloorStart]) {
+                double level = max(base, peak - risk * v[kfloorGap]);
+                double step = max(market().tick, avg >= 1 ? .01 : .0001);
+                double raised = ceil(level / step - 1e-8) * step;
+                if (raised > stop) {
+                    stop = raised;
+                    stopKind = "profit-floor";
+                }
+            }
+        }
+        if (previous != stop)
+            audit("stopChanged reason=" + stopKind + " stop=" + fmt(stop, 6));
         if (market().bid <= stop)
             closeFor(stopKind + "-stop-bid");
         if (sim.selling && closing != sim.closing)

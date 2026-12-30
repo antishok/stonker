@@ -4,6 +4,10 @@ Use this page to decide what to try next and which experiments are worth repeati
 
 When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
 
+## Shipped in 0.15.9
+
+The optional profit floor protects part of a run before or after a target sale. Automation → Exit → Profit floor defaults to off. In the December 30, 2026 offline 0.15.8 comparison across 34 matched and 426 custom scanner premarket windows, 10% minimum run with a 2.5R target returned $1,468. Activating at 2.5R with a 1.5R gap and taking 25% at 3R returned $1,981 at 10% run and $1,879 at 13%. Net includes fees and final bid marks. With 300 ms latency and one cent adverse slippage per side the three results were $810, $1,211 and $1,505. Existing exits at 13% returned $1,539 under stress. A separate regular-hours replay showed early protection can cut a large winner short. Compare both thresholds with and without protection on unseen recap and Warrior premarket data before considering a default change.
+
 ## Shipped in 0.15.8
 
 Scanner now shows one current state, the HOD countdown, session results and closed trades. Keep the actual age of initial HOD alerts so starting late can use the remaining window. Check a dashboard reload and a returning ticker against scanner.tsv.

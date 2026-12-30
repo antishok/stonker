@@ -75,7 +75,9 @@ inline constexpr Field fields[] = {
     INT(cooldownLoss, "After a loss (seconds)", 60, 0, 14400),
     INT(cooldownWin, "After a profit (seconds)", 0, 0, 14400),
     NUM(stopRun, "Max stop / run (%, 0 off)", 0, 0, 100),
-    INT(minPrint, "Min print (shares, 0 off)", 0, 0, 10000000)};
+    INT(minPrint, "Min print (shares, 0 off)", 0, 0, 10000000),
+    NUM(floorStart, "Activate at (R, 0 off)", 0, 0, 50),
+    NUM(floorGap, "Trail by (R)", 1.5, 0.01, 50)};
 #undef INT
 #undef NUM
 #undef CH
@@ -135,6 +137,8 @@ enum Setting {
     kcooldownWin,
     kstopRun,
     kminPrint,
+    kfloorStart,
+    kfloorGap,
     fieldCount
 };
 inline constexpr int tabs[] = {kmode, kmacd, ksize, ktarget, fieldCount};

@@ -79,6 +79,54 @@ struct Run {
 int main() {
     {
         Config cfg;
+        assert(cfg.v[kfloorStart] == 0 && cfg.v[kfloorGap] == 1.5);
+        assert(!cfg.set(kfloorStart, "-1") && !cfg.set(kfloorGap, "0") && !cfg.set(kfloorGap, "1%"));
+        assert(cfg.set(ktarget, "3") && cfg.set(ktrim, "25"));
+        Run off(true, false, cfg);
+        off.buy();
+        off.book(5.26);
+        off.c.step(1100, utc);
+        assert(off.c.stopKind == "initial");
+        assert(cfg.set(kfloorStart, "2.5") && cfg.set(kfloorGap, "1.5"));
+        for (int mode : {0, 1, 2}) {
+            Run r(mode == 0, false, cfg, false, mode == 2);
+            r.buy();
+            if (mode) {
+                int n = r.e.rows.front().qty;
+                r.status(17, "Filled", n, 4.94);
+                r.pos(n);
+            }
+            // Estimated fees move activation just beyond 5.25.
+            r.book(5.25);
+            r.c.step(1100, utc);
+            assert(r.c.stopKind == "initial");
+            r.book(5.26);
+            r.c.step(1200, utc);
+            assert(r.c.stopKind == "profit-floor" && abs(r.c.stop - 5.08) < 1e-7 && !r.c.trimmed);
+            r.book(5.18);
+            r.c.step(1300, utc);
+            assert(abs(r.c.stop - 5.08) < 1e-7 && !r.c.closing);
+            r.tick(5.08);
+            assert(r.c.closing && r.c.exitReason == "profit-floor-stop-trade");
+        }
+        Run r(true, false, cfg);
+        r.buy();
+        int n = r.c.qty;
+        r.book(5.40);
+        r.c.step(1100, utc);
+        assert(r.c.qty == n - cfg.trimShares(n) && abs(r.c.stop - 5.22) < 1e-7);
+        r.book(5.50);
+        r.c.step(1200, utc);
+        assert(abs(r.c.stop - 5.32) < 1e-7);
+        r.book(6.00);
+        r.c.step(4000, utc);
+        assert(abs(r.c.stop - 5.32) < 1e-7);
+        r.book(5.32, 4010);
+        r.c.step(4010, utc);
+        assert(!r.c.d.exposed && r.c.ledger.lost == 0);
+    }
+    {
+        Config cfg;
         assert(cfg.v[kminPrint] == 0 && !cfg.set(kminPrint, "-1") && !cfg.set(kminPrint, "1.5"));
         assert(cfg.set(kminPrint, "100") && cfg.set(ktarget, "2.5"));
         for (int mode : {0, 1, 2}) {

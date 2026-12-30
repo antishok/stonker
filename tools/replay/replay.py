@@ -46,6 +46,8 @@ def read_settings(path, overrides):
     base.setdefault("cooldownWin", "0")
     base.setdefault("stopRun", "0")
     base.setdefault("minPrint", "0")
+    base.setdefault("floorStart", "0")
+    base.setdefault("floorGap", "1.5")
     configs = {"base": base}
     for spec in overrides:
         label, _, changes = spec.partition(":")

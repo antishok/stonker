@@ -36,6 +36,7 @@ constexpr Group groups[] = {
     group(Risk, "Estimated fees", kfeeCents, kfeeMin),
 
     group(Exit, "Profit taking", ktarget, ktrim),
+    group(Exit, "Profit floor", kfloorStart, kfloorGap),
     group(Exit, "After the first sale", kbe, ktrail, ktrailPeriod),
     group(Exit, "Momentum and time limits", kcross, kmaxTime, kstall, kprogress),
 
