@@ -1,5 +1,11 @@
 # Changelog
 
+## Changes in 0.15.8 (scanner branch preview)
+
+- Show time left for HOD entries and hide stale setup messages when entries are blocked.
+- Count recent initial HOD rows using the alert time. Extension 0.4.5 covers the full loaded table.
+- Add closed Shadow trade history, session totals and per-symbol results through feed changes and Stop.
+
 ## Changes in 0.15.7 (scanner branch preview)
 
 - Add an optional minimum individual breakout print under Automation → Entry. Applies across execution modes and Scanner Shadow. Existing settings default to zero (off).

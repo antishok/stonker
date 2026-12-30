@@ -10,6 +10,7 @@ string StonkerWindow::scanHelp(POINT pt){
     const auto layout=scannerLayout(scanWin);
     int i=layout.fieldAt(pt.x,pt.y);
     if(i>=0)return scanui::tips[i];
+    if(scanTrades && layout.inTable(pt.x,pt.y))return "Closed trades this session. Average sell includes partial exits. Net includes fees.";
     if(pt.y>=layout.hodHeader && pt.y<layout.hodRows){
         if(pt.x>=layout.column(568))return "Each HOD row is an event. History was already visible when connected. Late means the timestamp missed the freshness check. Expired means the priority window ended. The current Top Gainers values decide eligibility.";
         if(pt.x>=layout.column(215) && pt.x<layout.column(286))return "Gainers position when this HOD row was first seen. A dash means it was absent from the ranking.";
@@ -18,7 +19,7 @@ string StonkerWindow::scanHelp(POINT pt){
     if(pt.y>=layout.gainY()+26 && pt.y<layout.gainY()+48){
         if(pt.x>=layout.column(352) && pt.x<layout.column(426))return "Cumulative volume from Top Gainers, in millions of shares.";
         if(pt.x>=layout.column(576) && pt.x<layout.column(656))
-            return "Seconds since a new, timely HOD alert. A dash means no qualifying alert was observed. Alerts already present at page load are history.";
+            return "Seconds since a new, timely HOD alert. A dash means no qualifying alert was observed. Initial rows use the displayed Eastern time, assuming today.";
         if(pt.x>=layout.column(656))
             return "Shows the first failed filter using current Top Gainers values. A fresh HOD alert only prioritizes stocks that pass all filters. Daily RVOL uses Daily Rate, not the five-minute percentage.";
     }
@@ -44,7 +45,7 @@ string StonkerWindow::scanHelp(POINT pt){
 void StonkerWindow::scrollScan(int pos){
     if(!scanBar)return;
     auto layout=scannerLayout(scanWin);
-    int total=int(scanFrame.alerts.size());
+    int total=int(scanTrades?view.scan.trades.size():scanFrame.alerts.size());
     scanScroll=layout.scroll(pos,total);
     SCROLLINFO si{sizeof(si),SIF_RANGE|SIF_PAGE|SIF_POS|SIF_DISABLENOSCROLL,0,max(0,total-1),
                   UINT(layout.visible()),scanScroll,0};
@@ -60,6 +61,7 @@ void StonkerWindow::resizeScan(){
         MoveWindow(GetDlgItem(scanWin,400+i),20+step*(input?i:i-11),input?73:layout.buttonY(),
                    step-(input?12:10),input?28:36,TRUE);
     }
+    MoveWindow(GetDlgItem(scanWin,416),layout.w-174,105,154,24,TRUE);
     int width=GetSystemMetrics(SM_CXVSCROLL);
     MoveWindow(scanBar,layout.w-16-width,layout.hodRows,width,layout.bottom()-layout.hodRows,TRUE);
     scrollScan(scanScroll);
@@ -115,6 +117,9 @@ void StonkerWindow::showScan(){
             SendMessage(child,WM_SETFONT,(WPARAM)fonts[1],0);
             if(edit)SendMessage(child,EM_SETLIMITTEXT,12,0);
         }
+        auto history=CreateWindowA("BUTTON","Trade history",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
+            0,0,154,24,scanWin,(HMENU)(INT_PTR)416,wc.hInstance,nullptr);
+        SendMessage(history,WM_SETFONT,(WPARAM)fonts[1],0);
         scanBar=CreateWindowA("SCROLLBAR","",WS_CHILD|WS_VISIBLE|SBS_VERT,0,0,0,0,
                               scanWin,(HMENU)(INT_PTR)420,wc.hInstance,nullptr);
         resizeScan();
@@ -127,6 +132,12 @@ void StonkerWindow::showScan(){
     SetForegroundWindow(scanWin);
 }
 void StonkerWindow::scanAction(int id){
+    if(id==416){
+        scanTrades=!scanTrades;
+        SetDlgItemTextA(scanWin,416,scanTrades?"HOD alerts":"Trade history");
+        scrollScan(0);
+        return;
+    }
     if(id==413){submit(Command(Op::ScanStop));return;}
     if(id==414){recAction(103);return;}
     if(view.scan.active)return;
@@ -168,7 +179,8 @@ void StonkerWindow::pollScan(){
     auto wall=scanner::epochMs();
     auto count=scanFrame.alerts.size();
     scanFrame=scanner::parse(bridge.read(),wall);
-    if(count!=scanFrame.alerts.size())scrollScan(scanScroll);
+    scanner::applyHistory(scanFrame,scanObserved);
+    if(scanTrades || count!=scanFrame.alerts.size())scrollScan(scanScroll);
     const auto &status=view.scan;
     if(status.active){
         Command c(Op::ScanUpdate);
@@ -228,13 +240,28 @@ void StonkerWindow::paintScan(){
         for(int j=0;j<n;++j)
             label(layout.column(x[j]),y,layout.column(x[j+1])-layout.column(x[j])-4,heading?22:rh,values[j],heading?muted:j==n-1?accent:white,heading?0:1);
     };
+    if(scanTrades){
+        label(20,layout.hodTitle,width-210,26,"Closed Shadow trades   /   newest first",mint,2);
+        const int x[]={23,125,226,320,405,542,682,892};
+        const string h[]={"Buy ET","Sell ET","Ticker","Shares","Avg buy","Avg sell","Net after fees"};
+        row(layout.hodHeader,x,h,7,muted,true);
+        if(st.trades.empty())label(23,layout.hodRows,width-60,rh,"No closed trades this session",muted,1);
+        for(int j=0;j<rows && j+scanScroll<int(st.trades.size());++j){
+            const auto &t=st.trades[st.trades.size()-1-j-scanScroll];
+            string v[]={scanner::timeET(t.entered),scanner::timeET(t.exited),t.symbol,to_string(t.shares),
+                        fmt(t.entry,4),fmt(t.exit,4),autom::money(t.net)};
+            int y=layout.hodRows+rh*j;
+            if(!(j%2))box(16,y,width-54,rh,panel);
+            row(y,x,v,7,t.net<0?red:mint);
+        }
+    }else{
     label(20,layout.hodTitle,365,26,"High of Day Momentum",mint,2);
     const auto &alerts=scanFrame.alerts;
     int total=int(alerts.size());
 
     string detail=!online?"Waiting for dashboard":!scanFrame.hasAlerts?"Update Firefox extension to 0.4":
         !total?"Waiting for alerts":to_string(scanScroll+1)+"-"+to_string(min(total,scanScroll+rows))+" of "+to_string(total);
-    label(376,layout.hodTitle,width-396,26,detail,muted,0,DT_RIGHT);
+    label(376,layout.hodTitle,width-566,26,detail,muted,0,DT_RIGHT);
     const int ax[]={23,119,215,286,370,464,568,892};
     const string ah[]={"Time ET","Ticker","Rank","Price","Daily RVOL","Float M","HOD decision"};
     row(layout.hodHeader,ax,ah,7,muted,true);
@@ -244,7 +271,7 @@ void StonkerWindow::paintScan(){
         snprintf(clock,sizeof clock,"%02d:%02d:%02d",a.secondsET/3600,a.secondsET/60%60,a.secondsET%60);
         auto current=find_if(scanFrame.rows.begin(),scanFrame.rows.end(),[&](const auto &r){return a.symbol==r.symbol;});
         string reason;
-        if(a.kind==0)reason="History";
+        if(a.kind==0&&!scanner::recent(a,rules,now))reason="History";
         else if(a.kind==2)reason="Late / ignored";
         else if(!scanner::recent(a,rules,now))reason="Expired";
         else if(current==scanFrame.rows.end())reason="Outside top 10";
@@ -252,10 +279,12 @@ void StonkerWindow::paintScan(){
         else if(auto fail=rules.explain(*current);!fail.empty())reason="Now: "+fail;
         else if(!scanner::recent(*current,rules,now))reason="No active HOD priority";
         else reason=watching(a.symbol)?"Monitoring":chosen(a.symbol)?"Priority":"Waitlist";
+        if(!a.kind && a.alert && scanner::recent(a,rules,now))reason+=" (history)";
         string av[]={clock,a.symbol,a.rank?to_string(a.rank):"--",fmt(a.price),a.relative<0?"--":fmt(a.relative),a.shares>0?fmt(a.shares/1e6):"--",reason};
         int y=layout.hodRows+rh*j;
         if(!(j%2))box(16,y,width-32,rh,panel);
         row(y,ax,av,7,reason=="Priority"||reason=="Monitoring"?mint:muted);
+    }
     }
     label(20,gain,330,26,"Top Gainers",mint,2);
     label(370,gain,width-390,26,"Up to "+to_string(rules.maxFeeds)+" monitored feeds",muted,0,DT_RIGHT);
@@ -268,7 +297,8 @@ void StonkerWindow::paintScan(){
         if(reason.empty())reason=rules.explain(r);
         if(watching(r.symbol)){
             bool held=find(st.pinned.begin(),st.pinned.end(),r.symbol)!=st.pinned.end();
-            reason=held?"Open position":priority?"HOD / monitoring":rules.hod?"Pre-HOD watch":"Monitoring";
+            reason=held?"Open position":!online?"Dashboard stale":!rules.hod?"Monitoring":
+                priority?"HOD   "+to_string((r.alert+rules.window*1000LL-now+999)/1000)+"s left":"Waiting for HOD";
         }
         else if(reason.empty())reason=chosen(r.symbol)?(priority?"Priority":"Warm-up"):"Waitlist";
         string vals[]={to_string(r.rank),r.symbol,fmt(r.gain),price(r.price),r.shares>0?fmt(r.shares/1e6):"--",
@@ -283,10 +313,33 @@ void StonkerWindow::paintScan(){
         view.recordingInfo.busy?"Recorder busy.":st.message.empty()?"Set Record and Shadow independently, then start monitoring.":st.message;
     if(!rules.valid())msg="Check scanner settings. Stop ET accepts 9:30 or 09:30, or leave blank.";
     else if(missingVolumeFeed)msg="Volume unavailable. Update Firefox extension to 0.4.4 or set Min Vol M to 0.";
-    label(27,statusY+4,width-54,24,msg,!rules.valid()||missingVolumeFeed?gold:white,1);
+    bool totals=st.shadow || !st.trades.empty() || st.unfinished;
+    if(totals){
+        string summary=to_string(st.trades.size())+" closed   Net "+autom::money(st.net);
+        if(st.unfinished)summary+="   "+to_string(st.unfinished)+" unfinished";
+        label(width-410,statusY+4,380,24,summary,st.net<0?red:mint,1,DT_RIGHT);
+    }
+    label(27,statusY+4,width-(totals?445:54),24,msg,!rules.valid()||missingVolumeFeed?gold:white,1);
     int colWidth=(width-44)/(st.lines.size()>5?2:1);
-    for(int i=0;i<int(st.lines.size());++i)
-        label(27+(i/5)*colWidth,statusY+27+(i%5)*20,colWidth-10,20,st.lines[i],mint,1);
+    for(int i=0;i<int(st.lines.size());++i){
+        int left=27+(i/5)*colWidth,y=statusY+27+(i%5)*20;
+        if(i>=int(st.feedStates.size())){
+            label(left,y,colWidth-10,20,st.lines[i],mint,1);
+            continue;
+        }
+        const auto &[sym,state]=st.feedStates[i];
+        auto &t=st.totals.at(sym);
+        bool compact=colWidth<710;
+        int sw=compact?63:100, detail=compact?225:311;
+        auto tint=[&](double x){return x<0?red:x>0?mint:muted;};
+        label(left,y,sw-3,20,sym,white,1);
+        int stats=left+colWidth-detail;
+        label(left+sw,y,stats-left-sw-6,20,state,state.find("Waiting for HOD")==0?gold:white,compact?0:1);
+        int cw=compact?55:85,nw=compact?86:110;
+        label(stats,y,cw,20,to_string(t.trades)+(compact?" tr":t.trades==1?" trade":" trades"),muted,0);
+        label(stats+cw,y,nw,20,"Net "+autom::money(t.net),tint(t.net),0);
+        label(stats+cw+nw,y,detail-cw-nw-4,20,"Last "+(t.trades?autom::money(t.last):"--"),tint(t.last),0);
+    }
     BitBlt(out,0,0,width,height,dc,0,0,SRCCOPY);
     SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);dc=prev;
     EndPaint(scanWin,&ps);
@@ -327,7 +380,7 @@ LRESULT CALLBACK StonkerWindow::scanProc(HWND h,UINT m,WPARAM w,LPARAM l){
                 case SB_PAGEUP:pos-=page;break;
                 case SB_PAGEDOWN:pos+=page;break;
                 case SB_TOP:pos=0;break;
-                case SB_BOTTOM:pos=int(p->scanFrame.alerts.size());break;
+                case SB_BOTTOM:pos=int(p->scanTrades?p->view.scan.trades.size():p->scanFrame.alerts.size());break;
                 case SB_THUMBTRACK:case SB_THUMBPOSITION:pos=HIWORD(w);break;
                 default:return 0;
             }
@@ -344,8 +397,8 @@ LRESULT CALLBACK StonkerWindow::scanProc(HWND h,UINT m,WPARAM w,LPARAM l){
             auto id=item->CtlID;
             bool on=(id==411&&p->scanRecord)||(id==412&&p->scanShadow);
             auto color=on?mint:item->itemState&ODS_DISABLED?muted:id==413?red:id==415?mint:white;
-            p->box(0,0,item->rcItem.right,36,item->itemState&ODS_SELECTED?line:field);
-            p->label(0,0,item->rcItem.right,36,title,color,1,DT_CENTER);
+            p->box(0,0,item->rcItem.right,item->rcItem.bottom,item->itemState&ODS_SELECTED?line:field);
+            p->label(0,0,item->rcItem.right,item->rcItem.bottom,title,color,1,DT_CENTER);
             p->dc=prev;
             return TRUE;
         }

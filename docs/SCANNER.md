@@ -1,6 +1,6 @@
 # Scanner · 0.15.6 preview
 
-Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Update stonker first, then use private Firefox extension 0.4.4 for share volume. The existing native bridge works unchanged. Older 0.3 snapshots only populate Top Gainers.
+Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Update stonker first, then use private Firefox extension 0.4.5 for the full initial HOD table. The existing native bridge works unchanged. Older 0.3 snapshots only populate Top Gainers.
 
 ## Connect
 
@@ -21,9 +21,9 @@ High of Day Momentum holds the latest 12 alerts. Resize or maximize Scanner to s
 
 Top Gainers shows current metrics for the top ten. A candidate must currently pass all filters. The defaults are top five, price $2–20, float up to 10 million shares, daily RVOL at least 5 and gain from close at least 10%. Unknown float or daily RVOL fails. **News 0/1** defaults to 0. Set 1 to require a visible flame of any age. A flame alone does not establish a catalyst.
 
-Open simulated positions keep their slots. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension tracks priority timestamps for tickers in the top ten when observed. With three slots, a qualifying rank-four alert can replace a warm-up ticker ranked third. Other slots pre-warm by gainers rank. **Pre-HOD watch** means the stock qualifies for advance monitoring while waiting for a timely alert. A dash under **Last HOD** means the extension has no eligible alert timestamp for this symbol. Alerts are informational until the normal strategy independently generates a signal.
+Open simulated positions keep their slots. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension keeps the newest accepted time per ticker, even if it joins the top ten later. With three slots, a qualifying rank-four alert can replace a warm-up ticker ranked third. Other slots pre-warm by gainers rank. **Waiting for HOD** means the stock qualifies for advance monitoring while waiting for a timely alert. A dash under **Last HOD** means the extension has no eligible alert timestamp for this symbol. Alerts are informational until the normal strategy independently generates a signal.
 
-**HOD sec** sets priority and Shadow entry eligibility for 60 seconds by default. A new alert refreshes the window. The original observation time survives subscription setup. Starting monitoring within that window can use the remaining time. History never activates it. Set 0 to remove the Shadow entry gate while retaining 60 seconds of selection priority.
+**HOD sec** sets priority and Shadow entry eligibility for 60 seconds by default. A new alert refreshes the window. The original observation time survives subscription setup. Starting monitoring within that window can use the remaining time. Recent history can activate the window. For example, set **HOD sec** to **300** to allow two more minutes after loading a three-minute-old alert. The clock on an initial alert is treated as today in US Eastern time. A future initial time is ignored. Reloading the page or starting Scanner again does not give an old event a new five minutes. Extension 0.4.5 checks all loaded HOD rows, while stonker with 0.4.4 can use the initial history it receives in the 12-row display. Newly arriving late rows remain excluded. Set 0 to remove the Shadow entry gate while retaining 60 seconds of selection priority.
 
 ### Volume and ticker priority
 
@@ -48,7 +48,13 @@ IBKR limits simultaneous tick-by-tick subscriptions. A 100-line allowance suppor
 
 The manual recorder retains its three-symbol limit. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Choosing Disconnect ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
 
-Shadow loads saved Automation settings at start and forces simulation on a local engine for each symbol. It requires live quotes, fresh trades, broker time and warm history. Scanner has no order transport. Manual orders and separately started Automation retain their own execution settings. Each ticker has its own loss budget and cooldown. Net is realized P&L minus fees since that slot opened. Re-entry starts fresh indicators and display statistics.
+Shadow loads saved Automation settings at start and forces simulation on a local engine for each symbol. It requires live quotes, fresh trades, broker time and warm history. Scanner has no order transport. Manual orders and separately started Automation retain their own execution settings. Each ticker has its own loss budget and cooldown. **Waiting for HOD** replaces the previous setup message when the HOD window closes. The feed and candles still update. A countdown shows how long new entries are allowed. Open simulations continue to manage exits.
+
+### Scanner trade history
+
+The bottom panel shows the ticker, current state, number of closed trades, net after fees and the last closed result. The header totals include closed Shadow trades across all symbols, including those no longer monitored. Open and unfinished trades do not count toward closed P&L. A returning ticker keeps its closed results, loss budget and cooldown and warms up its indicators again.
+
+Click **Trade history** next to High of Day Momentum to view closed trades in the upper table, newest first. Buy and sell times are Eastern. Sell time is the final exit and average sale price includes partial exits. Use the scrollbar or wheel over that table. Click **HOD alerts** to return. History works with Record off, survives Stop and resets at the next Start monitoring or app restart. Enable Record for a permanent scanner.tsv log.
 
 **Stop ET** is blank by default. Enter a 24-hour Eastern time such as 9:30 or 09:30. The next occurrence after Start is used, including tomorrow if that time has passed. The PC clock determines the cutoff using US daylight saving rules. This is a one-time stop. It applies while the dashboard is offline or broker retries are pending. It closes the scanner recording and ends scanner simulations just like Stop. It leaves standalone Automation, broker positions and orders alone.
 
@@ -62,7 +68,7 @@ Shadow carries forward per-symbol losses and cooldowns. Open simulations at disc
 
 ## Verify
 
-Compare HOD times and strategies against the browser, including historical rows. Start monitoring with both switches off and confirm no session folder appears. Change the ticket and confirm the scanner stays on its own feeds. Stop, enable both switches and start again. Watch for a qualifying HOD alert and confirm the selected feed moves to Monitoring. Close the dashboard to check stale handling.
+Compare HOD times and strategies against the browser, including historical rows. Start monitoring with both switches off and confirm no session folder appears. Change the ticket and confirm the scanner stays on its own feeds. Stop, enable both switches and start again. Watch for a qualifying HOD alert and confirm the selected feed shows the remaining HOD time. Close the dashboard to check stale handling.
 
 With Record on, starting monitoring creates one folder even if all stocks fail the filters. **No matches** means the scanner is recording its observations but no ticker currently qualifies for market data. The same folder stays open across empty intervals. Stop and start again to create a separate folder.
 

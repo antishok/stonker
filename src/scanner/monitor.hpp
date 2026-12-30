@@ -9,17 +9,63 @@ struct Update {
     Filters filters;
     bool shadow=false,record=true;
 };
+struct ClosedTrade {
+    string symbol;
+    autom::Stamp entered=0, exited=0;
+    int shares=0;
+    double entry=0, exit=0, net=0;
+};
+struct Totals {
+    int trades=0;
+    double net=0,last=0;
+};
 struct Status {
     bool active=false,shadow=false;
     string message;
     vector<string> lines;
     bool recording=false;
     vector<string> pinned;
+    vector<ClosedTrade> trades;
+    vector<pair<string,string>> feedStates;
+    map<string,Totals> totals;
+    double net=0;
+    int unfinished=0;
+    void close(const ClosedTrade &t){
+        trades.push_back(t);
+        auto &row=totals[t.symbol];
+        ++row.trades;
+        row.last=t.net;
+        row.net+=t.net;
+        net+=t.net;
+    }
 };
 inline int64_t epochMs(){return BrokerClock::pcUs()/1000;}
 
 // US Eastern time, using the same US DST calendar as strategy sessions.
 // Determine the offset at the actual instant, including the two transition Sundays.
+inline string timeET(autom::Stamp utc){
+    int sec=int(utc-autom::opening(utc)+14400);
+    char stamp[20];
+    snprintf(stamp,sizeof stamp,"%02d:%02d:%02d",sec/3600,sec/60%60,sec%60);
+    return stamp;
+}
+// Old bridges carry receipt time on initial rows. Reconstruct the original
+// clock time once, using the Eastern date at observation, never at refresh.
+inline void applyHistory(Frame &frame,map<string,int64_t> &seen){
+    if(!frame.stamp){seen.clear();return;}
+    for(auto &a:frame.alerts)if(a.kind==0){
+        auto received=a.alert;
+        auto original=(autom::opening(received/1000)+a.secondsET-14400)*1000;
+        a.alert=(a.secondsET>=14400 && a.secondsET<72000 && original<=received &&
+                 received-original<=3600000)?original:0;
+        if(a.alert)seen[a.symbol]=max(seen[a.symbol],a.alert);
+    }
+    for(auto it=seen.begin();it!=seen.end();){
+        if(it->second>frame.stamp || frame.stamp-it->second>3600000)it=seen.erase(it);
+        else ++it;
+    }
+    for(auto &r:frame.rows)if(seen.count(r.symbol))r.alert=max(r.alert,seen.at(r.symbol));
+}
 inline int64_t nextStop(int64_t wall,int minute){
     if(minute<0)return 0;
     int64_t base=wall/86400000*86400;
@@ -53,6 +99,22 @@ struct Slot {
     autom::Controller bot{local};
 
     bool attached=false;
+    autom::Stamp entered=0;
+    int entryQty=0;
+    double entryPrice=0;
+    void account(Status &status,const string &symbol,autom::Stamp utc,int before){
+        auto &s=bot.d.stats();
+        if(s.qty>0 && !entryQty){
+            entered=utc;
+            entryQty=s.qty;
+            entryPrice=s.avg;
+        }
+        if(s.trades>before && entryQty){
+            status.close({symbol,entered,utc,entryQty,entryPrice,
+                          entryPrice+s.lastGross/entryQty,s.lastGross-s.lastFees});
+            entryQty=0;
+        }
+    }
     string lastSummary;
     void attach(const recording::Feed &f,const autom::Config &cfg,uint64_t now,autom::Stamp utc){
         attached=true;
@@ -93,12 +155,12 @@ struct Slot {
         auto &d=bot.d;
         if(!attached||!d.active)return;
         if(!eligible && !d.exposed){
-            bot.signal=false;
+            bot.signal=bot.waitingPrint=false;
             d.pendingBuy=false;
             return;
         }
         if(!d.exposed && (!local.liveBook()||!bot.warm||!bot.ticks||!(local.tick>0))){
-            bot.signal=false;
+            bot.signal=bot.waitingPrint=false;
             return;
         }
         bot.step(now,utc);
@@ -190,12 +252,13 @@ struct Monitor {
         if(!status.active)return;
         retryAt=now+30000;
         status.message="IBKR disconnected / retrying every 30s";
-        status.lines.clear();
+        status.lines.clear();status.feedStates.clear();
         status.pinned.clear();
         for(auto &pair:slots){
             auto &s=*pair.second;
             if(s.attached)history[pair.first]={s.bot.ledger.lost,s.bot.cooldownUntil};
             if(s.bot.d.exposed){
+                ++status.unfinished;
                 rec.scannerEvent(pair.first,"unfinished","IBKR disconnected");
                 stonkerLog.add("Scanner unfinished simulation "+pair.first);
             }
@@ -215,11 +278,16 @@ struct Monitor {
         retryAt=0;
         rec.tap={};
         if(owned)rec.stop(connected?"manual":why,connected);
-        for(auto &p:slots)if(p.second->bot.d.exposed)
+        for(auto &p:slots)if(p.second->bot.d.exposed){
+            ++status.unfinished;
             stonkerLog.add("Scanner unfinished simulation "+p.first);
+        }
         slots.clear();
         owned=false;
-        status={false,false,why,{}};
+        status.active=status.recording=status.shadow=false;
+        status.pinned.clear();
+        status.lines.clear();status.feedStates.clear();
+        status.message=why;
         stonkerLog.add("Scanner "+why);
     }
     bool checkStop(int64_t wall){
@@ -259,6 +327,7 @@ struct Monitor {
                     if(s.attached)history[it->first]={s.bot.ledger.lost,s.bot.cooldownUntil};
                     auto why=reservation(source,it->first);
                     if(s.bot.d.exposed){
+                        ++status.unfinished;
                         rec.scannerEvent(it->first,"unfinished",why);
                         stonkerLog.add("Scanner unfinished simulation "+it->first+" / "+why);
                     }
@@ -308,7 +377,7 @@ struct Monitor {
                     lastSelection=summary;
                 }
             }
-            status.lines.clear();
+            status.lines.clear();status.feedStates.clear();
             for(auto &f:rec.d.feeds)if(slots.count(f.symbol)){
                 auto &s=*slots.at(f.symbol);
                 auto &bot=s.bot;
@@ -323,13 +392,30 @@ struct Monitor {
                 }
                 string line=f.symbol+"   "+f.state();
                 if(status.shadow){
-                    bool activeHod=false;
-                    for(auto &r:input.frame.rows)if(r.symbol==f.symbol)activeHod=recent(r,input.filters,wall);
-                    if(bot.d.exposed)line+="   In position";
-                    else if(input.filters.hod&&!activeHod)line+="   Waiting for HOD";
-                    line+="   "+string(bot.warm?"Warm":"Warming up");
-                    auto &stats=bot.d.stats();
-                    line+="   Net $"+fmt(stats.realized-stats.fees)+"   "+bot.d.status;
+                    auto &tot=status.totals[f.symbol];
+                    const Row *row=nullptr;
+                    for(auto &r:input.frame.rows)if(r.symbol==f.symbol)row=&r;
+                    bool gated=input.filters.hod;
+                    string state;
+                    if(bot.d.exposed)state="Holding "+to_string(bot.d.stats().qty)+" @ "+fmt(bot.d.stats().avg,4);
+                    else if(!f.issue.empty())state=f.issue;
+                    else if(!online)state="Dashboard stale";
+                    else if(!row||!input.filters.reject(*row).empty())state="Outside filters";
+                    else if(gated&&!recent(*row,input.filters,wall))state="Waiting for HOD";
+                    else {
+                        if(gated)state=to_string((row->alert+1000LL*input.filters.window-wall+999)/1000)+"s left  ";
+                        if(!s.attached||!bot.warm)state+="Warming up";
+                        else if(!bot.d.active)state+=bot.d.status;
+                        else if(source.halts.get(s.local.con).active())state+="Halted";
+                        else if(!source.broker.fresh(now))state+="Broker clock stale";
+                        else if(!s.local.liveBook())state+="Waiting for quotes";
+                        else if(bot.ledger.lost>=cfg.v[autom::kloss])state+="Loss limit";
+                        else if(bot.cooling(now))state+="Cooldown "+to_string((bot.cooldownUntil-now+999)/1000)+"s";
+                        else state+=bot.d.status;
+                    }
+                    status.feedStates.emplace_back(f.symbol,state+"   /   "+f.state());
+                    line=f.symbol+"   "+to_string(tot.trades)+" trades   Net "+autom::money(tot.net)+
+                        "   Last "+(tot.trades?autom::money(tot.last):"--")+"   "+state+"   /   "+f.state();
                 }
                 status.lines.push_back(line);
             }
@@ -345,7 +431,9 @@ struct Monitor {
                    (!input.filters.hod || recent(r,input.filters,wall)))allow=true;
             auto &halt=source.halts.get(s.local.con);
             s.local.halts.states[s.local.con]=halt;
+            int before=s.bot.d.stats().trades;
             s.cycle(allow&&!halt.active()&&s.bot.ledger.lost<cfg.v[autom::kloss],now,source.broker.seconds(now));
+            s.account(status,pair.first,source.broker.seconds(now),before);
         }
         return refresh;
     }

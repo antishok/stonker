@@ -22,6 +22,50 @@ int main(){
     assert(vol.hasVolume && vol.rows.size()==1 && vol.alerts.size()==1);
     assert(vol.alerts.front().volume==12345678 && vol.rows.front().volume==15000000);
     assert(scanner::parse(s3+" extra",wall).rows.empty());
+    {
+        map<string,int64_t> seen;
+        auto hist=vol;
+        auto &alert=hist.alerts[0];
+        alert.secondsET=9*3600-180;
+        scanner::applyHistory(hist,seen);
+        assert(hist.rows[0].alert==wall-180000 && alert.alert==wall-180000);
+        scanner::Filters rules;
+        rules.window=300;
+        assert(scanner::recent(hist.rows[0],rules,wall+119999));
+        assert(!scanner::recent(hist.rows[0],rules,wall+120001));
+        auto refresh=frame;
+        scanner::applyHistory(refresh,seen);
+        assert(refresh.rows[0].alert==wall-180000);
+        refresh.rows[0].alert=wall;
+        scanner::applyHistory(refresh,seen);
+        assert(refresh.rows[0].alert==wall);
+        for(int kind:{0,2}){
+            seen.clear();
+            auto reject=vol;
+            reject.alerts[0].secondsET=9*3600+(kind?-1:50);
+            reject.alerts[0].kind=kind;
+            scanner::applyHistory(reject,seen);
+            assert(!reject.rows[0].alert);
+        }
+        assert(scanner::timeET(wall/1000)=="09:00:00");
+        assert(scanner::timeET(1751374800)=="09:00:00");
+        scanner::Slot slot;
+        scanner::Status session;
+        auto &stats=slot.bot.d.stats();
+        stats.fill(true,100,3,"AA","",.5);
+        slot.account(session,"AA",100,0);
+        stats.fill(false,25,4,"AA","",.1);
+        slot.account(session,"AA",101,0);
+        assert(session.trades.empty());
+        stats.fill(false,75,3.2,"AA","",.4);
+        stats.finish(true);
+        slot.account(session,"AA",102,0);
+        assert(session.trades.size()==1 && abs(session.net-39)<1e-7);
+        assert(abs(session.trades[0].exit-3.4)<1e-7);
+        session.close({"AA",105,106,10,3,2,-10});
+        assert(session.totals.at("AA").trades==2 && session.totals.at("AA").last==-10);
+        assert(abs(session.net-29)<1e-7);
+    }
     scanner::Filters limit;
     limit.minVolume=15000000;
     assert(limit.reject(vol.rows.front()).empty());
@@ -123,6 +167,10 @@ int main(){
     a.signal=true;
     mon.cycle(132,wall+32);
     assert(!a.signal && !a.d.exposed);
+    assert(mon.status.feedStates.size()==3);
+    assert(mon.status.feedStates.at(0).second.find("Waiting for HOD")==0);
+    assert(mon.status.lines.at(0).find("Waiting for HOD")!=string::npos);
+    assert(mon.status.lines.at(0).find("pullback")==string::npos);
     mon.input.frame.rows[0].alert=wall+40;
     mon.input.frame.stamp=wall+40;
     a.candidate.qty=10;a.candidate.stop=2.90;a.candidate.limit=3.05;
@@ -143,8 +191,25 @@ int main(){
     e.receive(1,i(1,a.market().feed)+i(2,1)+wire::d(3,2.85)+s(4,"500"),750);
     mon.cycle(755,wall+655);
     assert(!a.d.exposed && a.d.stats().trades==1);
+    assert(mon.status.trades.size()==1 && mon.status.trades[0].shares==10);
+    assert(abs(mon.status.net-(a.d.stats().realized-a.d.stats().fees))<1e-6);
+    assert(mon.status.totals.at("AA").trades==1);
+    auto net=mon.status.net;
+    mon.input.frame=frame;
+    mon.input.frame.rows[0].shares=5e7;
+    mon.cycle(1060,wall+960);
+    assert(!mon.slots.count("AA") && mon.status.net==net);
+    mon.input.frame=frame;
+    mon.input.frame.rows[0].alert=wall;
+    mon.cycle(1340,wall+1240);
+    assert(mon.slots.count("AA") && mon.status.totals.at("AA").last==net);
+    assert(mon.status.lines.front().find("59s left")!=string::npos);
+    mon.input.frame.stamp=wall+61000;
+    mon.cycle(1610,wall+61000);
+    assert(mon.status.lines.front().find("Waiting for HOD")!=string::npos);
     assert(count(sent.begin(),sent.end(),3)==0 && count(sent.begin(),sent.end(),4)==0);
     mon.stop("manual");
+    assert(mon.status.trades.size()==1);
     for(int i=0;i<2000&&rec.d.busy;++i){
         rec.update(1000);
         this_thread::sleep_for(chrono::milliseconds(1));
@@ -163,6 +228,7 @@ int main(){
         mon.start(u,cfg,root.string());
         uint64_t now=shadow?50000:30000;
         mon.cycle(now,wall);
+        assert(mon.status.trades.empty() && !mon.status.net);
         assert(rec.d.running && rec.d.monitorOnly && rec.d.folder.empty() && !mon.status.recording);
         assert(mon.status.shadow==shadow && rec.d.feeds.size()==3);
         auto &f=rec.d.feeds.front();

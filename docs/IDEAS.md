@@ -4,6 +4,12 @@ Use this page to decide what to try next and which experiments are worth repeati
 
 When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
 
+## Shipped in 0.15.8
+
+Scanner now shows one current state, the HOD countdown, session results and closed trades. Keep the actual age of initial HOD alerts so starting late can use the remaining window. Check a dashboard reload and a returning ticker against scanner.tsv.
+
+On December 30, 2026, the 0.15.7 replay with a 100-share print, 2.5R target and 2% HOD distance used the latest recorded high as a proxy for Warrior timing. The 34 matched windows were unchanged from 60 through 600 seconds. Across 426 other scanner windows net was $1,078 at 60 seconds, $1,062 at 120, $1,143 at 300, $1,039 at 600 and $936 with no gate. Only one date improved at 300 versus 60. With 300 ms fills and one cent adverse per side, 300 seconds lost $18 relative to 60 seconds. Keep the default at 60. Compare 300 seconds using actual Warrior observations and log how often feed selection changes.
+
 ## Shipped in 0.15.7
 
 Optional minimum individual breakout print in Automation → Entry. On December 30, 2026, 0.15.6 offline simulations at 2% below HOD and 25% trim compared 1R without a filter against 2.5R and 100 shares. Matched net rose from $219 to $325 across 34 windows including an open position marked at bid less fees. Other scanner net rose from $682 to $1,078 over 426 windows, falling to −$135 without the strongest date. Keep zero as the default and compare with fresh Warrior feeds. Verify two small prints do not add up, a later valid print can confirm, and small trades still trigger stops.
