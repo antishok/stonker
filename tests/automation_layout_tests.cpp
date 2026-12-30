@@ -13,6 +13,7 @@ int main() {
     static_assert(layout.page[autom::kchopMode] == Filters);
     static_assert(layout.page[kcooldownWin] == Entry && layout.page[kcooldownLoss] == Entry);
     static_assert(layout.page[kstopRun] == Risk);
+    static_assert(layout.page[kminPrint] == Entry);
     int bottoms[pageCount]{};
     for (auto &g : groups) {
         assert(*g.title && g.count > 0);

@@ -59,8 +59,8 @@ struct Run {
         in(108, i(1, c.fine));
         assert(c.warm && c.s.high == 5.02 && c.s.vol == 500);
     }
-    void tick(double px, Stamp stamp = utc) {
-        in(99, i(1, c.ticks) + i(2, 1) + s(3, i(1, stamp) + d(3, px) + s(4, "50")));
+    void tick(double px, Stamp stamp = utc, int shares = 50) {
+        in(99, i(1, c.ticks) + i(2, 1) + s(3, i(1, stamp) + d(3, px) + s(4, to_string(shares))));
     }
     void buy() {
         history();
@@ -77,6 +77,51 @@ struct Run {
     }
 };
 int main() {
+    {
+        Config cfg;
+        assert(cfg.v[kminPrint] == 0 && !cfg.set(kminPrint, "-1") && !cfg.set(kminPrint, "1.5"));
+        assert(cfg.set(kminPrint, "100") && cfg.set(ktarget, "2.5"));
+        for (int mode : {0, 1, 2}) {
+            Run r(mode == 0, false, cfg, false, mode == 2);
+            r.history();
+            r.tick(4.94);
+            r.c.step(1011, utc);
+            r.tick(4.94);
+            assert(r.c.waitingPrint && !r.c.signal && !r.c.d.exposed && !r.c.d.pendingBuy);
+            assert(r.c.candidate.reason == "Waiting for minimum print" && r.c.s.vol == 600);
+            r.tick(4.94, utc, 100);
+            r.tick(4.94, utc, 1);
+            assert(r.c.signal && !r.c.waitingPrint);
+            r.c.step(1020, utc);
+            if (mode == 0) {
+                assert(r.c.d.exposed && r.c.target >= r.c.avg + 2.5 * r.c.risk);
+                r.tick(4.80, utc, 1);
+                assert(r.c.closing);
+            } else {
+                assert(r.c.order >= 0);
+            }
+        }
+        Run rejected(true, false, cfg);
+        rejected.history();
+        rejected.tick(4.94);
+        rejected.e.bid = 4.60; // Widen spread while keeping the ask fixed.
+        rejected.tick(4.94, utc, 200);
+        assert(!rejected.c.signal && !rejected.c.waitingPrint);
+        Run next(true, false, cfg);
+        next.history();
+        next.tick(4.94);
+        assert(next.c.waitingPrint);
+        next.tick(4.94, utc + 1, 99);
+        assert(next.c.waitingPrint);
+        next.tick(4.91, utc + 1);
+        assert(!next.c.signal && !next.c.waitingPrint);
+        Run expired(true, false, cfg);
+        expired.history();
+        expired.tick(4.94);
+        assert(expired.c.waitingPrint);
+        expired.c.observe(99, i(1, expired.c.ticks) + i(2, 1) + s(3, i(1, utc + 10) + d(3, 4.94) + s(4, "100")), 11010, utc + 10);
+        assert(!expired.c.waitingPrint && !expired.c.signal);
+    }
     {
         Config cfg;
         assert(cfg.v[kcooldownLoss] == 60 && cfg.v[kcooldownWin] == 0);

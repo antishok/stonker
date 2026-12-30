@@ -20,7 +20,7 @@ constexpr Group groups[] = {
     group(Entry, "Monitoring", kperiod, ktimeout),
     group(Entry, "Price run", krun, klook),
     group(Entry, "Pullback", kminBars, kmaxBars, kdepth),
-    group(Entry, "Breakout", ktrigger, kbuffer, kchase),
+    group(Entry, "Breakout", ktrigger, kbuffer, kchase, kminPrint),
 
     group(Entry, "Re-entry cooldown", kcooldownLoss, kcooldownWin),
 

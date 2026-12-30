@@ -108,7 +108,10 @@ inline constexpr const char *automation[] = {
     "Estimated fees are corrected when broker commissions arrive.",
     "Skip entries when the buy limit minus the initial stop exceeds this percentage of the price run. "
     "At 40%, a 20-cent run allows an 8-cent stop distance. Zero disables this check. "
-    "Max stop distance still applies."};
+    "Max stop distance still applies.",
+    "Wait for one trade of at least this many shares at or above the breakout trigger in the same entry "
+    "candle. Smaller trades still update indicators and stops. Zero disables the filter. Applies to "
+    "automatic entries in Shadow, Paper and Live, including Scanner Shadow."};
 static_assert(sizeof(automation) / sizeof(*automation) == autom::tabs[4]);
 inline constexpr const char *advanced[] = {
     "Wait this long before holding an arrow starts repeating size or price changes.",

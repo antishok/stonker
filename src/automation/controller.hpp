@@ -141,7 +141,7 @@ struct Controller {
     vector<Bar> buffer;
     vector<int> orders;
     Plan candidate;
-    bool signal = false;
+    bool signal = false, waitingPrint = false;
     function<time_t()> logTime = [] { return time(nullptr); };
     string lastReason;
     void log(string x, const string &detail = {}) {
@@ -255,6 +255,7 @@ struct Controller {
         armed = now;
         cooldownUntil = 0;
         exiting = a = b = warm = closing = trimmed = cancelling = failed = manual = signal = false;
+        waitingPrint = false;
         first = lastTrade = warning = ended = barTime = resumeBar = 0;
         order = -1;
         qty = initial = attempts = 0;
@@ -373,10 +374,12 @@ struct Controller {
         }
         lastTrade = now;
         if (t - t % s.entry.period != barTime) {
-            signal = false;
+            signal = waitingPrint = false;
             barTime = t - t % s.entry.period;
             prior = s.high;
         }
+        bool awaiting = waitingPrint;
+        waitingPrint = false;
         double old = s.entry.bars.empty() ? 0 : s.entry.bars.back().c;
         s.add(tick);
         if (d.exposed) {
@@ -394,11 +397,19 @@ struct Controller {
         candidate =
             s.evaluate(market().bid, market().ask, market().tick, s.cfg.v[kloss] - ledger.lost, prior);
         if (candidate.trigger && px + 1e-8 >= candidate.trigger) {
-            signal = (signal || old < candidate.trigger - 1e-8) && candidate.reason.empty() &&
+            bool confirmed = signal;
+            signal = (confirmed || awaiting || old < candidate.trigger - 1e-8) && candidate.reason.empty() &&
                      fresh(now) && !e.halts.get(market().con).active();
             if (cooling(now))
                 signal = false;
-            if (!signal) {
+            // A small print keeps a valid crossing eligible until this candle ends.
+            // Once confirmed, a smaller print in the same dispatch must not undo it.
+            if (signal && !confirmed && v < s.cfg.v[kminPrint]) {
+                waitingPrint = true;
+                signal = false;
+                candidate.reason = "Waiting for minimum print";
+                candidate.detail = fmt(v, 0) + " / " + fmt(s.cfg.v[kminPrint], 0) + " shares";
+            } else if (!signal) {
                 s.missed = barTime;
                 if (candidate.reason.empty())
                     candidate.reason = "Break already passed or stale book";

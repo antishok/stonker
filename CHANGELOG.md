@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.15.7 (scanner branch preview)
+
+- Add an optional minimum individual breakout print under Automation → Entry. Applies across execution modes and Scanner Shadow. Existing settings default to zero (off).
+- Support minPrint in replay and preserve older INIs.
+
 ## Changes in 0.15.6 (scanner branch preview)
 
 - Keep monitoring an armed main ticker and unfilled orders. Reserve stocks only for open positions and active standalone Automation.

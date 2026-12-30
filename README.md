@@ -7,7 +7,7 @@ A keyboard-first trading app for Windows, built in C++ with Win32. It connects t
 - **Custom hotkeys** for buying by dollar amount or share count, scaling out of positions and cancelling orders.
 - **Order ticket** with bid and ask prices, configurable limit offsets and exchange routing. Supports whole-share US stock orders during regular and extended hours.
 - **Portfolio and order history** with fills, fees, P&L and halt status.
-- **Pullback automation** with risk limits, partial exits and trailing stops. You can monitor one ticker while trading another manually.
+- **Pullback automation** with optional breakout print confirmation, risk limits, partial exits and trailing stops. You can monitor one ticker while trading another manually.
 - **Market recording** for up to three tickers, historical tick downloads and automatic recordings of every automation session.
 
 ## Getting started

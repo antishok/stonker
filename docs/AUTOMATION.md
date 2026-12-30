@@ -2,6 +2,12 @@
 
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
+## Minimum breakout print
+
+In **Automation → Entry → Breakout**, set **Min print (shares, 0 off)** to the minimum size of a single trade confirming a breakout. Zero preserves the old behavior. For example, at 100, two 50-share trades do not qualify. A 100-share trade at or above the trigger qualifies if the setup still passes. The first crossing itself can qualify. Otherwise Monitor reports **Waiting for minimum print**. Waiting ends if the price falls below the trigger, a required check fails or the entry candle changes. An eligible fresh crossing can start another wait. Small trades still update indicators and trigger stops. Buy now bypasses this automatic entry check.
+
+The saved value applies to Shadow, Paper, Live and Scanner Shadow. **Exit → First target (R)** remains the shared target. Save before starting a new session. For replay, compare an older INI against `--variant print100:minPrint=100,target=2.5`. The saved key is `auto.minPrint`.
+
 ## Optional stop distance relative to the run
 
 In **Automation → Risk → Stops and loss limits**, set **Max stop / run (%, 0 off)** to **40** and save. Enter **0** to disable it, the default for existing and new INIs. It applies to new automation entries in Shadow, Paper and Live.

@@ -4,6 +4,10 @@ Use this page to decide what to try next and which experiments are worth repeati
 
 When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
 
+## Shipped in 0.15.7
+
+Optional minimum individual breakout print in Automation → Entry. On December 30, 2026, 0.15.6 offline simulations at 2% below HOD and 25% trim compared 1R without a filter against 2.5R and 100 shares. Matched net rose from $219 to $325 across 34 windows including an open position marked at bid less fees. Other scanner net rose from $682 to $1,078 over 426 windows, falling to −$135 without the strongest date. Keep zero as the default and compare with fresh Warrior feeds. Verify two small prints do not add up, a later valid print can confirm, and small trades still trigger stops.
+
 ## Shipped in 0.14.19
 
 Historical downloads show progress on the recorder taskbar button so the user can follow a long download while working elsewhere. Hiding the recorder transfers progress to the main window if visible. Check cancel, completion and an IB error on Windows. Settings → General now saves Skip size-only quotes for the next download. Check persistence and the exported ignore_size_only flag.
