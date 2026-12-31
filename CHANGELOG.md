@@ -1,5 +1,11 @@
 # Changelog
 
+## Changes in 0.16.1 (scanner branch preview)
+
+- Display IBKR account restrictions on the main ticket and block opening buys and additions. Closing orders and short covers remain available.
+- Exclude restricted symbols during scanner qualification and move to the next candidate. Show the reason in Selection and record the broker message.
+- Refuse restricted entries in standalone automation, including Shadow, while preserving position management.
+
 ## Changes in 0.16.0 (scanner branch preview)
 
 - Run a premarket Squeeze simulation beside Pullback on the same Scanner Shadow feeds. Track independent fills, exits, net results and unfinished positions.

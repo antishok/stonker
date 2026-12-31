@@ -100,6 +100,9 @@ string StonkerWindow::helpText(HWND owner, POINT pt) {
         }
         return {};
     }
+    if (owner == win && !settings && e.subscribed && e.nt && y >= 125 && y < 148 &&
+        x >= layout().pad()+10 && x < layout().pad()+10+layout().symbolW())
+        return e.symbol + " / IBKR blocks new entries. " + e.nt.text;
     if (owner == win && onStatus(x, y))
         return footerText;
     if (!settings)

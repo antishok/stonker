@@ -203,6 +203,10 @@ struct Controller {
         lastReason.clear();
         d.shadow = !cfg.v[kmode];
         d.stopAfterTrade = cfg.stopAfterTrade;
+        if (market().nt) {
+            alarm("NT / " + market().nt.text);
+            return;
+        }
         if (!cfg.valid() || !e.canAutomate() || !market().liveBook() || !market().con || !clean() ||
             !contains(market().venues, venue) || venue.find(',') != string::npos) {
             alarm("Need live book, flat position, valid route and no pending orders");
@@ -835,6 +839,10 @@ struct Controller {
                         fmt(candidate.depth, 1) + "%    Loss used $" + fmt(ledger.lost - reserved);
         }
         if (!d.exposed) {
+            if (market().nt) {
+                end("NT / " + market().nt.text);
+                return;
+            }
             if (!permitted || !clean() || !e.canAutomate() || !market().liveBook() || !trouble.empty() ||
                 utc < session || utc >= session + 57600 - 15 || halt) {
                 end(halt              ? "Trading halted - monitoring stopped"

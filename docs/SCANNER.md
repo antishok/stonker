@@ -1,4 +1,8 @@
-# Scanner · 0.16.0 preview
+# Scanner · 0.16.1 preview
+
+## Restricted symbols
+
+During monitoring, stonker checks the account eligibility reasons in the existing IBKR stock lookup. A restricted match skips the quote and trade subscriptions and yields its slot to the next eligible candidate. Hover over **Top Gainers → Selection** for all reported reasons. A recording includes a `restricted` event in `scanner.tsv`. This applies even with Shadow off. Preview alone does not request contract details. Stop and restart monitoring to refresh exclusions. Reconnecting also refreshes them.
 
 Open **Scanner** at the bottom right of the main window. Preview works without a broker connection. Update stonker first, then use private Firefox extension 0.4.5 for the full initial HOD table. The existing native bridge works unchanged. Older 0.3 snapshots only populate Top Gainers.
 

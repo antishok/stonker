@@ -202,3 +202,8 @@ Arming a ticker can mean watching for a setup. Keep recording until an actual ac
 ### Scanner Shadow comparison · 0.16.0 preview
 
 Implemented a separate premarket squeeze simulation on the scanner's existing feeds to measure whether short breakouts add opportunities missed by pullbacks. The exploratory comparison on 472 historical windows improved the original squeeze from 31 winners in 130 fills to 34 in 121 after skipping signals with two or more exhaustion warnings. A few outsized moves dominated the outcome. The same filter removed too many pullback winners, so Pullback stays unchanged. Compare matched monitoring periods, net after fees, missed entries and unfinished positions on new observations. Check sensitivity to removing the biggest winners. Keep the one-fill rule during this test.
+
+
+### Account-specific opening restrictions · 0.16.1 preview
+
+Implemented entry checks using the repeated ineligibility reasons in the existing contract details response. Shadow could otherwise simulate positions the broker would reject. The offline decoder found explicit restrictions for seven of 46 symbols in 242 recorded responses. Tests cover repeated reasons, trading modes, exit handling and scanner replacement. Verify the NT tooltip against the broker on Paper and check that restarting monitoring refreshes exclusions.

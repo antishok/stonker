@@ -1,5 +1,7 @@
 # stonker · Pullback automation
 
+An explicit IBKR trading restriction prevents new entries in Shadow, Paper and Live. If the restriction appears while a position is open, the automation continues managing the exit. An empty eligibility list cannot guarantee that IBKR will accept an order.
+
 This is an experimental build. The Windows binary was cross-compiled. Automated tests use synthetic feeds and broker messages. No Windows UI session, live data subscription or TWS paper/live session was available during development.
 
 ## Minimum breakout print

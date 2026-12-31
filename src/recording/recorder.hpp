@@ -18,6 +18,7 @@ struct Feed {
     int lookup = 0, matches = 0, con = 0, book = 0, last = 0, minute = 0, fine = 0, type = 0;
     uint64_t added = 0, updates = 0, trades = 0, recent = 0;
     bool pending = false, quiet = false, sawBid = false, sawAsk = false;
+    wire::Restriction nt;
     string state() const {
         if (!issue.empty())
             return issue;
@@ -153,11 +154,14 @@ class Recorder {
                 ++f.matches;
                 if (c.t(2) == f.symbol && c.t(3) == "STK" && c.t(10) == "USD")
                     f.con = c.n(1);
+                f.nt=wire::restriction(m.t(3));
                 f.increment=decimal(wire::Msg(m.t(3)).t(2),0);
             }
             if (req == f.lookup && id == 52 && !f.book) {
                 if (f.matches != 1 || f.con <= 0)
                     f.issue = "Check ticker";
+                else if (tap && f.nt)
+                    f.issue = f.nt.label;
                 else
                     subscribe(f, now);
             }

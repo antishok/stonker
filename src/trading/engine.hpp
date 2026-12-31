@@ -73,6 +73,7 @@ struct QuoteReport {
 };
 struct Market {
     string symbol, venues;
+    wire::Restriction nt;
     int feed = -1, con = 0, type = 0;
     double previousClose = NAN, bid = NAN, ask = NAN, last = NAN, tick = 0;
     uint64_t bt = 0, at = 0;
@@ -568,6 +569,7 @@ struct Engine : Market {
         con = matches = type = 0;
         tick = 0;
         venues = "";
+        nt = {};
         feed = -1;
         clearPrices();
         feedIssue.clear();
@@ -608,6 +610,8 @@ struct Engine : Market {
         if (action == 2 && (!h || trunc(h) != h))
             return fail("Exit requires a nonzero whole-share position.");
         bool buy = action == 0 || (action == 2 && h < 0);
+        if (buy && h >= 0 && m.nt)
+            return fail(m.symbol + " NT / " + m.nt.text);
         t.side = buy ? "BUY" : "SELL";
         t.manual = !limit.empty();
         if (!(t.manual && paper())) {
@@ -681,6 +685,10 @@ struct Engine : Market {
             (!(paper() && t.manual) &&
              (!target.book() || (target.type != 1 && !(target.type == 3 && paper())))))
             return;
+        if (target.nt && t.side == "BUY" && !(holdingFor(target.con) <= -t.qty)) {
+            notice = target.symbol + " NT / " + target.nt.text;
+            return;
+        }
         if (next >= 90000000)
             throw runtime_error("Order ID range exhausted.");
         Row r;
@@ -777,6 +785,7 @@ struct Engine : Market {
                     ++p.matches;
                     if (c.n(1) == key && c.t(2) == p.symbol && c.t(3) == "STK" && c.t(10) == "USD") {
                         p.venues = details.t(4);
+                        p.nt = wire::restriction(m.t(3));
                         p.tick = decimal(details.t(2), 0);
                     }
                 }
@@ -968,6 +977,7 @@ struct Engine : Market {
             if (c.t(2) == symbol && c.t(3) == "STK" && c.t(10) == "USD") {
                 con = c.n(1);
                 venues = details.t(4);
+                nt = wire::restriction(m.t(3));
                 tick = decimal(details.t(2), 0);
             }
         }
@@ -978,6 +988,7 @@ struct Engine : Market {
             lookup = -1;
             if (matches != 1 || con <= 0) {
                 con = 0;
+                nt = {};
                 notice = "No unique US stock. Check ticker.";
                 return;
             }
@@ -997,7 +1008,9 @@ struct Engine : Market {
             subscribed = true;
             quotes.started = now;
             quotes.initialFarm = marketFarmSeen;
+            if (nt) stonkerLog.add(symbol + " NT / " + nt.text);
             if (pinned.con == con) {
+                pinned.nt = nt;
                 static_cast<Market &>(*this) = std::move(pinned);
                 pinned = Market{};
                 quotes.attemptStart = now;

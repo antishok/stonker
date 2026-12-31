@@ -56,7 +56,25 @@ int main(int argc, char **argv) {
         recv(1, i(1, e.feed) + i(2, 2) + d(3, a));
     };
     auto plan = [&](int a) { return e.plan(a, "100", true, "2", "ARCA", 11500); };
+    {
+        e.load("ABC");
+        auto details = s(2,"0.01") + s(4,"SMART,ARCA") +
+            s(58,s(1,"i189")+s(2,"No Opening Trades")) + s(58,s(1,"i69")+s(2,"Microcap"));
+        recv(10, i(1,e.lookup)+s(2,contract)+s(3,details));
+        recv(52, i(1,e.lookup));
+        quote(4.91,4.92);
+        assert(e.nt.text=="i189 No Opening Trades / i69 Microcap");
+        assert(plan(0).error.find("NT /")!=string::npos);
+        e.pos[123]=50;
+        assert(!plan(0).error.empty() && plan(1).error.empty() && plan(2).error.empty());
+        e.pos[123]=-50;
+        assert(plan(2).error.empty() && plan(2).side=="BUY");
+        e.pos.clear();
+        assert(!restriction(s(2,"0.01")) && !restriction(s(58,"")));
+        assert(restriction(s(58,s(1,"newCode"))));
+    }
     qualify();
+    assert(!e.nt);
     assert(!plan(0).error.empty());
     assert(wire::number(out[out.size() - 2].substr(4)) == 259);
     assert(wire::Msg(out[out.size() - 2].substr(8)).n(1) == 3);

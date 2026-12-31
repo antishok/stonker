@@ -41,7 +41,7 @@ struct Msg {
     map<int, U> ints;
     map<int, string> strs;
     map<int, double> dbl;
-    explicit Msg(const string &b, vector<string> *bars = nullptr) {
+    explicit Msg(const string &b, vector<string> *repeated = nullptr, int field = 2) {
         size_t p = 0;
         auto read = [&]() {
             U v = 0;
@@ -75,8 +75,8 @@ struct Msg {
                 if (len > b.size() - p)
                     throw runtime_error("length");
                 strs[k] = b.substr(p, len);
-                if (bars && k == 2)
-                    bars->push_back(strs[k]);
+                if (repeated && k == field)
+                    repeated->push_back(strs[k]);
                 p += len;
                 break;
             }
@@ -96,6 +96,30 @@ struct Msg {
         return dbl.count(k) && isfinite(dbl[k]) && abs(dbl[k]) < 1e20 ? dbl[k] : fallback;
     }
 };
+// ContractDetails field 58 repeats IneligibilityReason { id, description }.
+// Preserve all reasons, including unfamiliar broker codes. Never infer a ban from missing data.
+struct Restriction {
+    string text, label;
+    explicit operator bool() const { return !text.empty(); }
+};
+inline Restriction restriction(const string &details) {
+    vector<string> reasons;
+    Msg decoded(details, &reasons, 58);
+    Restriction out;
+    for (auto &raw : reasons) {
+        Msg reason(raw);
+        string id = reason.t(1), desc = reason.t(2);
+        if (id.empty() && desc.empty()) continue;
+        for (char &c : desc) if (c == '\r' || c == '\n' || c == '\t') c = ' ';
+        if (!out.text.empty()) out.text += " / ";
+        out.text += (id.empty() ? "" : id + " ") + desc;
+        if (out.label.empty())
+            out.label = id == "i125" ? "NT / Clearing" : id == "i69" ? "NT / Microcap" :
+                        id == "i128" ? "NT / Closing only" :
+                        id == "i189" ? "NT / Compliance" : "NT / IBKR " + id;
+    }
+    return out;
+}
 inline string stock(string symbol, string route, int con = 0) {
     return (con ? i(1, con) : "") + s(2, symbol) + s(3, "STK") + s(8, route) + s(10, "USD");
 }

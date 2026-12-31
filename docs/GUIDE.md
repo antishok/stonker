@@ -1,5 +1,9 @@
 # stonker user guide
 
+## Red NT indicator
+
+After loading a ticker, hover over the red **NT** beside its route for the reasons IBKR returned. The ticket still shows quotes. Buying or adding to a long position is blocked, including via hotkeys. Selling an existing long or covering a short still uses the normal order checks. Reload the ticker to request fresh contract details. A missing badge does not guarantee order acceptance.
+
 ## First run
 
 1. Extract the whole archive to a writable folder. Use a recent IB Gateway in IB API mode or TWS. Sign in to paper trading. Authentication stays with IBKR.

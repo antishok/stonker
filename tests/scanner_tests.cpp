@@ -244,6 +244,26 @@ int main(){
         assert(!rec.d.busy && !e.capture && !std::filesystem::exists(root));
     }
     assert(count(sent.begin(),sent.end(),3)==0);
+    for(bool shadow:{false,true}){
+        u.shadow=shadow;
+        mon.start(u,cfg,root.string());
+        mon.cycle(55000,wall);
+        auto &f=rec.d.feeds.front();
+        string sym=f.symbol;
+        auto details=s(2,"0.01")+s(58,s(1,"i189")+s(2,"No Opening Trades"));
+        e.receive(10,i(1,f.lookup)+s(2,stock(sym,"SMART",con++))+s(3,details),55001);
+        assert(mon.status.restricted.empty());
+        e.receive(52,i(1,f.lookup),55002);
+        assert(!f.book && !f.last && !mon.slots.at(sym)->attached);
+        mon.cycle(55003,wall+3);
+        assert(!mon.slots.count(sym) && !mon.comparisons.count(sym));
+        assert(mon.slots.count("DD") && rec.d.feeds.size()==3);
+        assert(scanner::reservation(e,sym,&mon.status)=="NT / Compliance");
+        mon.cycle(55400,wall+400);
+        assert(!mon.slots.count(sym));
+        mon.stop("manual");
+        assert(mon.status.restricted.empty());
+    }
     // One folder per monitoring interval, including an idle start and gaps.
     u.record=true;
     u.shadow=true;

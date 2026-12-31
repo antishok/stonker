@@ -34,6 +34,7 @@ struct Status {
     int unfinished=0;
     Totals squeeze;
     int squeezeUnfinished=0;
+    map<string,wire::Restriction> restricted;
     void close(const ClosedTrade &t){
         trades.push_back(t);
         auto &row=t.squeeze?squeeze:totals[t.symbol];
@@ -84,15 +85,16 @@ inline int64_t nextStop(int64_t wall,int minute){
     }
     return 0;
 }
-inline string reservation(const Engine &e,const string &name){
+inline string reservation(const Engine &e,const string &name,const Status *state=nullptr){
+    if(state && state->restricted.count(name))return state->restricted.at(name).label;
     if(e.automation.active && e.autoMarket().symbol==name)return "Automation";
     for(auto &p:e.portfolio)
         if(p.second.stockUSD && !p.second.closed && p.second.symbol==name)return "Account position";
     return {};
 }
-inline vector<string> reservations(const Engine &e,const Frame &f){
+inline vector<string> reservations(const Engine &e,const Frame &f,const Status *state=nullptr){
     vector<string> blocked;
-    for(auto &r:f.rows)if(!reservation(e,r.symbol).empty())blocked.push_back(r.symbol);
+    for(auto &r:f.rows)if(!reservation(e,r.symbol,state).empty())blocked.push_back(r.symbol);
     return blocked;
 }
 
@@ -283,7 +285,7 @@ struct Monitor {
         loggedFrame=input.frame.stamp;
         const auto &rules=input.filters;
         auto describe=[&](const scanner::Row &r){
-            auto reason=reservation(source,r.symbol);
+            auto reason=reservation(source,r.symbol,&status);
             if(reason.empty())reason=rules.explain(r);
             return "rank="+to_string(r.rank)+" price="+fmt(r.price,6)+" float="+fmt(r.shares,0)+
                 " volume="+fmt(r.volume,0)+" dailyRVOL="+fmt(r.relative,6)+" gain="+fmt(r.gain,6)+" news="+to_string(r.news)+
@@ -325,6 +327,15 @@ struct Monitor {
         cfg=settings;
         dir=std::move(folder);
         rec.tap=[this](const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now){
+            // Only accept a completed, unambiguous USD stock lookup. Defer
+            // selection until cycle() so capture's feed iterator stays valid.
+            if(id==52 && f.matches==1 && f.con>0 && f.nt){
+                status.restricted[f.symbol]=f.nt;
+                rec.scannerEvent(f.symbol,"restricted",f.nt.text);
+                stonkerLog.add("Scanner "+f.symbol+" NT / "+f.nt.text);
+                publishAt=0;
+                return;
+            }
             if(!status.shadow || !f.book)return;
             auto it=slots.find(f.symbol);
             if(it==slots.end())return;
@@ -362,6 +373,7 @@ struct Monitor {
     void interrupted(uint64_t now){
         if(!status.active)return;
         endComparisons("disconnect");
+        status.restricted.clear();
         retryAt=now+30000;
         status.message="IBKR disconnected / retrying every 30s";
         status.lines.clear();status.feedStates.clear();
@@ -397,6 +409,7 @@ struct Monitor {
         }
         slots.clear();
         owned=false;
+        status.restricted.clear();
         status.active=status.recording=status.shadow=false;
         status.pinned.clear();
         status.lines.clear();status.feedStates.clear();
@@ -423,22 +436,22 @@ struct Monitor {
         }
         bool online=input.frame.fresh(wall);
         bool refresh=now>=publishAt;
-        if(!refresh)for(auto &p:slots)if(!reservation(source,p.first).empty()){refresh=true;break;}
+        if(!refresh)for(auto &p:slots)if(!reservation(source,p.first,&status).empty()){refresh=true;break;}
         if(refresh){
             vector<string> names;
             // Keep open simulations and their exits even when rank or browser changes.
-            for(auto &p:slots)if(p.second->bot.d.exposed && reservation(source,p.first).empty())names.push_back(p.first);
+            for(auto &p:slots)if(p.second->bot.d.exposed && reservation(source,p.first,&status).empty())names.push_back(p.first);
             status.pinned=names;
-            names=scanner::select(input.frame,input.filters,wall,std::move(names),reservations(source,input.frame));
+            names=scanner::select(input.frame,input.filters,wall,std::move(names),reservations(source,input.frame,&status));
             // Freeze the existing recorder on browser loss. Never admit new entries.
-            if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&reservation(source,f.symbol).empty()&&
+            if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&reservation(source,f.symbol,&status).empty()&&
                 find(names.begin(),names.end(),f.symbol)==names.end())names.push_back(f.symbol);
             publishAt=now+250;
             for(auto it=slots.begin();it!=slots.end();)
                 if(find(names.begin(),names.end(),it->first)==names.end()){
                     auto &s=*it->second;
                     if(s.attached)history[it->first]={s.bot.ledger.lost,s.bot.cooldownUntil};
-                    auto why=reservation(source,it->first);
+                    auto why=reservation(source,it->first,&status);
                     if(s.bot.d.exposed){
                         ++status.unfinished;
                         rec.scannerEvent(it->first,"unfinished",why);
@@ -477,7 +490,7 @@ struct Monitor {
             if(owned && input.record){
                 string summary=online?"":"stale";
                 if(online)for(const auto &r:input.frame.rows){
-                    string why=reservation(source,r.symbol);
+                    string why=reservation(source,r.symbol,&status);
                     if(why.empty())why=input.filters.reject(r);
                     if(find(status.pinned.begin(),status.pinned.end(),r.symbol)!=status.pinned.end())
                         why="position";

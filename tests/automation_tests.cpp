@@ -77,6 +77,23 @@ struct Run {
     }
 };
 int main() {
+    for(int mode : {0,1,2}){
+        Run r(mode==0,false,{},false,mode==2);
+        r.e.nt={"i69 restricted","NT / Microcap"};
+        r.c.step(1010,utc);
+        assert(!r.c.d.active && !r.c.d.exposed);
+        r.c.start(r.cfg,"SMART",1020,utc);
+        assert(!r.c.d.active && r.c.d.status.find("NT /")!=string::npos);
+        assert(count(r.sent.begin(),r.sent.end(),3)==0);
+    }
+    {
+        Run r(true);
+        r.buy();
+        r.e.nt={"i128 risk","NT / Closing only"};
+        r.book(4.80,1100);
+        r.c.step(1100,utc);
+        assert(!r.c.qty && r.c.d.stats().trades==1);
+    }
     {
         Config cfg;
         assert(cfg.v[kfloorStart] == 0 && cfg.v[kfloorGap] == 1.5);

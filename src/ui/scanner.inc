@@ -16,6 +16,13 @@ string StonkerWindow::scanHelp(POINT pt){
         if(pt.x>=layout.column(215) && pt.x<layout.column(286))return "Gainers position when this HOD row was first seen. A dash means it was absent from the ranking.";
         if(pt.x>=layout.column(370) && pt.x<layout.column(464))return "Daily relative volume from the HOD row. It can differ from the current value in Top Gainers.";
     }
+    if(!scanTrades && pt.x>=layout.column(656) && pt.y>=layout.gainY()+48 && pt.y<layout.statusY()){
+        int rank=1+(pt.y-layout.gainY()-48)/layout.rowHeight();
+        for(const auto &r:scanFrame.rows)if(r.rank==rank){
+            auto it=view.scan.restricted.find(r.symbol);
+            if(it!=view.scan.restricted.end())return r.symbol+" / "+it->second.text;
+        }
+    }
     if(pt.y>=layout.gainY()+26 && pt.y<layout.gainY()+48){
         if(pt.x>=layout.column(352) && pt.x<layout.column(426))return "Cumulative volume from Top Gainers, in millions of shares.";
         if(pt.x>=layout.column(576) && pt.x<layout.column(656))
@@ -228,7 +235,7 @@ void StonkerWindow::paintScan(){
     const char *names[]={"Top N","Min $","Max $","Float M","Min RVOL","Min Vol M","Gain %","HOD sec","News 0/1","Max feeds","Stop ET"};
     for(int i=0;i<11;++i)label(20+layout.inputStep()*i,45,layout.inputStep()-6,26,names[i],muted,0);
     bool missingVolumeFeed=online && !scanFrame.hasVolume && rules.minVolume>0;
-    auto selected=scanner::select(scanFrame,rules,now,st.pinned,scanner::reservations(e,scanFrame));
+    auto selected=scanner::select(scanFrame,rules,now,st.pinned,scanner::reservations(e,scanFrame,&st));
     auto chosen=[&](const string &name){
         return find(selected.begin(),selected.end(),name)!=selected.end();
     };
@@ -283,7 +290,7 @@ void StonkerWindow::paintScan(){
         else if(a.kind==2)reason="Late / ignored";
         else if(!scanner::recent(a,rules,now))reason="Expired";
         else if(current==scanFrame.rows.end())reason="Outside top 10";
-        else if(auto use=scanner::reservation(e,a.symbol);!use.empty())reason=use;
+        else if(auto use=scanner::reservation(e,a.symbol,&st);!use.empty())reason=use;
         else if(auto fail=rules.explain(*current);!fail.empty())reason="Now: "+fail;
         else if(!scanner::recent(*current,rules,now))reason="No active HOD priority";
         else reason=watching(a.symbol)?"Monitoring":chosen(a.symbol)?"Priority":"Waitlist";
@@ -301,7 +308,7 @@ void StonkerWindow::paintScan(){
     row(gain+26,gx,gh,10,muted,true);
     for(const auto &r:scanFrame.rows){
         bool priority=scanner::recent(r,rules,now);
-        string reason=scanner::reservation(e,r.symbol);
+        string reason=scanner::reservation(e,r.symbol,&st);
         if(reason.empty())reason=rules.explain(r);
         if(watching(r.symbol)){
             bool held=find(st.pinned.begin(),st.pinned.end(),r.symbol)!=st.pinned.end();
@@ -314,7 +321,7 @@ void StonkerWindow::paintScan(){
             r.alert?to_string(max<int64_t>(0,now-r.alert)/1000)+"s":"--",reason};
         int y=gain+48+rh*(r.rank-1);
         if(r.rank%2)box(16,y,width-32,rh,panel);
-        row(y,gx,vals,10,chosen(r.symbol)?mint:muted);
+        row(y,gx,vals,10,st.restricted.count(r.symbol)?red:chosen(r.symbol)?mint:muted);
     }
     box(16,statusY,width-32,131,panel);
     string msg=st.active?st.message:!e.ready()?"Connect to TWS or Gateway to monitor.":

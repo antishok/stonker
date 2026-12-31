@@ -57,7 +57,9 @@ void StonkerWindow::ticket() {
     bool liveBook = e.liveBook();
     box(pad, 56, width, 96, panel, 14);
     label(pad + 10, 59, l.symbolW(), 23, "TICKER   /   " + shortcuts[2], muted, 0);
-    label(pad + 10, 125, l.symbolW(), 23,
+    int badge = e.subscribed && e.nt ? 29 : 0;
+    if (badge) label(pad + 10, 125, badge, 23, "NT", red, 1);
+    label(pad + 10 + badge, 125, l.symbolW() - badge, 23,
           e.symbol.empty() ? "No symbol" : e.symbol + "  /  " + routeChoice, blue, 0);
     int start = pad + l.symbolW() + 16;
     int cell = (W - pad - start) / (compact ? 4 : 5);
