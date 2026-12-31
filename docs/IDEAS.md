@@ -197,3 +197,8 @@ Two intervals of duplicate simulated coverage showed that manual and standalone 
 ### Scanner priority refinement · 0.15.6 preview
 
 Arming a ticker can mean watching for a setup. Keep recording until an actual account position appears or standalone Automation takes over. Synthetic checks exercise arming, working orders, position open and close, and pinned Automation. The HOD table gains space by keeping input guidance in tooltips. Verify the transition on a paper fill and confirm saved volume values remain next to RVOL after reopening.
+
+
+### Scanner Shadow comparison · 0.16.0 preview
+
+Implemented a separate premarket squeeze simulation on the scanner's existing feeds to measure whether short breakouts add opportunities missed by pullbacks. The exploratory comparison on 472 historical windows improved the original squeeze from 31 winners in 130 fills to 34 in 121 after skipping signals with two or more exhaustion warnings. A few outsized moves dominated the outcome. The same filter removed too many pullback winners, so Pullback stays unchanged. Compare matched monitoring periods, net after fees, missed entries and unfinished positions on new observations. Check sensitivity to removing the biggest winners. Keep the one-fill rule during this test.

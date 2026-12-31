@@ -31,7 +31,7 @@ inline constexpr const char *tips[]={
     "Minimum daily relative volume. Enter 5 for five times normal volume. Uses Daily Rate, not the five-minute percentage.",
     "Minimum cumulative shares traded today in millions, from Top Gainers. Enter 15 for 15 million. Zero disables this filter.",
     "Minimum percentage gain from the previous close. Enter 10 for a gain of at least 10%.",
-    "Seconds after a High of Day alert (including recent history at load) when the symbol has priority and Shadow may enter. A new alert restarts the timer. Zero removes the entry gate and keeps 60 seconds of priority.",
+    "Seconds after a High of Day alert (including recent history at load) when the symbol has priority and Pullback may enter. Premarket Squeeze uses its own breakout during pre-HOD watch too. A new alert restarts the timer. Zero removes the entry gate and keeps 60 seconds of priority.",
     "Enter 1 to require a news flame of any color, or 0 to allow stocks with or without news.",
     "Maximum tickers to monitor at once, from 1 to 10. Top N controls which ranks qualify. IBKR must also have enough tick-by-tick subscriptions available.",
     "Optional next stop in US Eastern time (24-hour H:MM or HH:MM). Blank runs until stopped. Stops Scanner and ends unfinished simulations. Independent Automation continues."

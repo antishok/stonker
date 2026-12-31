@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.16.0 (scanner branch preview)
+
+- Run a premarket Squeeze simulation beside Pullback on the same Scanner Shadow feeds. Track independent fills, exits, net results and unfinished positions.
+- Show both totals and the strategy on each row in Trade history. Record comparison events with a `squeeze.` prefix.
+
 ## Changes in 0.15.9 (scanner branch preview)
 
 - Add an optional profit floor in Automation → Exit for Shadow, Paper, Live and Scanner Shadow. It raises the local stop from the highest fresh bid, even before the first target sale. Existing settings leave it off.

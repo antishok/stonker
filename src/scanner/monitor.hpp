@@ -1,5 +1,6 @@
 #pragma once
 #include "scanner/feed.hpp"
+#include "scanner/squeeze.hpp"
 #include "recording/recorder.hpp"
 #include "automation/controller.hpp"
 
@@ -14,6 +15,7 @@ struct ClosedTrade {
     autom::Stamp entered=0, exited=0;
     int shares=0;
     double entry=0, exit=0, net=0;
+    bool squeeze=false;
 };
 struct Totals {
     int trades=0;
@@ -30,13 +32,15 @@ struct Status {
     map<string,Totals> totals;
     double net=0;
     int unfinished=0;
+    Totals squeeze;
+    int squeezeUnfinished=0;
     void close(const ClosedTrade &t){
         trades.push_back(t);
-        auto &row=totals[t.symbol];
+        auto &row=t.squeeze?squeeze:totals[t.symbol];
         ++row.trades;
         row.last=t.net;
         row.net+=t.net;
-        net+=t.net;
+        if(!t.squeeze)net+=t.net;
     }
 };
 inline int64_t epochMs(){return BrokerClock::pcUs()/1000;}
@@ -102,7 +106,7 @@ struct Slot {
     autom::Stamp entered=0;
     int entryQty=0;
     double entryPrice=0;
-    void account(Status &status,const string &symbol,autom::Stamp utc,int before){
+    void account(Status &status,const string &symbol,autom::Stamp utc,int before,bool squeeze=false){
         auto &s=bot.d.stats();
         if(s.qty>0 && !entryQty){
             entered=utc;
@@ -111,7 +115,7 @@ struct Slot {
         }
         if(s.trades>before && entryQty){
             status.close({symbol,entered,utc,entryQty,entryPrice,
-                          entryPrice+s.lastGross/entryQty,s.lastGross-s.lastFees});
+                          entryPrice+s.lastGross/entryQty,s.lastGross-s.lastFees,squeeze});
             entryQty=0;
         }
     }
@@ -166,6 +170,85 @@ struct Slot {
         bot.step(now,utc);
     }
 };
+// Read-only companion. It cannot subscribe, reserve a feed, or transmit orders.
+struct SqueezeSlot : Slot {
+    SqueezeTape tape;
+    uint64_t lastDiagnostic=0;
+    void begin(const recording::Feed &f,autom::Config c,uint64_t now,autom::Stamp utc){
+        using namespace autom;
+        c.v[kspread]=1;
+        c.v[kspreadCents]=0;
+        c.v[ktimeout]=0;
+        c.v[ksize]=0;
+        c.set(kstop,"3%");
+        c.set(kchase,"1%");
+        bot.d.stopAfterTrade=true;
+        attach(f,c,now,utc);
+        bot.warm=true; // Only real-time prints build the comparison candles.
+    }
+    void receive(const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now,autom::Stamp utc){
+        if(!bot.d.active)return;
+        if(id!=99){
+            if(id==17||id==108)return;
+            input(f,id,data,m,now,utc);
+            if(id==1 && m.n(1)==f.book && (m.n(2)==1||m.n(2)==2))
+                tape.quote(now,local.bid,local.ask);
+            return;
+        }
+        if(m.n(1)!=f.last || m.n(2)!=1 || local.halts.get(f.con).active())return;
+        wire::Msg x(m.t(3)),attr(x.t(2));
+        autom::Stamp t=x.ints[1];
+        double px=x.real(3),size=decimal(x.t(4));
+        if(attr.n(1)||attr.n(2)||!(px>0&&size>0)||!isfinite(px*size)||
+           t<utc-2||t>utc+1||t<bot.session||t<bot.s.latest)return;
+        bot.ticks=f.last;
+        bot.lastTrade=now;
+        bot.s.add({t,px,px,px,px,size,px*size});
+        if(bot.d.exposed){
+            if(px<=bot.stop)bot.closeFor(bot.stopKind+"-stop-trade");
+        }else tape.print(now,px,size);
+    }
+    void advance(bool eligible,uint64_t now,autom::Stamp utc,SqueezeAttempts &a,Status &out){
+        auto &d=bot.d;
+        if(!d.active || !d.shadow)return;
+        int before=d.stats().trades;
+        if(!d.exposed){
+            // No late admission of an old trigger after a pause or missed fill.
+            if(!eligible || utc<bot.session || utc>=bot.session+19800){
+                if(d.pendingBuy)bot.audit("cancel pending - ineligible");
+                bot.signal=d.pendingBuy=false;
+                tape.confirm=0;
+                return;
+            }
+            if(!d.pendingBuy){
+                if(!a.ready(now)||now<bot.armed+10000||!bot.ticks||!bot.fresh(now)||
+                   !local.liveBook()||!bot.trouble.empty()||!(local.tick>0)){
+                    tape.confirm=0;
+                    return;
+                }
+                auto trigger=tape.take(now,local.bid,local.ask);
+                if(!trigger.level)return;
+                auto p=squeezePlan(trigger,bot.s.cfg,local.tick);
+                if(!p.qty || local.ask>p.limit+1e-8 || local.bid<=p.stop){
+                    if(!lastDiagnostic||now-lastDiagnostic>=1000){
+                        bot.audit("skip flags="+to_string(trigger.warnings)+" price="+fmt(trigger.price,4));
+                        lastDiagnostic=now;
+                    }
+                    return;
+                }
+                bot.audit("signal flags="+to_string(trigger.warnings)+" move5="+fmt(trigger.gain,3)+
+                    " dollars2="+fmt(trigger.turnover,0)+" attempt="+to_string(a.tries+1));
+                bot.candidate=p;
+                bot.signal=true;
+                ++a.tries;
+                a.next=now+30000;
+            }else tape.confirm=0;
+        }
+        bot.step(now,utc);
+        if(d.exposed)a.filled=true;
+        account(out,local.symbol,utc,before,true);
+    }
+};
 struct Monitor {
     Engine &source;
     recording::Recorder &rec;
@@ -174,6 +257,20 @@ struct Monitor {
     autom::Config cfg;
     string dir;
     map<string,unique_ptr<Slot>> slots;
+    map<string,unique_ptr<SqueezeSlot>> comparisons;
+    map<string,SqueezeAttempts> attempts;
+    void dropComparison(const string &symbol,const string &reason){
+        auto it=comparisons.find(symbol);
+        if(it==comparisons.end())return;
+        if(it->second->bot.d.exposed){
+            ++status.squeezeUnfinished;
+            rec.scannerEvent(symbol,"squeeze.unfinished",reason);
+        }
+        comparisons.erase(it);
+    }
+    void endComparisons(const string &reason){
+        while(!comparisons.empty())dropComparison(comparisons.begin()->first,reason);
+    }
     uint64_t publishAt=0;
     bool owned=false,seenDashboard=false;
     uint64_t retryAt=0;
@@ -220,6 +317,7 @@ struct Monitor {
         status.recording=u.record;
         publishAt=0;
         history.clear();
+        attempts.clear();
         loggedFrame=0;
         previousAlerts.clear();
         input=u;
@@ -237,12 +335,25 @@ struct Monitor {
                     rec.scannerEvent(sym,kind,text);
                 };
                 s.attach(f,cfg,now,utc);
+                if(!attempts[f.symbol].filled && utc<autom::opening(utc)+19800){
+                    auto &other=comparisons[f.symbol];
+                    other=make_unique<SqueezeSlot>();
+                    other->bot.trace=[this,sym=f.symbol](const string &kind,const string &text){
+                        rec.scannerEvent(sym,"squeeze."+kind,text);
+                    };
+                    other->begin(f,cfg,now,utc);
+                }
                 auto &saved=history[f.symbol];
                 s.bot.ledger.lost=saved.first;
                 s.bot.cooldownUntil=saved.second;
             }
             s.local.halts.states[f.con]=source.halts.get(f.con);
             s.input(f,id,data,m,now,utc);
+            auto cmp=comparisons.find(f.symbol);
+            if(cmp!=comparisons.end()){
+                cmp->second->local.halts.states[f.con]=source.halts.get(f.con);
+                cmp->second->receive(f,id,data,m,now,utc);
+            }
         };
         stonkerLog.add(string("Scanner monitoring")+(u.record?" + recording":"")+(u.shadow?" + Shadow":""));
     }
@@ -250,6 +361,7 @@ struct Monitor {
     // A new subscription must warm up from scratch. Never carry simulated fills over a gap.
     void interrupted(uint64_t now){
         if(!status.active)return;
+        endComparisons("disconnect");
         retryAt=now+30000;
         status.message="IBKR disconnected / retrying every 30s";
         status.lines.clear();status.feedStates.clear();
@@ -276,6 +388,7 @@ struct Monitor {
     void stop(string why,bool connected=true){
         if(!status.active)return;
         retryAt=0;
+        endComparisons(why);
         rec.tap={};
         if(owned)rec.stop(connected?"manual":why,connected);
         for(auto &p:slots)if(p.second->bot.d.exposed){
@@ -332,6 +445,7 @@ struct Monitor {
                         stonkerLog.add("Scanner unfinished simulation "+it->first+" / "+why);
                     }
                     rec.scannerEvent(it->first,"removed",why.empty()?"No longer selected":why);
+                    dropComparison(it->first,why.empty()?"No longer selected":why);
                     it=slots.erase(it);
                 }
                 else ++it;
@@ -413,6 +527,11 @@ struct Monitor {
                         else if(bot.cooling(now))state+="Cooldown "+to_string((bot.cooldownUntil-now+999)/1000)+"s";
                         else state+=bot.d.status;
                     }
+                    auto cmp=comparisons.find(f.symbol);
+                    if(cmp!=comparisons.end() && cmp->second->bot.d.exposed){
+                        auto &other=cmp->second->bot;
+                        state="Squeeze "+to_string(other.qty)+" @ "+fmt(other.avg,4)+"  /  "+state;
+                    }
                     status.feedStates.emplace_back(f.symbol,state+"   /   "+f.state());
                     line=f.symbol+"   "+to_string(tot.trades)+" trades   Net "+autom::money(tot.net)+
                         "   Last "+(tot.trades?autom::money(tot.last):"--")+"   "+state+"   /   "+f.state();
@@ -425,15 +544,23 @@ struct Monitor {
         if(status.shadow)for(auto &pair:slots){
             auto &s=*pair.second;
             if(!s.attached)continue;
-            bool allow=false;
+            bool allow=false,qualified=false;
             if(online&&source.broker.fresh(now))for(auto &r:input.frame.rows)
-                if(r.symbol==pair.first && input.filters.reject(r).empty() &&
-                   (!input.filters.hod || recent(r,input.filters,wall)))allow=true;
+                if(r.symbol==pair.first && input.filters.reject(r).empty()){
+                    qualified=true;
+                    allow=!input.filters.hod || recent(r,input.filters,wall);
+                }
             auto &halt=source.halts.get(s.local.con);
             s.local.halts.states[s.local.con]=halt;
             int before=s.bot.d.stats().trades;
             s.cycle(allow&&!halt.active()&&s.bot.ledger.lost<cfg.v[autom::kloss],now,source.broker.seconds(now));
             s.account(status,pair.first,source.broker.seconds(now),before);
+            auto cmp=comparisons.find(pair.first);
+            if(cmp!=comparisons.end()){
+                auto &other=*cmp->second;
+                other.local.halts.states[other.local.con]=halt;
+                other.advance(qualified&&!halt.active(),now,source.broker.seconds(now),attempts[pair.first],status);
+            }
         }
         return refresh;
     }
