@@ -12,6 +12,18 @@ Read this list before the next replay or Shadow review. Keep an item here until 
 2. **Failed breakouts.** Compare the two-second exit below with and without the 10,000-share filter. Keep the older 18–20 second exit separate. That one needs bid below entry, peak below +0.25R and either a 0.5% bid drop in one second or less than 35% buying on at least $5,000 over two seconds.
 3. **Other comparisons.** Keep 10% vs 13% minimum run and the existing Squeeze vs Pullback comparison on the same fresh scanner activations. Check missed winners, later entries, overlapping losses and open positions. Keep depth research on hold pending incremental benefit over the same tape-only signal.
 
+### Light watch · January 1, 2027 · 0.16.6
+
+Use four full feeds by default to leave room for standalone Automation on an account with five tick streams. Use the existing dashboard for watchlist prices and cumulative volume. Keep fresh HOD priority, then use $500k and $100k estimated turnover bands over 30 seconds before rank. Moving on every short price burst caused more rotations without increasing Warrior coverage.
+
+Eight Warrior premarket captures, December 29–31. Use the recorded filter passes, ranks up to seven and 300s HOD window. Count ticker-days with at least 12 seconds of continuous selection before a displayed 5% or 10% rise within five minutes. See the scanner opportunity review below for the price screen. No simulated execution is implied.
+
+Replaying recorded candidate frames with the 0.16.6 selector, four by rank covered 10 of 12 qualifying 5% moves, four with turnover covered 11, and five by rank covered 12. All covered the three 10% moves. Selection starts were 87, 93 and 111 respectively. With a 32-second lead the 5% counts fell to 8, 9 and 11. Only three mornings and some earlier frames lack volume.
+
+Separate stress check using 426 custom Alpaca SIP recordings over 33 dates in November and December 2026. Reconstruct a limited ranking from recorded stocks after their own alerts, approximate prior close and local highs. Sample last and cumulative volume at 250 ms, reassess every second and allow 16 seconds between subscription starts on a symbol. Compare coverage of existing continuous-feed replay entries with prints below 100 shares excluded, 10% Pullback run, $50 risk, 180 ms delay. Require three seconds of selection for Pullback or twelve for Squeeze. Four by rank, five by rank and four with turnover respectively covered 68/69/70 of 76 Pullback entries and 67/67/68 of 87 Squeeze entries. At 300 ms plus one adverse cent the corresponding closed Squeeze counts were 60/60/61 of 79, excluding one unfinished. Four with turnover increased modeled subscriptions about 23% versus five by rank. One extra Squeeze accounts for the normal coverage gain.
+
+These are readiness estimates. Rankings outside the sample, actual Warrior alerts, activation latency, open trade pinning, changed entry paths and fills are not reconstructed in the Alpaca comparison. The small differences do not establish a P&L advantage. Check actual subscription changes, time from promotion to first usable prints, interrupted positions and missed breakouts in fresh captures. Keep the 10k buyer-volume and failed-breakout studies separate.
+
 ### Combining Pullback and Squeeze · January 1, 2027 · 0.16.3 offline
 
 **Shipped for comparison in 0.16.4.** As of 0.16.5, Trade history identifies the owner and shows Combined closed net and unfinished counts separately. [Combined](SCANNER.md#combined-comparison-in-0164) uses first-fill ownership in Scanner Record + Shadow. Review paired closed net by date, interrupted positions and blocked winners alongside both standalone strategies. Leave handoffs in offline replay.

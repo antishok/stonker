@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.16.6 (scanner branch preview)
+
+- Use Top Gainers for Light watch. Prioritize recent dollar volume among eligible tickers without fresh HOD alerts. Keep full feeds for pending buys and open positions in Pullback, Squeeze and Combined.
+- Default Max feeds to four. A saved five becomes four on upgrade. Choose five again before starting if desired.
+
 ## Changes in 0.16.5 (scanner branch preview)
 
 - Show Combined net alongside Pullback and Squeeze in Scanner Record + Shadow. Trade history identifies the owning strategy and separates closed results from unfinished positions. Pullback remains primary.

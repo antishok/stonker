@@ -31,6 +31,7 @@ struct Status {
     vector<string> lines;
     bool recording=false;
     vector<string> pinned;
+    LightWatch::Bands bands;
     vector<ClosedTrade> trades;
     vector<pair<string,string>> feedStates;
     map<string,Totals> totals;
@@ -391,6 +392,7 @@ struct Monitor {
     Engine &source;
     recording::Recorder &rec;
     Status status;
+    LightWatch watch;
     Update input;
     autom::Config cfg;
     string dir;
@@ -485,7 +487,8 @@ struct Monitor {
         }
         previousAlerts=std::move(current);
         for(const auto &r:input.frame.rows)
-            if(r.rank<=rules.rank)rec.scannerEvent(r.symbol,"candidate",describe(r));
+            if(r.rank<=rules.rank)rec.scannerEvent(r.symbol,"candidate",describe(r)+" turnoverBand="+
+                to_string(status.bands.count(r.symbol)?status.bands.at(r.symbol):-1));
     }
     map<string,pair<double,uint64_t>> history;
     Monitor(Engine &e,recording::Recorder &r):source(e),rec(r){}
@@ -494,6 +497,7 @@ struct Monitor {
         settings.v[autom::kmode]=0;
         if(u.shadow&&!settings.valid())return;
         status={true,u.shadow,"Waiting for dashboard",{}};
+        watch={};
         seenDashboard=false;
         retryAt=0;
         status.recording=u.record;
@@ -572,6 +576,7 @@ struct Monitor {
         status.message="IBKR disconnected / retrying every 30s";
         status.lines.clear();status.feedStates.clear();
         status.pinned.clear();
+        watch={};status.bands.clear();
         for(auto &pair:slots){
             auto &s=*pair.second;
             if(s.attached)history[pair.first]={s.bot.ledger.lost,s.bot.cooldownUntil};
@@ -586,6 +591,7 @@ struct Monitor {
         input.frame={};
         loggedFrame=0;
         previousAlerts.clear();
+        watch={};
         seenDashboard=false;
         publishAt=0;
         rec.stop("disconnect",false);
@@ -606,6 +612,7 @@ struct Monitor {
         status.restricted.clear();
         status.active=status.recording=status.shadow=false;
         status.pinned.clear();
+        watch={};status.bands.clear();
         status.lines.clear();status.feedStates.clear();
         status.message=why;
         stonkerLog.add("Scanner "+why);
@@ -615,6 +622,13 @@ struct Monitor {
         rec.scannerEvent("-","stop","Scheduled stop ET");
         stop("Scheduled stop ET",source.ready());
         return true;
+    }
+    bool needsFeed(const string &symbol) const {
+        auto busy=[](const auto &slot){return slot && (slot->bot.d.exposed || slot->bot.d.pendingBuy);};
+        auto s=comparisons.find(symbol);
+        auto c=combined.find(symbol);
+        return busy(slots.at(symbol)) || (s!=comparisons.end() && busy(s->second)) ||
+            (c!=combined.end() && (busy(c->second.pull)||busy(c->second.squeeze)));
     }
     bool cycle(uint64_t now,int64_t wall){
         if(checkStop(wall))return true;
@@ -634,9 +648,11 @@ struct Monitor {
         if(refresh){
             vector<string> names;
             // Keep open simulations and their exits even when rank or browser changes.
-            for(auto &p:slots)if(p.second->bot.d.exposed && reservation(source,p.first,&status).empty())names.push_back(p.first);
+            for(auto &p:slots)if(needsFeed(p.first) && reservation(source,p.first,&status).empty())names.push_back(p.first);
             status.pinned=names;
-            names=scanner::select(input.frame,input.filters,wall,std::move(names),reservations(source,input.frame,&status));
+            watch.update(input.frame,input.filters,wall);
+            status.bands=watch.bands;
+            names=scanner::select(input.frame,input.filters,wall,std::move(names),reservations(source,input.frame,&status),status.bands);
             // Freeze the existing recorder on browser loss. Never admit new entries.
             if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&reservation(source,f.symbol,&status).empty()&&
                 find(names.begin(),names.end(),f.symbol)==names.end())names.push_back(f.symbol);

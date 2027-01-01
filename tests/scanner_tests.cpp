@@ -90,7 +90,7 @@ int main(){
     assert((scanner::select(fifth,filter,wall)==vector<string>{"EE"}));
     fifth.rows[0].shares=3000000;
     assert((scanner::select(fifth,filter,wall)==vector<string>{"AA","EE"}));
-    assert(filter.maxFeeds==5);
+    assert(filter.maxFeeds==4);
     auto expanded=frame;
     expanded.rows[4].shares=1000000;
     for(int j=5;j<10;++j){
@@ -100,7 +100,28 @@ int main(){
         expanded.rows.push_back(next);
     }
     filter.rank=7;
-    assert(scanner::select(expanded,filter,wall).size()==5);
+    assert(scanner::select(expanded,filter,wall).size()==4);
+    {
+        scanner::LightWatch light;
+        auto snap=expanded;
+        for(auto &r:snap.rows){r.price=2;r.volume=1000000;}
+        for(int i=0;i<=30;i++){
+            snap.stamp=wall+1000*i;
+            if(i==30){snap.rows[4].volume+=50000;snap.rows[5].volume+=250000;}
+            light.update(snap,filter,snap.stamp);
+        }
+        auto pick=[&](){return scanner::select(snap,filter,snap.stamp,{}, {},light.bands);};
+        assert((pick()==vector<string>{"FF","EE","AA","BB"}));
+        snap.rows[3].alert=snap.stamp;
+        assert((pick()==vector<string>{"DD","FF","EE","AA"}));
+        auto protectedSet=scanner::select(snap,filter,snap.stamp,{"BB"},{"FF"},light.bands);
+        assert((protectedSet==vector<string>{"BB","DD","EE","AA"}));
+        snap.stamp+=1000;snap.rows[4].volume=-1;snap.rows[5].volume=10;
+        light.update(snap,filter,snap.stamp);
+        assert(!light.bands.count("EE") && light.bands.at("FF")==0);
+        light.update(snap,filter,snap.stamp+5000);
+        assert(light.bands.empty() && light.history.empty());
+    }
     expanded.rows[5].alert=wall;
     assert(scanner::select(expanded,filter,wall).front()=="FF");
     expanded.rows[5].alert=wall-61000;
@@ -184,6 +205,12 @@ int main(){
         assert(t->rule.flow->shares==600 && t->rule.flow->prints.size()==3);
         assert(t->local.ask==3.01 && t->local.bid==3.0 && t->local.askShares==500);
     }
+    assert(!mon.needsFeed("AA"));
+    auto &sq=mon.comparisons.at("AA")->bot.d;
+    sq.exposed=true;assert(mon.needsFeed("AA"));sq.exposed=false;
+    auto &jointState=mon.combined.at("AA").squeeze->bot.d;
+    jointState.pendingBuy=true;assert(mon.needsFeed("AA"));jointState.pendingBuy=false;
+    assert(!mon.needsFeed("AA"));
     auto &a=mon.slots.at("AA")->bot;
     a.signal=true;
     mon.cycle(132,wall+32);

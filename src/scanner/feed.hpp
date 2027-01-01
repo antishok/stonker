@@ -1,5 +1,7 @@
 #pragma once
 #include <algorithm>
+#include <deque>
+#include <map>
 #include <cmath>
 #include <cstdint>
 #include <sstream>
@@ -20,7 +22,7 @@ struct Alert : Row {
     std::string strategy;
 };
 struct Filters {
-    int rank=5, window=60, maxFeeds=5;
+    int rank=5, window=60, maxFeeds=4;
     double low=2, high=20, shares=10000000, relative=5, gain=10;
     bool news=false, hod=true;
     double minVolume=0;
@@ -132,15 +134,45 @@ inline Frame parse(std::string packet,int64_t now) {
 inline bool recent(const Row &r,const Filters &rules,int64_t now){
     return r.alert>0 && r.alert<=now && now-r.alert<=1000LL*(rules.window?rules.window:60);
 }
+// Only the dashboard is needed while a symbol waits for a full IBKR slot.
+struct LightWatch {
+    using Bands=std::map<std::string,int>;
+    using Samples=std::deque<std::pair<int64_t,double>>;
+    std::map<std::string,Samples> history;
+    int64_t stamp=0;
+    Bands bands;
+    void update(const Frame &frame,const Filters &rules,int64_t now){
+        if(!frame.fresh(now)){*this={};return;}
+        if(frame.stamp==stamp)return;
+        if(frame.stamp<stamp || frame.stamp-stamp>4000)history.clear();
+        stamp=frame.stamp;
+        bands.clear();
+        for(const auto &r:frame.rows){
+            if(!rules.reject(r).empty() || r.volume<0)continue;
+            auto &q=history[r.symbol];
+            if(!q.empty() && r.volume<q.back().second)q.clear();
+            q.emplace_back(stamp,r.volume);
+            while(q.size()>1 && q[1].first<=stamp-30000)q.pop_front();
+            int64_t age=stamp-q.front().first;
+            double dollars=age>=30000 && age<=34000 ? (r.volume-q.front().second)*r.price : 0;
+            bands[r.symbol]=dollars>=500000?2:dollars>=100000?1:0;
+        }
+        for(auto it=history.begin();it!=history.end();)
+            if(!bands.count(it->first))it=history.erase(it);else ++it;
+    }
+};
 inline std::vector<std::string> select(const Frame &frame,const Filters &rules,int64_t now,
-                                       std::vector<std::string> pinned={},const std::vector<std::string> &reserved={}){
+                                       std::vector<std::string> pinned={},const std::vector<std::string> &reserved={},
+                                       const LightWatch::Bands &bands={}){
     if(!frame.fresh(now))return pinned;
     std::vector<const Row*> eligible;
     for(const auto &r:frame.rows)
         if(std::find(reserved.begin(),reserved.end(),r.symbol)==reserved.end() && rules.reject(r).empty())eligible.push_back(&r);
     std::stable_sort(eligible.begin(),eligible.end(),[&](auto a,auto b){
         auto priority=[&](auto r){return recent(*r,rules,now)?r->alert:int64_t(0);};
-        return priority(a)>priority(b);
+        if(priority(a) || priority(b))return priority(a)>priority(b);
+        auto band=[&](auto r){auto i=bands.find(r->symbol);return i==bands.end()?0:i->second;};
+        return band(a)>band(b);
     });
     for(auto r:eligible){
         if(pinned.size()>=size_t(rules.maxFeeds))break;

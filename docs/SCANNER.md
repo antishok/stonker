@@ -1,4 +1,4 @@
-# Scanner · 0.16.5 preview
+# Scanner · 0.16.6 preview
 
 ## Restricted symbols
 
@@ -25,9 +25,15 @@ High of Day Momentum holds the latest 12 alerts. Resize or maximize Scanner to s
 
 Top Gainers shows current metrics for the top ten. A candidate must currently pass all filters. The defaults are top five, price $2–20, float up to 10 million shares, daily RVOL at least 5 and gain from close at least 10%. Unknown float or daily RVOL fails. **News 0/1** defaults to 0. Set 1 to require a visible flame of any age. A flame alone does not establish a catalyst.
 
-Open Pullback positions keep their slots. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension keeps the newest accepted time per ticker, even if it joins the top ten later. With three slots, a qualifying rank-four alert can replace a warm-up ticker ranked third. Other slots pre-warm by gainers rank. **Waiting for HOD** means the stock qualifies for advance monitoring while waiting for a timely alert. A dash under **Last HOD** means the extension has no eligible alert timestamp for this symbol. Alerts are informational until the normal strategy independently generates a signal.
+Pending buys and open positions in Pullback, Squeeze and Combined keep their slots during normal rotation. **Managing trade** identifies these tickers. A manual position or standalone Automation still takes precedence. For remaining slots, the newest timely HOD observations take priority, with gainers rank breaking ties. The extension keeps the newest accepted time per ticker, even if it joins the top ten later. With three slots, a qualifying rank-four alert can replace a warm-up ticker ranked third. The remaining slots favor recent turnover, then gainers rank. **Waiting for HOD** means the stock qualifies for advance monitoring while waiting for a timely alert. A dash under **Last HOD** means the extension has no eligible alert timestamp for this symbol. Alerts are informational until the normal strategy independently generates a signal.
 
 **HOD sec** sets priority and Pullback entry eligibility for 60 seconds by default. A new alert refreshes the window. The original observation time survives subscription setup. Starting monitoring within that window can use the remaining time. Recent history can activate the window. For example, set **HOD sec** to **300** to allow two more minutes after loading a three-minute-old alert. The clock on an initial alert is treated as today in US Eastern time. A future initial time is ignored. Reloading the page or starting Scanner again does not give an old event a new five minutes. Extension 0.4.5 checks all loaded HOD rows, while stonker with 0.4.4 can use the initial history it receives in the 12-row display. Newly arriving late rows remain excluded. Set 0 to remove the Pullback entry gate while retaining 60 seconds of selection priority.
+
+### Light watch and full feeds
+
+**Light watch** in Top Gainers means the stock qualifies but has no full IBKR slot. Scanner tracks the dashboard price and cumulative volume without subscribing to additional quotes or trades. These samples only affect selection. They cannot trigger entries, simulate fills or replace missing prints. Promotion starts a full subscription and warm-up. Squeeze needs at least ten seconds of observation and may miss a fast breakout.
+
+Among eligible stocks without fresh HOD priority, Scanner estimates turnover from the increase in displayed shares over roughly 30 seconds multiplied by the latest price. It fills slots first from stocks at $500,000 or more, then $100,000 or more, then the rest. Higher gainer rank wins within each group. The estimate can be coarse because the dashboard rounds volume. Missing or decreasing volume, a lost ranking or a stale dashboard resets the estimate. Before enough observations arrive the ticker keeps ordinary rank priority within the lowest group. The candidate log includes turnoverBand (-1 unavailable, 0 low or warming, 1 middle, 2 high).
 
 ### Volume and ticker priority
 
@@ -46,9 +52,9 @@ Choose **Record** and **Shadow** independently before pressing **Start monitorin
 | Off | On | Monitor and simulate without a recording folder |
 | On | On | Monitor, simulate and save recordings with decisions |
 
-**Max feeds** sets how many symbols Scanner monitors at once (1–10, default 5). With **Top N** at 7 and **Max feeds** at 5, the first seven ranks compete for five slots. Stop monitoring to change the limit, then start again. When four stocks qualify, all four can stay monitored after a priority window expires.
+**Max feeds** sets how many symbols Scanner monitors at once (1–10, default 4). With **Top N** at 7 and **Max feeds** at 4, the first seven ranks compete for four slots. The first upgrade from a saved five shows four. Start monitoring to save it or enter another limit first. Stop monitoring to change the limit, then start again. When four stocks qualify, all four can stay monitored after a priority window expires.
 
-IBKR limits simultaneous tick-by-tick subscriptions. A 100-line allowance supports five such streams across clients. Leave room for any other symbols using them. Scanner feed warnings stay visible in the app without flashing the main taskbar icon.
+IBKR limits simultaneous tick-by-tick subscriptions. A 100-line allowance supports five such streams across clients. Four full scanner feeds leave one for standalone Automation if no other client uses it. Ordinary main ticket quotes use regular streaming. Scanner feed warnings stay visible in the app without flashing the main taskbar icon.
 
 The manual recorder retains its three-symbol limit. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Choosing Disconnect ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
 
@@ -89,7 +95,7 @@ Turn **Shadow** on and click **Start monitoring**. Pullback and Squeeze use the 
 
 - **Pullback** keeps the existing Automation rules, including the scanner's HOD timer.
 - **Squeeze** runs on eligible premarket feeds from 04:00 until 09:30 ET. It can enter during pre-HOD watch using its own breakout. The top-N, price, float, volume, RVOL, gain and news settings still apply. The time limit blocks new entries, including pending buys. Existing positions continue under the exit rules while their feeds remain available.
-- Squeeze borrows the feed without changing scanner priority or reserving a slot. Losing a feed, disconnecting or stopping while holding marks that simulation unfinished. Unfinished results stay out of closed net. A returning feed starts fresh price history. The attempt count and one-fill limit persist until Scanner starts a new session.
+- Squeeze keeps its feed while a buy is pending or a position is open. Losing a feed, disconnecting or stopping while holding marks that simulation unfinished. Unfinished results stay out of closed net. A returning feed starts fresh price history. The attempt count and one-fill limit persist until Scanner starts a new session.
 - Both use the saved risk budget, share and value caps, fee assumptions, Shadow fill settings and exits. Squeeze always sizes by risk, with a 3% stop from the signal and a 1% chase cap. The loss budgets are separate. The comparison assumes each strategy can use the displayed liquidity independently.
 
 After ten seconds of observation, Squeeze requires a 2% rise over five seconds and at least ten trades worth $100,000 combined in two seconds. A print of at least 100 shares must break the previous 30-second high by a cent, excluding the last second from that reference. Bid must support the level, spread must be at most 1%, the latest trade must be within 0.5% of the rolling high and within 2% of the high seen since attachment. The experimental price range is $0.90 to $20. Up to three attempts are spaced at least 30 seconds apart. One fill, including a partial, ends buying for that ticker.
@@ -104,7 +110,7 @@ Each ticker starts with both strategies eligible under their own rules. A pendin
 
 - Pullback can trade again under its normal rules, including cooldown and loss limits.
 - Squeeze keeps its one-fill limit. Its three entry attempts and 30-second retry spacing carry across feed changes.
-- Combined stops taking entries at 09:30 ET and manages existing positions while data is available. It cannot keep a feed selected. A rotation or disconnect preserves ownership and marks an interrupted open position unfinished. Combined skips that ticker for the rest of this session after an unfinished trade.
+- Combined stops taking entries at 09:30 ET and manages existing positions while data is available. It keeps a feed for a pending buy or open position. A manual takeover or disconnect preserves ownership and marks an interrupted open position unfinished. Combined skips that ticker for the rest of this session after an unfinished trade.
 - Stopping and starting monitoring creates a new session. An automatic reconnect continues the current one.
 
 In `scanner.tsv`, look for `combined.owner` and the strategy name. For closed results, filter `combined.pullback.audit` and `combined.squeeze.audit` for messages beginning with `closed ` and use `netUSD`. Keep Combined separate from standalone results. The same move can appear in more than one simulation.
