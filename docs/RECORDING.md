@@ -106,6 +106,10 @@ Read rows in file order. Do not sort by timestamp or deduplicate equal sequence 
 | 32, 64 | 17,500 shares, standard and early exits |
 | 128, 256 | 25,000 shares, standard and early exits |
 | 512 | Halt active |
+| 1024 | Combined Pullback entry gate (since 0.16.4) |
+| 2048 | Combined Squeeze entry gate (since 0.16.4) |
+
+For Combined, a gate indicates eligibility before order arbitration. Respect the pending reservation, first fill, attempts and cooldowns. In `scanner.tsv`, `combined.owner` records the first fill and `combined.resume` identifies a returning Pullback owner. Strategy events use `combined.pullback.` and `combined.squeeze.`. Exclude `combined.unfinished` and `combined.cancelled` from closed results. See [Combined](SCANNER.md#combined-comparison-in-0164).
 
 Use `scanner.tsv` for activations, removals and outcomes. Preserve each feed's lifetime, halt state, losses and cooldown on reselection. Record-only sessions have inputs without Shadow steps. Older folders lack the exact scanner schedule.
 

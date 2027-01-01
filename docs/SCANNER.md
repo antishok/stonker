@@ -1,4 +1,4 @@
-# Scanner · 0.16.1 preview
+# Scanner · 0.16.4 preview
 
 ## Restricted symbols
 
@@ -95,6 +95,19 @@ Turn **Shadow** on and click **Start monitoring**. Pullback and Squeeze use the 
 After ten seconds of observation, Squeeze requires a 2% rise over five seconds and at least ten trades worth $100,000 combined in two seconds. A print of at least 100 shares must break the previous 30-second high by a cent, excluding the last second from that reference. Bid must support the level, spread must be at most 1%, the latest trade must be within 0.5% of the rolling high and within 2% of the high seen since attachment. The experimental price range is $0.90 to $20. Up to three attempts are spaced at least 30 seconds apart. One fill, including a partial, ends buying for that ticker.
 
 With **Record** on, filter scanner.tsv by events starting with `squeeze.`. The audit rows include signals, missed fills, stops and closed results. A signal skips if at least two warnings are present. The flags value sums 1 for fading above-midpoint buying, 2 for weak or unconfirmed bid support, 4 for accelerating turnover with weak price progress, 8 for shrinking advances between peaks and 16 for repeated momentum legs. A zero-quantity plan or a moved book can also produce a skip.
+
+### Combined comparison in 0.16.4
+
+Enable **Record** and **Shadow** and click **Start monitoring**. Combined uses the same premarket feeds as standalone Pullback and Squeeze. It adds no subscriptions or orders and appears only in the recording. The two independent strategies continue to populate Trade history and the existing totals.
+
+Each ticker starts with both strategies eligible under their own rules. A pending simulated buy reserves the ticker while it resolves. Pullback gets priority on a simultaneous signal. A missed or cancelled order releases the reservation. Only the first positive fill, including a partial fill, chooses the owner. The other strategy sits out that ticker for the rest of the monitoring session.
+
+- Pullback can trade again under its normal rules, including cooldown and loss limits.
+- Squeeze keeps its one-fill limit. Its three entry attempts and 30-second retry spacing carry across feed changes.
+- Combined stops taking entries at 09:30 ET and manages existing positions while data is available. It cannot keep a feed selected. A rotation or disconnect preserves ownership and marks an interrupted open position unfinished. Combined skips that ticker for the rest of this session after an unfinished trade.
+- Stopping and starting monitoring creates a new session. An automatic reconnect continues the current one.
+
+In `scanner.tsv`, look for `combined.owner` and the strategy name. For closed results, filter `combined.pullback.audit` and `combined.squeeze.audit` for messages beginning with `closed ` and use `netUSD`. Keep Combined separate from standalone results. The same move can appear in more than one simulation.
 
 ### Pullback comparisons in 0.16.2
 

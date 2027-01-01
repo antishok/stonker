@@ -200,7 +200,12 @@ int main(){
     auto &trial=mon.trials.at("AA").front()->bot;
     trial.signal=true;
     trial.candidate=a.candidate;
+    auto &joint=mon.combined.at("AA");
+    assert(joint.pull->bot.warm && joint.squeeze && joint.pull->local.ask==3.01);
+    joint.pull->bot.candidate=a.candidate;
+    joint.pull->bot.signal=true;
     mon.cycle(145,wall+45);
+    assert(joint.owner==scanner::Combined::Pullback && !joint.squeeze && joint.pull->bot.qty==10);
     assert(trial.d.exposed && trial.qty==10);
     assert(a.d.exposed && a.qty==10);
     mon.input.frame.rows[3].alert=wall+100;
@@ -216,6 +221,7 @@ int main(){
     e.receive(1,i(1,a.market().feed)+i(2,1)+wire::d(3,2.85)+s(4,"500"),750);
     mon.cycle(755,wall+655);
     assert(!a.d.exposed && a.d.stats().trades==1);
+    assert(!joint.pull->bot.d.exposed && joint.pull->bot.d.stats().trades==1);
     assert(!trial.d.exposed && trial.d.stats().trades==1);
     assert(mon.trials.at("AA")[1]->bot.d.stats().trades==0);
     assert(!mon.trials.count("CC"));
@@ -227,6 +233,7 @@ int main(){
     mon.input.frame.rows[0].shares=5e7;
     mon.cycle(1060,wall+960);
     assert(!mon.slots.count("AA") && mon.status.net==net);
+    assert(!joint.pull && joint.lost>0 && joint.owner==scanner::Combined::Pullback);
     mon.input.frame=frame;
     mon.input.frame.rows[0].alert=wall;
     mon.cycle(1340,wall+1240);
@@ -266,8 +273,8 @@ int main(){
         }else{
             assert(kind=="step");
             ++steps;
-            if(now==132)gated=row.find(" AA=2 ")!=string::npos;
-            if(now==145)enabled=row.find(" AA=511 ")!=string::npos;
+            if(now==132)gated=row.find(" AA=2050 ")!=string::npos;
+            if(now==145)enabled=row.find(" AA=3583 ")!=string::npos;
         }
     }
     assert(!getline(marketFile,marketRow) && inputs>20 && at130==5);
@@ -275,6 +282,9 @@ int main(){
     ifstream events(root/"Recordings"/rec.d.folder/"scanner.tsv");
     string trace((istreambuf_iterator<char>(events)),{});
     assert(trace.find("pb.0.early.audit")!=string::npos && trace.find("pb.25000.standard.audit")!=string::npos);
+    assert(trace.find("combined.owner\tPullback")!=string::npos);
+    assert(trace.find("combined.pullback.audit\tclosed ")!=string::npos);
+    assert(trace.find("combined.squeeze.audit")!=string::npos);
     assert(trace.find("pb.0.early.decision")!=string::npos);
     assert(trace.find("SIM BUY")!=string::npos && trace.find("netUSD=")!=string::npos);
     assert(trace.find("1 AA [prewarm]")!=string::npos && trace.find("5 EE [Float unknown]")!=string::npos);
@@ -295,6 +305,7 @@ int main(){
         e.receive(52,i(1,f.lookup),now+11);
         e.receive(58,i(1,f.book)+i(2,1),now+12);
         assert(mon.slots.at(f.symbol)->attached==shadow);
+        assert(mon.combined.empty());
         rec.update(now+20);
         mon.input.frame.rows[3].alert=wall;
         mon.cycle(now+300,wall+300);

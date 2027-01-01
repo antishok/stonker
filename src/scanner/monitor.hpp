@@ -218,7 +218,7 @@ struct SqueezeSlot : Slot {
             if(px<=bot.stop)bot.closeFor(bot.stopKind+"-stop-trade");
         }else tape.print(now,px,size);
     }
-    void advance(bool eligible,uint64_t now,autom::Stamp utc,SqueezeAttempts &a,Status &out){
+    void advance(bool eligible,uint64_t now,autom::Stamp utc,SqueezeAttempts &a,Status *out){
         auto &d=bot.d;
         if(!d.active || !d.shadow)return;
         int before=d.stats().trades;
@@ -256,7 +256,10 @@ struct SqueezeSlot : Slot {
         }
         bot.step(now,utc);
         if(d.exposed)a.filled=true;
-        account(out,local.symbol,utc,before,true);
+        if(out)account(*out,local.symbol,utc,before,true);
+    }
+    void advance(bool eligible,uint64_t now,autom::Stamp utc,SqueezeAttempts &a,Status &out){
+        advance(eligible,now,utc,a,&out);
     }
 };
 // Trial slots never participate in selection, pinning, account totals or UI history.
@@ -270,6 +273,109 @@ struct TrialSlot : Slot {
         tag="pb."+to_string(minimum)+(early?".early.":".standard.");
     }
 };
+// Record + Shadow only. One owner per ticker for the entire monitoring session.
+// The two contenders warm independently on the same input. A pending entry
+// reserves one pass at a time, but only a positive fill retires its rival.
+struct Combined {
+    enum Owner { None, Pullback, Squeeze } owner=None;
+    static constexpr unsigned pullGate=1024, squeezeGate=2048;
+    unique_ptr<Slot> pull;
+    unique_ptr<SqueezeSlot> squeeze;
+    SqueezeAttempts attempts;
+    double lost=0;
+    uint64_t cooldown=0;
+    autom::Stamp resume=0;
+    bool lastLost=false,unfinished=false;
+    function<void(const string &,const string &)> emit;
+
+    void begin(const recording::Feed &f,const autom::Config &cfg,uint64_t now,autom::Stamp utc){
+        if(unfinished || owner==Squeeze)return;
+        pull=make_unique<Slot>();
+        auto &p=pull->bot;
+        p.trace=[this](const string &k,const string &v){emit("pullback."+k,v);};
+        p.ledger.lost=lost;
+        p.cooldownUntil=cooldown;
+        pull->attach(f,cfg,now,utc);
+        p.resumeBar=resume;
+        p.s.lastTradeLost=lastLost;
+        if(owner==Pullback){
+            emit("resume","Pullback");
+            return;
+        }
+        squeeze=make_unique<SqueezeSlot>();
+        squeeze->bot.trace=[this](const string &k,const string &v){emit("squeeze."+k,v);};
+        squeeze->begin(f,cfg,now,utc);
+    }
+    void receive(const recording::Feed &f,int id,const string &data,wire::Msg &m,
+                 uint64_t now,autom::Stamp utc,const Engine &shared){
+        if(pull && (utc<pull->bot.session+19800 || pull->bot.d.exposed)){
+            pull->local.halts.states[f.con]=shared.halts.get(f.con);
+            pull->input(f,id,data,m,now,utc,&shared);
+        }
+        if(squeeze && (utc<squeeze->bot.session+19800 || squeeze->bot.d.exposed)){
+            squeeze->local.halts.states[f.con]=shared.halts.get(f.con);
+            squeeze->receive(f,id,data,m,now,utc,&shared);
+        }
+    }
+    unsigned gates(bool allow,bool qualified,autom::Stamp utc)const{
+        unsigned mask=0;
+        if(pull && allow && utc<pull->bot.session+19800 &&
+           pull->bot.ledger.lost<pull->bot.s.cfg.v[autom::kloss])mask|=pullGate;
+        if(squeeze && qualified && utc<squeeze->bot.session+19800)mask|=squeezeGate;
+        return mask;
+    }
+    void advance(unsigned mask,uint64_t now,autom::Stamp utc,const Engine &source){
+        if(!pull && !squeeze)return;
+        bool sqPending=squeeze && squeeze->bot.d.pendingBuy;
+        if(pull){
+            auto &p=*pull;
+            p.local.halts.states[p.local.con]=source.halts.get(p.local.con);
+            bool pending=p.bot.d.pendingBuy;
+            p.cycle(!sqPending && (mask&pullGate),now,utc);
+            if(owner==None && p.bot.d.stats().qty>0){
+                owner=Pullback;
+                squeeze.reset();
+                emit("owner","Pullback");
+            }
+            // Never reuse a Squeeze print from a reserved or resolving pass.
+            if(pending || p.bot.d.pendingBuy){
+                if(squeeze)squeeze->tape.confirm=0;
+                return;
+            }
+        }
+        if(squeeze){
+            auto &s=*squeeze;
+            s.local.halts.states[s.local.con]=source.halts.get(s.local.con);
+            s.advance(mask&squeezeGate,now,utc,attempts,nullptr);
+            if(owner==None && s.bot.d.stats().qty>0){
+                owner=Squeeze;
+                pull.reset();
+                emit("owner","Squeeze");
+            }
+        }
+    }
+    void detach(const string &reason){
+        if(pull){
+            auto &b=pull->bot;
+            lost=b.ledger.lost;
+            cooldown=b.cooldownUntil;
+            resume=b.resumeBar;
+            lastLost=b.s.lastTradeLost;
+        }
+        for(Slot *slot:{pull.get(),static_cast<Slot*>(squeeze.get())}){
+            if(!slot)continue;
+            auto &b=slot->bot;
+            string name=slot==pull.get()?"Pullback":"Squeeze";
+            if(b.d.stats().qty){
+                unfinished=true;
+                emit("unfinished",name+" shares="+to_string(b.d.stats().qty)+" "+reason);
+            }else if(b.d.pendingBuy)emit("cancelled",name+" "+reason);
+        }
+        pull.reset();
+        squeeze.reset();
+    }
+};
+
 struct Monitor {
     Engine &source;
     recording::Recorder &rec;
@@ -280,10 +386,16 @@ struct Monitor {
     map<string,unique_ptr<Slot>> slots;
     map<string,unique_ptr<SqueezeSlot>> comparisons;
     map<string,SqueezeAttempts> attempts;
+    map<string,Combined> combined;
     map<string,vector<unique_ptr<TrialSlot>>> trials;
     map<pair<string,string>,pair<double,uint64_t>> trialHistory;
     void startTrials(const recording::Feed &f,uint64_t now,autom::Stamp utc){
         if(!input.record || !status.shadow || utc>=autom::opening(utc)+19800)return;
+        auto &pair=combined[f.symbol];
+        pair.emit=[this,sym=f.symbol](const string &kind,const string &text){
+            rec.scannerEvent(sym,"combined."+kind,text);
+        };
+        pair.begin(f,cfg,now,utc);
         auto &group=trials[f.symbol];
         auto one=make_shared<autom::BuyingWindow>(),two=make_shared<autom::BuyingWindow>();
         for(int minimum:{0,10000,17500,25000})for(bool early:{false,true}){
@@ -301,6 +413,8 @@ struct Monitor {
         }
     }
     void dropComparison(const string &symbol,const string &reason){
+        auto pair=combined.find(symbol);
+        if(pair!=combined.end())pair->second.detach(reason);
         auto group=trials.find(symbol);
         if(group!=trials.end()){
             for(auto &t:group->second){
@@ -372,6 +486,7 @@ struct Monitor {
         history.clear();
         trialHistory.clear();
         attempts.clear();
+        combined.clear();
         loggedFrame=0;
         previousAlerts.clear();
         input=u;
@@ -420,6 +535,8 @@ struct Monitor {
                 cmp->second->local.halts.states[f.con]=source.halts.get(f.con);
                 cmp->second->receive(f,id,data,m,now,utc,&s.local);
             }
+            auto pair=combined.find(f.symbol);
+            if(pair!=combined.end())pair->second.receive(f,id,data,m,now,utc,s.local);
             auto group=trials.find(f.symbol);
             if(group!=trials.end())for(auto &t:group->second){
                 if(utc>=t->bot.session+19800 && !t->bot.d.exposed)continue;
@@ -619,7 +736,7 @@ struct Monitor {
         const auto brokerMs=source.broker.ms(now);
         const auto utc=brokerMs/1000;
         // One ordered barrier per worker pass, including timer-only passes.
-        // Bits 0..8: primary, Squeeze and seven trial gates. Bit 9: halted.
+        // Bits 0..8: primary, Squeeze and seven trial gates. Bit 9: halted. Bits 10 and 11: Combined.
         struct Step { Slot *slot; const string *symbol; unsigned gates; };
         array<Step,10> steps{};
         size_t count=0;
@@ -645,6 +762,8 @@ struct Monitor {
                     bit<<=1;
                 }
             }
+            auto pair=combined.find(symbol);
+            if(!halted && pair!=combined.end())gates|=pair->second.gates(allow,qualified,utc);
             steps[count++]={&s,&symbol,gates};
             if(input.record)detail+=" "+symbol+"="+to_string(gates);
         }
@@ -665,6 +784,8 @@ struct Monitor {
                 other.advance(gates&2,now,utc,attempts[symbol],status);
             }
             auto group=trials.find(symbol);
+            auto pair=combined.find(symbol);
+            if(pair!=combined.end())pair->second.advance(gates,now,utc,source);
             unsigned bit=4;
             if(group!=trials.end())for(auto &t:group->second){
                 t->local.halts.states[t->local.con]=halt;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.16.4 (scanner branch preview)
+
+- Add a premarket Combined comparison to Scanner Record + Shadow. The first simulated fill gives that strategy the ticker for this monitoring session. Track ownership and results under `combined.` in scanner.tsv, independently of the existing strategies and Trade history.
+
 ## Changes in 0.16.3 (scanner branch preview)
 
 - Record scanner inputs, worker steps, broker time and strategy eligibility in dispatch.tsv for replay. Existing recording columns stay unchanged.
