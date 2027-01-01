@@ -1,4 +1,12 @@
-# Scanner · 0.16.6 preview
+# Scanner · 0.16.7 preview
+
+## Skip a ticker
+
+Click the **Skip** box at the right of a **Top Gainers** row. The check follows the symbol through rank changes, disappearance and reappearance. You can check it in preview before **Start monitoring** or while monitoring. Click again to restore normal eligibility. A new HOD alert cannot override a skip.
+
+Scanner cancels pending simulated buys and prevents new entries for that ticker across all strategies and trials. An existing simulated position keeps its feed for exits during normal rotation. Skipping never forces a sale. Once flat, the slot becomes available to another candidate. Main-window orders and standalone Automation are unaffected.
+
+Closing the window preserves skips. **Stop**, a scheduled stop or an app restart clears them. Recorded changes appear as **veto** events with **on** or **off** in scanner.tsv. While skipped, candidate rows show **Skipped**.
 
 ## Restricted symbols
 

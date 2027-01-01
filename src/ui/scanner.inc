@@ -8,6 +8,8 @@ static scanui::Layout scannerLayout(HWND window){
 }
 string StonkerWindow::scanHelp(POINT pt){
     const auto layout=scannerLayout(scanWin);
+    if(pt.x>=layout.column(870) && pt.x<layout.column(924) && pt.y>=layout.gainY()+26 && pt.y<layout.statusY())
+        return "Skip this symbol until monitoring stops. Cancels pending Scanner buys and keeps open exits running. Click again to allow it. Manual trading and separate Automation are unaffected.";
     int i=layout.fieldAt(pt.x,pt.y);
     if(i>=0)return scanui::tips[i];
     if(scanTrades && layout.inTable(pt.x,pt.y))return "Combined / Pullback or Combined / Squeeze identifies the owner. The same trade can appear in separate simulations. Average sell includes partial exits. Net includes fees.";
@@ -295,6 +297,7 @@ void StonkerWindow::paintScan(){
         else if(!scanner::recent(a,rules,now))reason="Expired";
         else if(current==scanFrame.rows.end())reason="Outside top 10";
         else if(auto use=scanner::reservation(e,a.symbol,&st);!use.empty())reason=use;
+        else if(st.skipped(a.symbol))reason="Skipped";
         else if(auto fail=rules.explain(*current);!fail.empty())reason="Now: "+fail;
         else if(!scanner::recent(*current,rules,now))reason="No active HOD priority";
         else reason=watching(a.symbol)?"Monitoring":chosen(a.symbol)?"Priority":st.active && online?"Light watch":"Waitlist";
@@ -307,10 +310,14 @@ void StonkerWindow::paintScan(){
     }
     label(20,gain,330,26,"Top Gainers",mint,2);
     label(370,gain,width-390,26,"Up to "+to_string(rules.maxFeeds)+" full feeds",muted,0,DT_RIGHT);
-    const int gx[]={23,55,132,207,278,352,426,518,576,656,924};
+    const int gx[]={23,55,132,207,278,352,426,518,576,656,870};
     const string gh[]={"#","Ticker","Gain %","Price","Float M","Vol M","Daily RVOL","News","Last HOD","Selection"};
     row(gain+26,gx,gh,10,muted,true);
+    label(layout.column(870),gain+26,layout.column(924)-layout.column(870),22,"Skip",muted,0,DT_CENTER);
+    paintedGainers.fill(string{});
     for(const auto &r:scanFrame.rows){
+        if(r.rank<1 || r.rank>10)continue;
+        paintedGainers[r.rank-1]=r.symbol;
         bool priority=scanner::recent(r,rules,now);
         string reason=scanner::reservation(e,r.symbol,&st);
         if(reason.empty())reason=rules.explain(r);
@@ -320,12 +327,23 @@ void StonkerWindow::paintScan(){
                 priority?"HOD   "+to_string((r.alert+rules.window*1000LL-now+999)/1000)+"s left":"Waiting for HOD";
         }
         else if(reason.empty())reason=chosen(r.symbol)?(priority?"Priority":"Warm-up"):st.active && online?"Light watch":"Waitlist";
+        bool skip=st.skipped(r.symbol);
+        if(skip)reason=watching(r.symbol)?"Skipped / exits only":"Skipped";
         string vals[]={to_string(r.rank),r.symbol,fmt(r.gain),price(r.price),r.shares>0?fmt(r.shares/1e6):"--",
             r.volume>=0?fmt(r.volume/1e6,3):"--",r.relative>=0?fmt(r.relative):"--",r.news?"Yes":"--",
             r.alert?to_string(max<int64_t>(0,now-r.alert)/1000)+"s":"--",reason};
         int y=gain+48+rh*(r.rank-1);
         if(r.rank%2)box(16,y,width-32,rh,panel);
-        row(y,gx,vals,10,st.restricted.count(r.symbol)?red:chosen(r.symbol)?mint:muted);
+        row(y,gx,vals,10,skip?gold:st.restricted.count(r.symbol)?red:chosen(r.symbol)?mint:muted);
+        int x=(layout.column(870)+layout.column(924))/2-8,top=y+(rh-16)/2;
+        box(x,top,16,16,skip?gold:muted);
+        box(x+1,top+1,14,14,skip?gold:field);
+        if(skip){
+            auto pen=CreatePen(PS_SOLID,2,bg);
+            auto oldPen=SelectObject(dc,pen);
+            MoveToEx(dc,x+3,top+8,nullptr);LineTo(dc,x+7,top+12);LineTo(dc,x+13,top+4);
+            SelectObject(dc,oldPen);DeleteObject(pen);
+        }
     }
     box(16,statusY,width-32,131,panel);
     string msg=st.active?st.message:!e.ready()?"Connect to TWS or Gateway to monitor.":
@@ -387,6 +405,16 @@ LRESULT CALLBACK StonkerWindow::scanProc(HWND h,UINT m,WPARAM w,LPARAM l){
         case WM_ERASEBKGND:return 1;
         case WM_PAINT:p->paintScan();return 0;
         case WM_COMMAND:if(HIWORD(w)==BN_CLICKED)p->scanAction(LOWORD(w));return 0;
+        case WM_LBUTTONDOWN:{
+            // Target the symbol the user saw, even if a newer frame is waiting to paint.
+            int i=scannerLayout(h).skipRow(short(LOWORD(l)),short(HIWORD(l)));
+            if(i>=0 && !p->paintedGainers[i].empty()){
+                Command c(Op::ScanSkip);
+                c.symbols.push_back(p->paintedGainers[i]);
+                p->submit(std::move(c));
+            }
+            return 0;
+        }
         case WM_MOUSEWHEEL:{
             POINT pt{short(LOWORD(l)),short(HIWORD(l))};
             ScreenToClient(h,&pt);

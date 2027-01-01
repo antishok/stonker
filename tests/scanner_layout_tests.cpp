@@ -30,6 +30,12 @@ int main(){
                 assert(l.fieldAt(x+20,101)<0 && l.fieldAt(x,44)<0);
                 assert(scanui::tips[i][0]);
             }
+            int first=l.gainY()+48;
+            assert(l.skipRow(l.column(870)-1,first)==-1);
+            assert(l.skipRow(l.column(924),first)==-1);
+            assert(l.skipRow(l.column(892),first-1)==-1);
+            for(int i=0;i<10;i++)assert(l.skipRow(l.column(892),first+i*l.rowHeight())==i);
+            assert(l.skipRow(l.column(892),first+10*l.rowHeight())==-1);
             assert(l.column(892)<w-35);
             assert(l.column(924)==w-16);
             assert(l.scroll(7,12)+l.visible()<=12);

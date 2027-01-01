@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.16.7 (scanner branch preview)
+
+- Add a one-click Skip box to Top Gainers. Block new Scanner entries per symbol for the session, preserve open exits and record changes in scanner.tsv.
+
 ## Changes in 0.16.6 (scanner branch preview)
 
 - Use Top Gainers for Light watch. Prioritize recent dollar volume among eligible tickers without fresh HOD alerts. Keep full feeds for pending buys and open positions in Pullback, Squeeze and Combined.

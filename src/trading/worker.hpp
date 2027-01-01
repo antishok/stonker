@@ -31,7 +31,7 @@ enum class Op {
     Release,
     HistoryStart,
     HistoryCancel,
-    ScanStart, ScanUpdate, ScanStop,
+    ScanStart, ScanUpdate, ScanStop, ScanSkip,
     RecordStart,
     RecordChange,
     RecordStop,
@@ -306,6 +306,9 @@ template <class Platform> class Trader {
             break;
         case Op::ScanUpdate:
             if(monitor.status.active)monitor.input.frame=std::move(c.scan.frame);
+            break;
+        case Op::ScanSkip:
+            if(c.symbols.size()==1)monitor.toggleSkip(c.symbols.front());
             break;
         case Op::ScanStop:
             monitor.stop("Stopped");

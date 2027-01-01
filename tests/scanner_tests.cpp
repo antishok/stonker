@@ -163,9 +163,13 @@ int main(){
     autom::Config cfg;
     cfg.v[autom::kmode]=1;
     cfg.v[autom::kshadowBook]=0;
+    mon.toggleSkip("DD");
     mon.start(u,cfg,root.string());
+    assert(mon.status.skipped("DD"));
     mon.cycle(100,wall);
     assert(rec.d.running && rec.d.feeds.size()==3 && mon.slots.count("DD")==0);
+    mon.toggleSkip("DD");
+    assert(!mon.status.skipped("DD"));
     int con=100;
     for(auto &f:rec.d.feeds){
         e.receive(10,i(1,f.lookup)+s(2,stock(f.symbol,"SMART",con++))+s(3,s(2,"0.01")),110);
@@ -235,6 +239,8 @@ int main(){
     assert(joint.owner==scanner::Combined::Pullback && !joint.squeeze && joint.pull->bot.qty==10);
     assert(trial.d.exposed && trial.qty==10);
     assert(a.d.exposed && a.qty==10);
+    mon.toggleSkip("AA");
+    assert(mon.needsFeed("AA"));
     mon.input.frame.rows[3].alert=wall+100;
     mon.input.frame.stamp=wall+100;
     mon.input.frame.rows[0].shares=5e7;
@@ -265,6 +271,7 @@ int main(){
     mon.cycle(1060,wall+960);
     assert(!mon.slots.count("AA") && mon.status.net==net);
     assert(!joint.pull && joint.lost>0 && joint.owner==scanner::Combined::Pullback);
+    mon.toggleSkip("AA");
     mon.input.frame=frame;
     mon.input.frame.rows[0].alert=wall;
     mon.cycle(1340,wall+1240);
@@ -274,7 +281,9 @@ int main(){
     mon.cycle(1610,wall+61000);
     assert(mon.status.lines.front().find("Waiting for HOD")!=string::npos);
     assert(count(sent.begin(),sent.end(),3)==0 && count(sent.begin(),sent.end(),4)==0);
+    mon.toggleSkip("BB");
     mon.stop("manual");
+    assert(mon.status.vetoes.empty());
     assert(mon.trials.empty());
     assert(mon.status.trades.size()==2);
     for(int i=0;i<2000&&rec.d.busy;++i){
@@ -313,6 +322,7 @@ int main(){
     ifstream events(root/"Recordings"/rec.d.folder/"scanner.tsv");
     string trace((istreambuf_iterator<char>(events)),{});
     assert(trace.find("pb.0.early.audit")!=string::npos && trace.find("pb.25000.standard.audit")!=string::npos);
+    assert(trace.find("DD\tveto\ton")!=string::npos && trace.find("AA\tveto\toff")!=string::npos);
     assert(trace.find("combined.owner\tPullback")!=string::npos);
     assert(trace.find("combined.pullback.audit\tclosed ")!=string::npos);
     assert(trace.find("combined.squeeze.audit")!=string::npos);
@@ -471,6 +481,14 @@ int main(){
     mon.start(u,cfg,root.string(),wall);
     mon.cycle(2000000,wall);
     assert(mon.slots.count("AA"));
+    mon.toggleSkip("AA");
+    mon.cycle(2000010,wall+10);
+    assert(!mon.slots.count("AA") && mon.slots.count("DD"));
+    mon.input.frame.rows[0].alert=wall+11;
+    mon.input.frame.stamp=wall+11;
+    mon.cycle(2000270,wall+270);
+    assert(!mon.slots.count("AA"));
+    mon.toggleSkip("AA");
     e.armed=true;
     mon.cycle(2000300,wall+300);
     assert(mon.slots.count("AA") && !mon.slots.count("DD"));

@@ -15,6 +15,11 @@ struct Layout {
     int gainY() const {return hodRows+2+visible()*rowHeight();}
     int bottom() const {return gainY()-2;}
     bool inTable(int x,int y) const {return x>=16 && x<w-16 && y>=hodHeader && y<bottom();}
+    int skipRow(int x,int y) const {
+        int offset=y-gainY()-48;
+        if(x<column(870) || x>=column(924) || offset<0 || offset>=10*rowHeight())return -1;
+        return offset/rowHeight();
+    }
     int scroll(int pos,int total) const {return std::clamp(pos,0,std::max(0,total-visible()));}
     int fieldAt(int x,int y) const {
         if(x<20 || y<45 || y>=101)return -1;

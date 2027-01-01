@@ -39,6 +39,7 @@ class StonkerWindow {
     string scanHelp(POINT pt);
     HWND scanWin=nullptr;
     scanner::Frame scanFrame;
+    std::array<string,10> paintedGainers{};
     void showScan();
     void paintScan();
     void pollScan();

@@ -31,6 +31,10 @@ struct Status {
     vector<string> lines;
     bool recording=false;
     vector<string> pinned;
+    vector<string> vetoes;
+    bool skipped(const string &symbol) const {
+        return find(vetoes.begin(),vetoes.end(),symbol)!=vetoes.end();
+    }
     LightWatch::Bands bands;
     vector<ClosedTrade> trades;
     vector<pair<string,string>> feedStates;
@@ -102,7 +106,7 @@ inline string reservation(const Engine &e,const string &name,const Status *state
 }
 inline vector<string> reservations(const Engine &e,const Frame &f,const Status *state=nullptr){
     vector<string> blocked;
-    for(auto &r:f.rows)if(!reservation(e,r.symbol,state).empty())blocked.push_back(r.symbol);
+    for(auto &r:f.rows)if((state && state->skipped(r.symbol)) || !reservation(e,r.symbol,state).empty())blocked.push_back(r.symbol);
     return blocked;
 }
 
@@ -462,12 +466,23 @@ struct Monitor {
     string lastSelection;
     vector<string> previousAlerts;
     int64_t loggedFrame=0;
+    void toggleSkip(const string &symbol){
+        if(symbol.empty())return;
+        auto &list=status.vetoes;
+        auto i=find(list.begin(),list.end(),symbol);
+        bool skip=i==list.end();
+        if(skip)list.push_back(symbol);else list.erase(i);
+        if(status.active && owned && input.record)
+            rec.scannerEvent(symbol,"veto",skip?"on":"off");
+        publishAt=0;
+    }
     void logFrame(){
         if(!input.record || !owned || loggedFrame==input.frame.stamp)return;
         loggedFrame=input.frame.stamp;
         const auto &rules=input.filters;
         auto describe=[&](const scanner::Row &r){
             auto reason=reservation(source,r.symbol,&status);
+            if(status.skipped(r.symbol))reason="Skipped";
             if(reason.empty())reason=rules.explain(r);
             return "rank="+to_string(r.rank)+" price="+fmt(r.price,6)+" float="+fmt(r.shares,0)+
                 " volume="+fmt(r.volume,0)+" dailyRVOL="+fmt(r.relative,6)+" gain="+fmt(r.gain,6)+" news="+to_string(r.news)+
@@ -496,7 +511,9 @@ struct Monitor {
         if(status.active || rec.d.busy || !source.ready() || !u.filters.valid())return;
         settings.v[autom::kmode]=0;
         if(u.shadow&&!settings.valid())return;
+        auto skips=std::move(status.vetoes);
         status={true,u.shadow,"Waiting for dashboard",{}};
+        status.vetoes=std::move(skips);
         watch={};
         seenDashboard=false;
         retryAt=0;
@@ -611,6 +628,7 @@ struct Monitor {
         owned=false;
         status.restricted.clear();
         status.active=status.recording=status.shadow=false;
+        status.vetoes.clear();
         status.pinned.clear();
         watch={};status.bands.clear();
         status.lines.clear();status.feedStates.clear();
@@ -624,7 +642,12 @@ struct Monitor {
         return true;
     }
     bool needsFeed(const string &symbol) const {
-        auto busy=[](const auto &slot){return slot && (slot->bot.d.exposed || slot->bot.d.pendingBuy);};
+        bool skip=status.skipped(symbol);
+        auto busy=[skip](const auto &slot){return slot && (slot->bot.d.exposed || (!skip && slot->bot.d.pendingBuy));};
+        // Veto must never abandon a simulated exit, including recording-only trials.
+        auto group=trials.find(symbol);
+        if(skip && group!=trials.end())
+            for(auto &t:group->second)if(t->bot.d.exposed)return true;
         auto s=comparisons.find(symbol);
         auto c=combined.find(symbol);
         return busy(slots.at(symbol)) || (s!=comparisons.end() && busy(s->second)) ||
@@ -654,7 +677,7 @@ struct Monitor {
             status.bands=watch.bands;
             names=scanner::select(input.frame,input.filters,wall,std::move(names),reservations(source,input.frame,&status),status.bands);
             // Freeze the existing recorder on browser loss. Never admit new entries.
-            if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&reservation(source,f.symbol,&status).empty()&&
+            if(!online)for(auto &f:rec.d.feeds)if(slots.count(f.symbol)&&!status.skipped(f.symbol)&&reservation(source,f.symbol,&status).empty()&&
                 find(names.begin(),names.end(),f.symbol)==names.end())names.push_back(f.symbol);
             publishAt=now+250;
             for(auto it=slots.begin();it!=slots.end();)
@@ -662,6 +685,7 @@ struct Monitor {
                     auto &s=*it->second;
                     if(s.attached)history[it->first]={s.bot.ledger.lost,s.bot.cooldownUntil};
                     auto why=reservation(source,it->first,&status);
+                    if(why.empty() && status.skipped(it->first))why="Skipped";
                     if(s.bot.d.exposed){
                         ++status.unfinished;
                         rec.scannerEvent(it->first,"unfinished",why);
@@ -684,6 +708,7 @@ struct Monitor {
                     lastSelection.clear();
                     owned=rec.d.running;
                     if(!owned){stop("Recorder start failed");return true;}
+                    for(auto &sym:status.vetoes)if(input.record)rec.scannerEvent(sym,"veto","on");
                     const auto &f=input.filters;
                     rec.scannerEvent("-","filters","rank="+to_string(f.rank)+" maxFeeds="+to_string(f.maxFeeds)+" min="+fmt(f.low,6)+
                         " minVolume="+fmt(f.minVolume,0)+" stopMinuteET="+to_string(f.stopMinute)+
@@ -701,6 +726,7 @@ struct Monitor {
                 string summary=online?"":"stale";
                 if(online)for(const auto &r:input.frame.rows){
                     string why=reservation(source,r.symbol,&status);
+                    if(status.skipped(r.symbol))why="Skipped";
                     if(why.empty())why=input.filters.reject(r);
                     if(find(status.pinned.begin(),status.pinned.end(),r.symbol)!=status.pinned.end())
                         why="position";
@@ -735,6 +761,7 @@ struct Monitor {
                     bool gated=input.filters.hod;
                     string state;
                     if(bot.d.exposed)state="Holding "+to_string(bot.d.stats().qty)+" @ "+fmt(bot.d.stats().avg,4);
+                    else if(status.skipped(f.symbol))state="Skipped / exits only";
                     else if(!f.issue.empty())state=f.issue;
                     else if(!online)state="Dashboard stale";
                     else if(!row||!input.filters.reject(*row).empty())state="Outside filters";
@@ -777,7 +804,7 @@ struct Monitor {
             if(!slot->attached)continue;
             auto &s=*slot;
             bool allow=false,qualified=false;
-            if(online&&source.broker.fresh(now))for(auto &r:input.frame.rows)
+            if(!status.skipped(symbol)&&online&&source.broker.fresh(now))for(auto &r:input.frame.rows)
                 if(r.symbol==symbol && input.filters.reject(r).empty()){
                     qualified=true;
                     allow=!input.filters.hod || recent(r,input.filters,wall);
