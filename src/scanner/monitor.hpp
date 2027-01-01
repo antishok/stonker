@@ -147,15 +147,23 @@ struct Slot {
         bot.d.shadow=bot.d.active=true;
         bot.audit("scanner "+bot.activation());
     }
-    void input(const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now,autom::Stamp utc){
+    static void bookUpdate(Market &book,int id,wire::Msg &m,uint64_t now){
+        if(id==58)book.setType(m.n(2));
+        if(id==1)book.applyTick(m.n(2),m.real(3),now,decimal(m.t(4)));
+        if(id==2)book.applySize(m,now);
+    }
+    void input(const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now,autom::Stamp utc,
+               const Market *shared=nullptr){
         if(!attached || !bot.d.active)return;
         bot.ticks=f.last;
-        if(m.n(1)==f.book){
-            if(id==58)local.setType(m.n(2));
-            if(id==1)local.applyTick(m.n(2),m.real(3),now,decimal(m.t(4)));
-            if(id==2)local.applySize(m,now);
-        }
-        if(id==17||id==108||id==99||id==1||id==4)bot.observe(id,data,now,utc);
+        if(m.n(1)==f.book && (id==58 || id==1 || id==2)){
+            if(shared){if(shared!=&local)static_cast<Market&>(local)=*shared;}
+            else bookUpdate(local,id,m,now);
+            if(id==1 && m.n(2)==1)bot.observeBid(m.real(3));
+        }else if(id==99 && m.n(1)==f.last && m.n(2)==1){
+            if(f.print.serial)bot.observeLast(f.print,now,utc);
+            else bot.observeLast(LastPrint::decode(m),now,utc);
+        }else if(id==17||id==108||id==4)bot.observe(id,data,now,utc);
     }
     void cycle(bool eligible,uint64_t now,autom::Stamp utc){
         auto &d=bot.d;
@@ -188,20 +196,20 @@ struct SqueezeSlot : Slot {
         attach(f,c,now,utc);
         bot.warm=true; // Only real-time prints build the comparison candles.
     }
-    void receive(const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now,autom::Stamp utc){
+    void receive(const recording::Feed &f,int id,const string &data,wire::Msg &m,uint64_t now,autom::Stamp utc,const Market *shared=nullptr){
         if(!bot.d.active)return;
         if(id!=99){
             if(id==17||id==108)return;
-            input(f,id,data,m,now,utc);
+            input(f,id,data,m,now,utc,shared);
             if(id==1 && m.n(1)==f.book && (m.n(2)==1||m.n(2)==2))
                 tape.quote(now,local.bid,local.ask);
             return;
         }
         if(m.n(1)!=f.last || m.n(2)!=1 || local.halts.get(f.con).active())return;
-        wire::Msg x(m.t(3)),attr(x.t(2));
-        autom::Stamp t=x.ints[1];
-        double px=x.real(3),size=decimal(x.t(4));
-        if(attr.n(1)||attr.n(2)||!(px>0&&size>0)||!isfinite(px*size)||
+        auto print=f.print.serial?f.print:LastPrint::decode(m);
+        autom::Stamp t=print.time;
+        double px=print.price,size=print.size;
+        if(print.excluded||!(px>0&&size>0)||!isfinite(px*size)||
            t<utc-2||t>utc+1||t<bot.session||t<bot.s.latest)return;
         bot.ticks=f.last;
         bot.lastTrade=now;
@@ -277,9 +285,11 @@ struct Monitor {
     void startTrials(const recording::Feed &f,uint64_t now,autom::Stamp utc){
         if(!input.record || !status.shadow || utc>=autom::opening(utc)+19800)return;
         auto &group=trials[f.symbol];
+        auto one=make_shared<autom::BuyingWindow>(),two=make_shared<autom::BuyingWindow>();
         for(int minimum:{0,10000,17500,25000})for(bool early:{false,true}){
             if(!minimum && !early)continue; // Primary Pullback is the control.
             auto &t=*group.emplace_back(make_unique<TrialSlot>(minimum,early));
+            t.rule.flow=minimum>10000?two:one;
             t.bot.trace=[this,sym=f.symbol,tag=t.tag](const string &kind,const string &text){
                 if(kind=="audit" || text.find("SIM ")==0)
                     rec.scannerEvent(sym,tag+kind,text);
@@ -382,7 +392,7 @@ struct Monitor {
             auto it=slots.find(f.symbol);
             if(it==slots.end())return;
             auto &s=*it->second;
-            auto utc=source.broker.seconds(now);
+            auto utc=f.brokerMs/1000;
             if(!s.attached){
                 s.bot.trace=[this,sym=f.symbol](const string &kind,const string &text){
                     rec.scannerEvent(sym,kind,text);
@@ -402,17 +412,19 @@ struct Monitor {
                 s.bot.cooldownUntil=saved.second;
             }
             s.local.halts.states[f.con]=source.halts.get(f.con);
-            s.input(f,id,data,m,now,utc);
+            // Keep the common book current even if the primary strategy has stopped.
+            if(m.n(1)==f.book)Slot::bookUpdate(s.local,id,m,now);
+            s.input(f,id,data,m,now,utc,&s.local);
             auto cmp=comparisons.find(f.symbol);
             if(cmp!=comparisons.end()){
                 cmp->second->local.halts.states[f.con]=source.halts.get(f.con);
-                cmp->second->receive(f,id,data,m,now,utc);
+                cmp->second->receive(f,id,data,m,now,utc,&s.local);
             }
             auto group=trials.find(f.symbol);
             if(group!=trials.end())for(auto &t:group->second){
                 if(utc>=t->bot.session+19800 && !t->bot.d.exposed)continue;
                 t->local.halts.states[f.con]=source.halts.get(f.con);
-                t->input(f,id,data,m,now,utc);
+                t->input(f,id,data,m,now,utc,&s.local);
             }
         };
         stonkerLog.add(string("Scanner monitoring")+(u.record?" + recording":"")+(u.shadow?" + Shadow":""));
@@ -603,33 +615,61 @@ struct Monitor {
         }
         if(online)logFrame();
         if(!refresh && !status.shadow)return false;
-        if(status.shadow)for(auto &pair:slots){
-            auto &s=*pair.second;
-            if(!s.attached)continue;
+        if(!status.shadow)return refresh;
+        const auto brokerMs=source.broker.ms(now);
+        const auto utc=brokerMs/1000;
+        // One ordered barrier per worker pass, including timer-only passes.
+        // Bits 0..8: primary, Squeeze and seven trial gates. Bit 9: halted.
+        struct Step { Slot *slot; const string *symbol; unsigned gates; };
+        array<Step,10> steps{};
+        size_t count=0;
+        string detail;
+        for(auto &[symbol,slot]:slots){
+            if(!slot->attached)continue;
+            auto &s=*slot;
             bool allow=false,qualified=false;
             if(online&&source.broker.fresh(now))for(auto &r:input.frame.rows)
-                if(r.symbol==pair.first && input.filters.reject(r).empty()){
+                if(r.symbol==symbol && input.filters.reject(r).empty()){
                     qualified=true;
                     allow=!input.filters.hod || recent(r,input.filters,wall);
                 }
+            bool halted=source.halts.get(s.local.con).active();
+            unsigned gates=halted?512u:0u;
+            if(allow && !halted && s.bot.ledger.lost<cfg.v[autom::kloss])gates|=1;
+            if(qualified && !halted && comparisons.count(symbol) && utc<s.bot.session+19800)gates|=2;
+            auto group=trials.find(symbol);
+            if(group!=trials.end() && allow && !halted && utc<s.bot.session+19800){
+                unsigned bit=4;
+                for(auto &t:group->second){
+                    if(t->bot.ledger.lost<cfg.v[autom::kloss])gates|=bit;
+                    bit<<=1;
+                }
+            }
+            steps[count++]={&s,&symbol,gates};
+            if(input.record)detail+=" "+symbol+"="+to_string(gates);
+        }
+        if(count && input.record)rec.scannerStep(now,brokerMs,to_string(wall)+detail);
+        for(size_t i=0;i<count;++i){
+            auto &s=*steps[i].slot;
+            auto &symbol=*steps[i].symbol;
+            unsigned gates=steps[i].gates;
             auto &halt=source.halts.get(s.local.con);
             s.local.halts.states[s.local.con]=halt;
             int before=s.bot.d.stats().trades;
-            s.cycle(allow&&!halt.active()&&s.bot.ledger.lost<cfg.v[autom::kloss],now,source.broker.seconds(now));
-            s.account(status,pair.first,source.broker.seconds(now),before);
-            auto cmp=comparisons.find(pair.first);
+            s.cycle(gates&1,now,utc);
+            s.account(status,symbol,utc,before);
+            auto cmp=comparisons.find(symbol);
             if(cmp!=comparisons.end()){
                 auto &other=*cmp->second;
                 other.local.halts.states[other.local.con]=halt;
-                other.advance(qualified&&!halt.active(),now,source.broker.seconds(now),attempts[pair.first],status);
+                other.advance(gates&2,now,utc,attempts[symbol],status);
             }
-            auto group=trials.find(pair.first);
+            auto group=trials.find(symbol);
+            unsigned bit=4;
             if(group!=trials.end())for(auto &t:group->second){
-                auto utc=source.broker.seconds(now);
-                auto &b=t->bot;
                 t->local.halts.states[t->local.con]=halt;
-                t->cycle(allow && !halt.active() && utc<b.session+19800 &&
-                         b.ledger.lost<cfg.v[autom::kloss],now,utc);
+                t->cycle(gates&bit,now,utc);
+                bit<<=1;
             }
         }
         return refresh;

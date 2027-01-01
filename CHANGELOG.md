@@ -1,5 +1,10 @@
 # Changelog
 
+## Changes in 0.16.3 (scanner branch preview)
+
+- Record scanner inputs, worker steps, broker time and strategy eligibility in dispatch.tsv for replay. Existing recording columns stay unchanged.
+- Share decoded Last prints, quote snapshots and rolling buying volume across scanner simulations. Preserve independent strategy state.
+
 ## Changes in 0.16.2 (scanner branch preview)
 
 - Run seven independent premarket Pullback simulations during Record + Shadow, sharing existing feeds. Log buying filters, early exits, fills, net results and interruptions under `pb.` in scanner.tsv. Keep experimental trades out of scanner totals and feed selection.

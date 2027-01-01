@@ -26,6 +26,8 @@ struct Event {
     int64_t us;
     int id;
     string symbol, source, payload;
+    uint64_t workerMs = 0;
+    int64_t brokerMs = 0;
 };
 // Single producer. The writer owns directory creation, encoding, flushing and close.
 class Writer {
@@ -43,7 +45,7 @@ class Writer {
             fs::path path = root / folder;
             if (!fs::create_directory(path))
                 throw runtime_error("folder exists");
-            ofstream meta, market, actions, halts, decisions;
+            ofstream meta, market, actions, halts, decisions, dispatch;
             for (auto f : {&meta, &market, &actions, &halts})
                 f->exceptions(ios::failbit | ios::badbit);
             meta.open(path / "session.txt", ios::binary);
@@ -61,6 +63,11 @@ class Writer {
                 decisions.exceptions(ios::failbit | ios::badbit);
                 decisions.open(path / (metadata.find("scanner=1\n")!=string::npos?"scanner.tsv":"automation.tsv"), ios::binary);
                 decisions << "seq\telapsed_us\tsymbol\tevent\tdetail\n" << flush;
+            }
+            if (metadata.find("dispatch=1\n") != string::npos) {
+                dispatch.exceptions(ios::failbit | ios::badbit);
+                dispatch.open(path / "dispatch.tsv", ios::binary);
+                dispatch << "seq\telapsed_us\tworker_ms\tbroker_ms\tkind\tdetail\n" << flush;
             }
             opened = true;
             vector<Event> batch;
@@ -81,6 +88,13 @@ class Writer {
                         meta << "symbols_at_us=" << v.us << " symbols=" << v.payload << "\n" << flush;
                         continue;
                     }
+                    if (dispatch.is_open() && (v.id > 0 || v.id == -4)) {
+                        bool step = v.id == -4;
+                        dispatch << (step ? seq : seq+1) << '\t' << v.us << '\t' << v.workerMs
+                                 << '\t' << v.brokerMs << (step ? "\tstep\t" : "\tinput\t")
+                                 << (step ? v.payload : v.symbol) << '\n';
+                    }
+                    if (v.id == -4) continue;
                     auto &out = v.id == -3 ? decisions : v.id < 0 ? halts : v.id ? market : actions;
                     out << ++seq << '\t' << v.us << '\t' << v.symbol << '\t' << v.source << '\t';
                     if (v.id > 0) {
@@ -102,6 +116,7 @@ class Writer {
                     actions.flush();
                     halts.flush();
                     if (decisions.is_open()) decisions.flush();
+                    if (dispatch.is_open()) dispatch.flush();
                     last = Clock::now();
                 }
                 if (done) {
@@ -109,6 +124,7 @@ class Writer {
                     actions.close();
                     halts.close();
                     if (decisions.is_open()) decisions.close();
+                    if (dispatch.is_open()) dispatch.close();
                     meta << summary << "events=" << seq
                          << "\nend=" << (overflow ? "queue overflow" : reason) << "\n";
                     meta.close();
@@ -141,7 +157,7 @@ class Writer {
     }
     void changeSymbols(const string &names) { push(-2, "", "", names); }
     void push(int id, const string &sym, const string &source, const string &payload,
-              int64_t atUs = -1) {
+              int64_t atUs = -1, uint64_t workerMs = 0, int64_t brokerMs = 0) {
         if (overflow || failed)
             return;
         lock_guard<mutex> lock(guard);
@@ -152,7 +168,7 @@ class Writer {
             return;
         }
         bytes += payload.size();
-        queue.push_back({atUs < 0 ? micros() - origin : atUs, id, sym, source, payload});
+        queue.push_back({atUs < 0 ? micros() - origin : atUs, id, sym, source, payload, workerMs, brokerMs});
         if (queue.size() == 512)
             wake.notify_one();
     }

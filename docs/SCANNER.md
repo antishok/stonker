@@ -114,3 +114,7 @@ Each volume filter runs with `standard` and `early` exits. A print above the pre
 The early exit checks from two seconds up to, but excluding, three seconds after the first fill. It exits on `failed-breakout` when the bid is down at least 0.25R from average fill, the best bid since entry stayed below +0.25R, and estimated buying is at most 35% of at least $1,000 traded in the last second. Existing stops still apply.
 
 Trials inherit the scanner’s Pullback eligibility and fill settings. Each keeps its own per-symbol losses and cooldown across feed changes in a monitoring session. Entries stop at 09:30 ET. Existing positions can exit while the feed remains available. Trials cannot retain a scanner slot. A removal, disconnect or stop can leave an `unfinished` position or a `cancelled` pending buy. Exclude those events from closed trade counts. The scanner’s Trade history and totals continue to show the original strategies only.
+
+### Shared data and replay timing in 0.16.3
+
+Record + Shadow automatically saves [scanner replay timing](RECORDING.md#scanner-replay-timing-since-0163) in `dispatch.tsv`. Keep it with the rest of the session. No additional setting is needed. The simulations share decoded Last prints and quote snapshots. Pullback trials share one rolling calculation per buying window per ticker. Each controller retains its own entry decisions, stops, positions, simulated liquidity usage, fees and cooldowns.

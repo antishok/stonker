@@ -86,3 +86,29 @@ Streams are contract, l1, last, 1min and 5sec. Decode the hex into bytes and use
 The action track covers orders sent through stonker for the selected symbols, including manual and broker-connected strategy orders. The position column is the starting share count on position rows and the order's initial position where available on order rows. Missing fields use -- or an empty value. Fill snapshots are cumulative. Repeated snapshots must not be summed. A submit is an attempt, not evidence of execution. Orders from other clients, blocked keystrokes and local Shadow simulations are excluded. The action count includes position snapshots.
 
 A future replay can omit actions.tsv or overlay it in sequence. Recordings are local files and contain trading details. Keep them separate from live order entry.
+
+## Scanner replay timing since 0.16.3
+
+With **Record** enabled, the scanner writes `dispatch.tsv` alongside the existing files. The new file describes the order in which stonker processed inputs and stepped the simulations. It uses the same monotonic receipt timeline as the other tracks. It contains no performance counters.
+
+Read rows in file order. Do not sort by timestamp or deduplicate equal sequence numbers.
+
+- `input` points to the matching `market.tsv` row by `seq`. Its detail is the symbol. Use `worker_ms` for local timers and `broker_ms` divided by 1,000 with integer truncation for the projected broker second. Neither field increases the timestamp resolution supplied by IBKR.
+- `step` marks one pass through the attached Shadow slots. Its sequence is the last global event number **before** stepping. Apply all inputs through that number, then step once with the supplied clocks. Several steps may share one sequence, even when no new market messages arrived. The step does not consume a global sequence number. A feed may be warming up or have no eligible entry.
+- Step detail begins with wall-clock epoch milliseconds used for dashboard freshness, followed by ordered `symbol=mask` pairs. Each decimal mask records which strategies were allowed to look for entries. A clear bit does not stop management of an open position. The strategy still applies its own setup checks, cooldown and fill rules.
+
+| Bit value | Meaning |
+| ---: | --- |
+| 1 | Main Pullback eligible |
+| 2 | Squeeze eligible |
+| 4 | Current Pullback with early exit |
+| 8, 16 | 10,000 shares, standard and early exits |
+| 32, 64 | 17,500 shares, standard and early exits |
+| 128, 256 | 25,000 shares, standard and early exits |
+| 512 | Halt active |
+
+Use `scanner.tsv` for activations, removals and outcomes. Preserve each feed's lifetime, halt state, losses and cooldown on reselection. Record-only sessions have inputs without Shadow steps. Older folders lack the exact scanner schedule.
+
+## Historical Alpaca source files
+
+Use `trades.tsv` and `quotes.tsv` directly for precise replay. Their integer `utc_ns` timestamps preserve Alpaca's supplied event times. The optional legacy IBKR-compatible export in `replay` groups records by second. Neither historical export contains a live stonker worker schedule. Any historical batching and execution delay are simulation assumptions.

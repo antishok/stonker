@@ -321,9 +321,8 @@ struct Controller {
             }
         }
 
-        if (id == 1 && req == market().feed && m.n(2) == 1 && m.real(3) > 0 && stop > 0 &&
-            m.real(3) <= stop && market().type == 1 && d.exposed)
-            closeFor(stopKind + "-stop-bid");
+        if (id == 1 && req == market().feed && m.n(2) == 1)
+            observeBid(m.real(3));
         if ((req == hist || req == fine) && !warm) {
             if (id == 17)
                 for (auto &raw : bars) {
@@ -362,12 +361,19 @@ struct Controller {
         }
         if (id != 99 || req != ticks || m.n(2) != 1)
             return;
-        wire::Msg x(m.t(3)), attr(x.t(2));
-        Stamp t = x.ints[1];
-        double px = x.real(3), v = decimal(x.t(4));
+        observeLast(LastPrint::decode(m),now,utc);
+    }
+    void observeBid(double price) {
+        if (d.active && price > 0 && stop > 0 && price <= stop && market().type == 1 && d.exposed)
+            closeFor(stopKind + "-stop-bid");
+    }
+    void observeLast(const LastPrint &print, uint64_t now, Stamp utc) {
+        if (!d.active) return;
+        Stamp t = print.time;
+        double px = print.price, v = print.size;
         if (e.halts.get(market().con).active())
             return;
-        if (attr.n(1) || attr.n(2) || !(px > 0 && v > 0) || t > utc + 1 || t < utc - 2 || t < session ||
+        if (print.excluded || !(px > 0 && v > 0) || t > utc + 1 || t < utc - 2 || t < session ||
             t >= session + 57600 || t < s.latest)
             return;
         Bar tick{t, px, px, px, px, v, v * px};
@@ -378,7 +384,7 @@ struct Controller {
                 trouble = "History backlog";
             return;
         }
-        if (trial && d.shadow) trial->print(now, px, v, market());
+        if (trial && d.shadow) trial->print(now, px, v, market(), print.serial);
         lastTrade = now;
         if (t - t % s.entry.period != barTime) {
             signal = waitingPrint = false;
@@ -412,8 +418,8 @@ struct Controller {
             if (signal && trial && d.shadow && !trial->accepts()) {
                 signal = false;
                 candidate.reason = "Buying volume or pressure below threshold";
-                audit("filter skip buyShares=" + fmt(trial->shares, 0) +
-                      " buyUSD=" + fmt(trial->bought, 2) + " totalUSD=" + fmt(trial->dollars, 2));
+                audit("filter skip buyShares=" + fmt(trial->flow->shares, 0) +
+                      " buyUSD=" + fmt(trial->flow->bought, 2) + " totalUSD=" + fmt(trial->flow->dollars, 2));
             }
             // A small print keeps a valid crossing eligible until this candle ends.
             // Once confirmed, a smaller print in the same dispatch must not undo it.
@@ -943,8 +949,8 @@ struct Controller {
                 return;
             }
             if (trial && d.shadow)
-                audit("filter pass buyShares=" + fmt(trial->shares, 0) +
-                      " buyUSD=" + fmt(trial->bought, 2) + " totalUSD=" + fmt(trial->dollars, 2));
+                audit("filter pass buyShares=" + fmt(trial->flow->shares, 0) +
+                      " buyUSD=" + fmt(trial->flow->bought, 2) + " totalUSD=" + fmt(trial->flow->dollars, 2));
             entryLog(p, forced);
             if (d.shadow && v[kshadowBook]) {
                 sim.buy = p;

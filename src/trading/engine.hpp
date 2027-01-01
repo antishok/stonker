@@ -71,6 +71,17 @@ struct QuoteReport {
         return out;
     }
 };
+// Decode the nested IB Last and attributes once, before scanner fan-out.
+struct LastPrint {
+    int64_t time=0;
+    double price=0, size=0;
+    bool excluded=false;
+    uint64_t serial=0;
+    static LastPrint decode(wire::Msg &outer,uint64_t serial=0) {
+        wire::Msg x(outer.t(3)), attr(x.t(2));
+        return {int64_t(x.ints[1]),x.real(3),decimal(x.t(4)),bool(attr.n(1)||attr.n(2)),serial};
+    }
+};
 struct Market {
     string symbol, venues;
     wire::Restriction nt;

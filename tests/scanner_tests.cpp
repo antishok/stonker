@@ -162,12 +162,28 @@ int main(){
         assert(slot.bot.warm && slot.bot.lastTrade && slot.local.liveBook() && slot.local.tick==.01);
         assert(slot.bot.d.shadow && slot.bot.s.cfg.v[autom::kmode]==0);
         assert(!slot.bot.trial && mon.trials.at(f.symbol).size()==7);
+        auto &group=mon.trials.at(f.symbol);
+        assert(group[0]->rule.flow==group[2]->rule.flow);
+        assert(group[2]->rule.flow!=group[3]->rule.flow);
+        assert(group[3]->rule.flow==group[6]->rule.flow);
+        assert(group[0]->rule.flow->prints.size()==1);
+        assert(group[6]->rule.flow->prints.size()==1);
         for(auto &t:mon.trials.at(f.symbol)){
             assert(t->bot.d.shadow && t->bot.s.cfg.v[autom::kmode]==0 && t->bot.warm);
-            assert(t->rule.shares==100 && t->bot.trial==&t->rule);
+            assert(t->rule.flow->shares==100 && t->bot.trial==&t->rule);
         }
     }
     assert(e.symbol=="TICKET" && e.con==30);
+    auto &feed=rec.d.feeds.front();
+    auto sendPrint=[&](int count){
+        e.receive(99,i(1,feed.last)+i(2,1)+s(3,i(1,1735826400)+wire::d(3,3.01)+s(4,to_string(count))),130);
+    };
+    sendPrint(200);
+    sendPrint(300);
+    for(auto &t:mon.trials.at(feed.symbol)){
+        assert(t->rule.flow->shares==600 && t->rule.flow->prints.size()==3);
+        assert(t->local.ask==3.01 && t->local.bid==3.0 && t->local.askShares==500);
+    }
     auto &a=mon.slots.at("AA")->bot;
     a.signal=true;
     mon.cycle(132,wall+32);
@@ -228,6 +244,34 @@ int main(){
         this_thread::sleep_for(chrono::milliseconds(1));
     }
     assert(!rec.d.busy&&!rec.tap&&!e.capture);
+    auto eventDir=root/"Recordings"/rec.d.folder;
+    ifstream dispatch(eventDir/"dispatch.tsv"),marketFile(eventDir/"market.tsv");
+    string row,marketRow;
+    getline(dispatch,row);
+    assert(row=="seq\telapsed_us\tworker_ms\tbroker_ms\tkind\tdetail");
+    getline(marketFile,marketRow);
+    int inputs=0,steps=0,at130=0;
+    bool gated=false,enabled=false;
+    while(getline(dispatch,row)){
+        istringstream parts(row);
+        long long seq,us,now,broker;
+        string kind,detail;
+        assert(parts>>seq>>us>>now>>broker>>kind>>detail);
+        assert(broker==wall+now-100);
+        if(kind=="input"){
+            assert(getline(marketFile,marketRow));
+            assert(marketRow.find(to_string(seq)+"\t"+to_string(us)+"\t"+detail+"\t")==0);
+            if(now==130)++at130;
+            ++inputs;
+        }else{
+            assert(kind=="step");
+            ++steps;
+            if(now==132)gated=row.find(" AA=2 ")!=string::npos;
+            if(now==145)enabled=row.find(" AA=511 ")!=string::npos;
+        }
+    }
+    assert(!getline(marketFile,marketRow) && inputs>20 && at130==5);
+    assert(steps>=4 && gated && enabled);
     ifstream events(root/"Recordings"/rec.d.folder/"scanner.tsv");
     string trace((istreambuf_iterator<char>(events)),{});
     assert(trace.find("pb.0.early.audit")!=string::npos && trace.find("pb.25000.standard.audit")!=string::npos);

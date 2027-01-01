@@ -19,6 +19,8 @@ struct Feed {
     uint64_t added = 0, updates = 0, trades = 0, recent = 0;
     bool pending = false, quiet = false, sawBid = false, sawAsk = false;
     wire::Restriction nt;
+    LastPrint print;
+    int64_t brokerMs=0;
     string state() const {
         if (!issue.empty())
             return issue;
@@ -138,17 +140,18 @@ class Recorder {
                                                    : nullptr;
             if (!stream)
                 continue;
+            if(tap)f.brokerMs=e.broker.ms(now);
             if (id == 4) {
-                if(tap)tap(f,id,data,m,now);
                 int code = m.n(3);
-                if(writer)writer->push(id, f.symbol, stream, wire::i(1, req) + wire::i(3, code));
+                if(writer)writer->push(id, f.symbol, stream, wire::i(1, req) + wire::i(3, code),-1,now,f.brokerMs);
+                if(tap)tap(f,id,data,m,now);
                 if (code != 2188 && code != 2104 && code != 2106 && code != 2158) {
                     f.issue = string(stream) + " IB " + to_string(code);
                     stonkerLog.add("Recorder " + f.symbol + " " + f.issue);
                 }
                 return;
             }
-            if(writer)writer->push(id, f.symbol, stream, data);
+            if(writer)writer->push(id, f.symbol, stream, data,-1,now,f.brokerMs);
             if (req == f.lookup && id == 10) {
                 wire::Msg c(m.t(2));
                 ++f.matches;
@@ -180,8 +183,8 @@ class Recorder {
                     f.type = 3;
             }
             if (req == f.last && id == 99 && m.n(2) == 1) {
-                wire::Msg trade(m.t(3));
-                if (trade.real(3) > 0 && decimal(trade.t(4)) > 0)
+                f.print=LastPrint::decode(m,f.print.serial+1);
+                if (f.print.price > 0 && f.print.size > 0)
                     ++f.trades;
                 f.recent = now;
             }
@@ -261,6 +264,9 @@ class Recorder {
 
   public:
     function<void(const Feed &,int,const string &,wire::Msg &,uint64_t)> tap;
+    void scannerStep(uint64_t now,int64_t brokerMs,const string &detail){
+        if(writer && tap && d.running)writer->push(-4,"","",detail,-1,now,brokerMs);
+    }
     void scannerEvent(const string &symbol,const string &kind,const string &text){
         if(writer && tap && d.running)writer->push(-3,symbol,kind,clean(text));
     }
@@ -295,7 +301,7 @@ class Recorder {
                           "\nclock_age_ms=" + to_string(now - e.broker.sampled) + "\n";
             writer = make_unique<Writer>(fs::path(directory) / "Recordings",
                                          "symbols=" + names + "\napi=" + to_string(e.protocol) +
-                                             (tap?"\nscanner=1":"") + "\nmode=" + (e.live ? "live" : "paper") + "\n" + timing,
+                                             (tap?"\nscanner=1\ndispatch=1":"") + "\nmode=" + (e.live ? "live" : "paper") + "\n" + timing,
                                          epoch);
         } catch (...) {
             d.status = "Cannot start recording writer.";

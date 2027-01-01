@@ -12,6 +12,10 @@ Read this list before the next replay or Shadow review. Keep an item here until 
 2. **Failed breakouts.** Compare the two-second exit below with and without the 10,000-share filter. Keep the older 18–20 second exit separate. That one needs bid below entry, peak below +0.25R and either a 0.5% bid drop in one second or less than 35% buying on at least $5,000 over two seconds.
 3. **Other comparisons.** Keep 10% vs 13% minimum run and the existing Squeeze vs Pullback comparison on the same fresh scanner activations. Check missed winners, later entries, overlapping losses and open positions. Keep depth research on hold pending incremental benefit over the same tape-only signal.
 
+### Scanner timing and shared inputs · shipped in 0.16.3
+
+The scanner now records market input clocks and Shadow decision boundaries, including empty timer passes and per-symbol eligibility masks. Shared Last decoding, quote updates and rolling buying windows reduce duplicated work. [Recording format](RECORDING.md#scanner-replay-timing-since-0163). Compare the first new sessions using the captured schedule against logged entries, fills, stops and net results. The older sessions below still require timing assumptions. Performance telemetry remains out of scope.
+
 ### Scanner timing and load audit · January 1, 2027 · 0.16.2
 
 Replayed 12 older Warrior sessions with recorded settings, market events and reconstructed HOD eligibility. All ten logged Pullback entries were after 09:30 ET. Grouping consecutive messages at gaps up to 30 microseconds and shifting the projected broker clock by +20 or +50 ms reproduced 10 buys, 13 sales, two missed buys, 16 stop updates and net −$122.40. The largest fill timestamp difference was about 49 ms. Only two of 16 timing scenarios matched all of those results. Other plausible schedules ranged from −$165.08 to +$90.97. These parameters were selected retrospectively. Capture actual dispatch boundaries, monotonic timestamps, broker seconds and eligibility in future recordings to support exact replay. Avoid treating inferred dispatch groups as ground truth.
