@@ -1,4 +1,4 @@
-# Scanner · 0.16.4 preview
+# Scanner · 0.16.5 preview
 
 ## Restricted symbols
 
@@ -98,7 +98,7 @@ With **Record** on, filter scanner.tsv by events starting with `squeeze.`. The a
 
 ### Combined comparison in 0.16.4
 
-Enable **Record** and **Shadow** and click **Start monitoring**. Combined uses the same premarket feeds as standalone Pullback and Squeeze. It adds no subscriptions or orders and appears only in the recording. The two independent strategies continue to populate Trade history and the existing totals.
+Enable **Record** and **Shadow** and click **Start monitoring**. Combined uses the same premarket feeds as standalone Pullback and Squeeze. It adds no subscriptions or orders. In 0.16.5 the status strip shows three separate net results after fees. **Trade history** shows closed counts and labels each Combined trade **Combined / Pullback** or **Combined / Squeeze** according to its owner. An asterisk flags unfinished positions, with the count shown in the history header. Only closed trades contribute to net. Compare the three results separately. Adding them would double-count overlapping trades. Per-ticker results still follow Pullback.
 
 Each ticker starts with both strategies eligible under their own rules. A pending simulated buy reserves the ticker while it resolves. Pullback gets priority on a simultaneous signal. A missed or cancelled order releases the reservation. Only the first positive fill, including a partial fill, chooses the owner. The other strategy sits out that ticker for the rest of the monitoring session.
 
@@ -126,7 +126,7 @@ Each volume filter runs with `standard` and `early` exits. A print above the pre
 
 The early exit checks from two seconds up to, but excluding, three seconds after the first fill. It exits on `failed-breakout` when the bid is down at least 0.25R from average fill, the best bid since entry stayed below +0.25R, and estimated buying is at most 35% of at least $1,000 traded in the last second. Existing stops still apply.
 
-Trials inherit the scanner’s Pullback eligibility and fill settings. Each keeps its own per-symbol losses and cooldown across feed changes in a monitoring session. Entries stop at 09:30 ET. Existing positions can exit while the feed remains available. Trials cannot retain a scanner slot. A removal, disconnect or stop can leave an `unfinished` position or a `cancelled` pending buy. Exclude those events from closed trade counts. The scanner’s Trade history and totals continue to show the original strategies only.
+Trials inherit the scanner’s Pullback eligibility and fill settings. Each keeps its own per-symbol losses and cooldown across feed changes in a monitoring session. Entries stop at 09:30 ET. Existing positions can exit while the feed remains available. Trials cannot retain a scanner slot. A removal, disconnect or stop can leave an `unfinished` position or a `cancelled` pending buy. Exclude those events from closed trade counts. These extra Pullback trials stay out of Trade history and the displayed totals.
 
 ### Shared data and replay timing in 0.16.3
 

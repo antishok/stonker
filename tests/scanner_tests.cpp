@@ -225,9 +225,13 @@ int main(){
     assert(!trial.d.exposed && trial.d.stats().trades==1);
     assert(mon.trials.at("AA")[1]->bot.d.stats().trades==0);
     assert(!mon.trials.count("CC"));
-    assert(mon.status.trades.size()==1 && mon.status.trades[0].shares==10);
+    assert(mon.status.trades.size()==2 && mon.status.trades[0].shares==10);
     assert(abs(mon.status.net-(a.d.stats().realized-a.d.stats().fees))<1e-6);
     assert(mon.status.totals.at("AA").trades==1);
+    assert(mon.status.combinedEnabled && mon.status.pullbackCount()==1);
+    assert(!mon.status.trades[0].combined && mon.status.trades[1].combined);
+    assert(string(mon.status.trades[1].strategy())=="Combined / Pullback");
+    assert(mon.status.combined.trades==1 && abs(mon.status.combined.net-mon.status.net)<1e-6);
     auto net=mon.status.net;
     mon.input.frame=frame;
     mon.input.frame.rows[0].shares=5e7;
@@ -245,7 +249,7 @@ int main(){
     assert(count(sent.begin(),sent.end(),3)==0 && count(sent.begin(),sent.end(),4)==0);
     mon.stop("manual");
     assert(mon.trials.empty());
-    assert(mon.status.trades.size()==1);
+    assert(mon.status.trades.size()==2);
     for(int i=0;i<2000&&rec.d.busy;++i){
         rec.update(1000);
         this_thread::sleep_for(chrono::milliseconds(1));
@@ -305,7 +309,7 @@ int main(){
         e.receive(52,i(1,f.lookup),now+11);
         e.receive(58,i(1,f.book)+i(2,1),now+12);
         assert(mon.slots.at(f.symbol)->attached==shadow);
-        assert(mon.combined.empty());
+        assert(mon.combined.empty() && !mon.status.combinedEnabled);
         rec.update(now+20);
         mon.input.frame.rows[3].alert=wall;
         mon.cycle(now+300,wall+300);

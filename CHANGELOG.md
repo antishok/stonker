@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.16.5 (scanner branch preview)
+
+- Show Combined net alongside Pullback and Squeeze in Scanner Record + Shadow. Trade history identifies the owning strategy and separates closed results from unfinished positions. Pullback remains primary.
+
 ## Changes in 0.16.4 (scanner branch preview)
 
 - Add a premarket Combined comparison to Scanner Record + Shadow. The first simulated fill gives that strategy the ticker for this monitoring session. Track ownership and results under `combined.` in scanner.tsv, independently of the existing strategies and Trade history.

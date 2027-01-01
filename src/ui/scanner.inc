@@ -10,7 +10,7 @@ string StonkerWindow::scanHelp(POINT pt){
     const auto layout=scannerLayout(scanWin);
     int i=layout.fieldAt(pt.x,pt.y);
     if(i>=0)return scanui::tips[i];
-    if(scanTrades && layout.inTable(pt.x,pt.y))return "Separate Shadow simulations. Squeeze may enter during pre-HOD watch. Average sell includes partial exits. Net includes fees.";
+    if(scanTrades && layout.inTable(pt.x,pt.y))return "Combined / Pullback or Combined / Squeeze identifies the owner. The same trade can appear in separate simulations. Average sell includes partial exits. Net includes fees.";
     if(pt.y>=layout.hodHeader && pt.y<layout.hodRows){
         if(pt.x>=layout.column(568))return "Each HOD row is an event. History was already visible when connected. Late means the timestamp missed the freshness check. Expired means the priority window ended. The current Top Gainers values decide eligibility.";
         if(pt.x>=layout.column(215) && pt.x<layout.column(286))return "Gainers position when this HOD row was first seen. A dash means it was absent from the ranking.";
@@ -30,7 +30,7 @@ string StonkerWindow::scanHelp(POINT pt){
         if(pt.x>=layout.column(656))
             return "Shows the first failed filter using current Top Gainers values. A fresh HOD alert only prioritizes stocks that pass all filters. Daily RVOL uses Daily Rate, not the five-minute percentage.";
     }
-    if(pt.y>=layout.statusY() && pt.y<layout.statusY()+27)return "Closed net P&L after fees. * indicates unfinished positions. Trade history shows each strategy separately. Per-symbol stats below are Pullback only.";
+    if(pt.y>=layout.statusY() && pt.y<layout.statusY()+27)return "Closed net P&L after fees. * indicates unfinished positions. Combined runs with Record + Shadow. Each simulation has its own total. Per-symbol stats below are Pullback only.";
     if(pt.y>=layout.statusY()+27 && pt.y<layout.statusY()+127 && pt.x>=27 && pt.x<layout.w-27){
         const auto &lines=view.scan.lines;
         int column=(lines.size()>5 && pt.x>=27+(layout.w-44)/2)?1:0;
@@ -40,7 +40,7 @@ string StonkerWindow::scanHelp(POINT pt){
     if(pt.y>=layout.buttonY() && pt.y<layout.buttonY()+36 && pt.x>=20){
         static const char *help[]={
             "Save market data and scanner decisions under Recordings beside stonker.exe. Turn off to monitor without writing a session.",
-            "Compare Pullback and premarket Squeeze on the same feeds. See Trade history for separate results. Neither sends broker orders.",
+            "Compare Pullback and Squeeze. Enable Record too for premarket Combined. See Trade history for separate results. No broker orders.",
             "End Scanner monitoring, recording and any unfinished simulations.",
             "Open the recording folder for this session.",
             "Monitor qualifying stocks up to Max feeds. Set Record and Shadow before starting. You can start before the dashboard is online. Monitoring continues with this window closed. Stop cancels automatic broker retries."
@@ -249,21 +249,22 @@ void StonkerWindow::paintScan(){
             label(layout.column(x[j]),y,layout.column(x[j+1])-layout.column(x[j])-4,heading?22:rh,values[j],heading?muted:j==n-1?accent:white,heading?0:1);
     };
     if(scanTrades){
-        int half=(width-210)/2;
-        auto result=[&](int x,string name,int count,double net,int unfinished){
+        int cell=(width-200)/(st.combinedEnabled?3:2);
+        auto result=[&](int index,string name,int count,double net,int unfinished){
             string line=name+"   "+to_string(count)+" closed   "+autom::money(net);
-            if(unfinished)line+="   "+to_string(unfinished)+" unfinished";
-            label(x,layout.hodTitle,half-5,26,line,net<0?red:mint,1);
+            if(unfinished)line+="  *"+to_string(unfinished);
+            label(20+index*cell,layout.hodTitle,cell-6,26,line,net<0?red:mint,1);
         };
-        result(20,"Pullback",int(st.trades.size())-st.squeeze.trades,st.net,st.unfinished);
-        result(20+half,"Squeeze",st.squeeze.trades,st.squeeze.net,st.squeezeUnfinished);
-        const int x[]={23,133,234,336,432,515,636,757,892};
+        result(0,"Pullback",st.pullbackCount(),st.net,st.unfinished);
+        result(1,"Squeeze",st.squeeze.trades,st.squeeze.net,st.squeezeUnfinished);
+        if(st.combinedEnabled)result(2,"Combined",st.combined.trades,st.combined.net,st.combinedUnfinished);
+        const int x[]={23,201,292,383,464,537,650,763,892};
         const string h[]={"Strategy","Buy ET","Sell ET","Ticker","Shares","Avg buy","Avg sell","Net"};
         row(layout.hodHeader,x,h,8,muted,true);
         if(st.trades.empty())label(23,layout.hodRows,width-60,rh,"No closed trades this session",muted,1);
         for(int j=0;j<rows && j+scanScroll<int(st.trades.size());++j){
             const auto &t=st.trades[st.trades.size()-1-j-scanScroll];
-            string v[]={t.squeeze?"Squeeze":"Pullback",scanner::timeET(t.entered),scanner::timeET(t.exited),t.symbol,to_string(t.shares),
+            string v[]={t.strategy(),scanner::timeET(t.entered),scanner::timeET(t.exited),t.symbol,to_string(t.shares),
                         fmt(t.entry,4),fmt(t.exit,4),autom::money(t.net)};
             int y=layout.hodRows+rh*j;
             if(!(j%2))box(16,y,width-54,rh,panel);
@@ -328,13 +329,20 @@ void StonkerWindow::paintScan(){
         view.recordingInfo.busy?"Recorder busy.":st.message.empty()?"Set Record and Shadow independently, then start monitoring.":st.message;
     if(!rules.valid())msg="Check scanner settings. Stop ET accepts 9:30 or 09:30, or leave blank.";
     else if(missingVolumeFeed)msg="Volume unavailable. Update Firefox extension to 0.4.4 or set Min Vol M to 0.";
-    bool totals=st.shadow || !st.trades.empty() || st.unfinished || st.squeezeUnfinished;
+    bool totals=st.shadow || !st.trades.empty() || st.unfinished || st.squeezeUnfinished || st.combinedUnfinished;
+    int right=width-24;
     if(totals){
-        string summary="Pullback "+autom::money(st.net)+"     Squeeze "+autom::money(st.squeeze.net);
-        if(st.unfinished||st.squeezeUnfinished)summary+="   *";
-        label(width-410,statusY+4,380,24,summary,st.net<0?red:mint,1,DT_RIGHT);
+        auto amount=[&](string name,double net,int unfinished){
+            string line=name+" "+autom::money(net)+(unfinished?" *":"");
+            int cell=172;
+            label(right-cell,statusY+4,cell,24,line,net<0?red:mint,1,DT_RIGHT);
+            right-=cell+8;
+        };
+        if(st.combinedEnabled)amount("Combined",st.combined.net,st.combinedUnfinished);
+        amount("Squeeze",st.squeeze.net,st.squeezeUnfinished);
+        amount("Pullback",st.net,st.unfinished);
     }
-    label(27,statusY+4,width-(totals?445:54),24,msg,!rules.valid()||missingVolumeFeed?gold:white,1);
+    label(27,statusY+4,right-30,24,msg,!rules.valid()||missingVolumeFeed?gold:white,1);
     int colWidth=(width-44)/(st.lines.size()>5?2:1);
     for(int i=0;i<int(st.lines.size());++i){
         int left=27+(i/5)*colWidth,y=statusY+27+(i%5)*20;

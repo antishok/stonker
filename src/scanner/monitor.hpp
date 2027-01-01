@@ -15,7 +15,11 @@ struct ClosedTrade {
     autom::Stamp entered=0, exited=0;
     int shares=0;
     double entry=0, exit=0, net=0;
-    bool squeeze=false;
+    bool squeeze=false,combined=false;
+    const char *strategy() const {
+        if(combined)return squeeze?"Combined / Squeeze":"Combined / Pullback";
+        return squeeze?"Squeeze":"Pullback";
+    }
 };
 struct Totals {
     int trades=0;
@@ -32,16 +36,19 @@ struct Status {
     map<string,Totals> totals;
     double net=0;
     int unfinished=0;
-    Totals squeeze;
+    Totals squeeze,combined;
+    bool combinedEnabled=false;
+    int combinedUnfinished=0;
+    int pullbackCount() const {return int(trades.size())-squeeze.trades-combined.trades;}
     int squeezeUnfinished=0;
     map<string,wire::Restriction> restricted;
     void close(const ClosedTrade &t){
         trades.push_back(t);
-        auto &row=t.squeeze?squeeze:totals[t.symbol];
+        auto &row=t.combined?combined:t.squeeze?squeeze:totals[t.symbol];
         ++row.trades;
         row.last=t.net;
         row.net+=t.net;
-        if(!t.squeeze)net+=t.net;
+        if(!t.squeeze && !t.combined)net+=t.net;
     }
 };
 inline int64_t epochMs(){return BrokerClock::pcUs()/1000;}
@@ -108,7 +115,7 @@ struct Slot {
     autom::Stamp entered=0;
     int entryQty=0;
     double entryPrice=0;
-    void account(Status &status,const string &symbol,autom::Stamp utc,int before,bool squeeze=false){
+    void account(Status &status,const string &symbol,autom::Stamp utc,int before,bool squeeze=false,bool combined=false){
         auto &s=bot.d.stats();
         if(s.qty>0 && !entryQty){
             entered=utc;
@@ -117,7 +124,7 @@ struct Slot {
         }
         if(s.trades>before && entryQty){
             status.close({symbol,entered,utc,entryQty,entryPrice,
-                          entryPrice+s.lastGross/entryQty,s.lastGross-s.lastFees,squeeze});
+                          entryPrice+s.lastGross/entryQty,s.lastGross-s.lastFees,squeeze,combined});
             entryQty=0;
         }
     }
@@ -324,14 +331,16 @@ struct Combined {
         if(squeeze && qualified && utc<squeeze->bot.session+19800)mask|=squeezeGate;
         return mask;
     }
-    void advance(unsigned mask,uint64_t now,autom::Stamp utc,const Engine &source){
+    void advance(unsigned mask,uint64_t now,autom::Stamp utc,const Engine &source,Status *out=nullptr){
         if(!pull && !squeeze)return;
         bool sqPending=squeeze && squeeze->bot.d.pendingBuy;
         if(pull){
             auto &p=*pull;
             p.local.halts.states[p.local.con]=source.halts.get(p.local.con);
             bool pending=p.bot.d.pendingBuy;
+            int before=p.bot.d.stats().trades;
             p.cycle(!sqPending && (mask&pullGate),now,utc);
+            if(out)p.account(*out,p.local.symbol,utc,before,false,true);
             if(owner==None && p.bot.d.stats().qty>0){
                 owner=Pullback;
                 squeeze.reset();
@@ -346,7 +355,9 @@ struct Combined {
         if(squeeze){
             auto &s=*squeeze;
             s.local.halts.states[s.local.con]=source.halts.get(s.local.con);
+            int before=s.bot.d.stats().trades;
             s.advance(mask&squeezeGate,now,utc,attempts,nullptr);
+            if(out)s.account(*out,s.local.symbol,utc,before,true,true);
             if(owner==None && s.bot.d.stats().qty>0){
                 owner=Squeeze;
                 pull.reset();
@@ -414,7 +425,11 @@ struct Monitor {
     }
     void dropComparison(const string &symbol,const string &reason){
         auto pair=combined.find(symbol);
-        if(pair!=combined.end())pair->second.detach(reason);
+        if(pair!=combined.end()){
+            bool wasUnfinished=pair->second.unfinished;
+            pair->second.detach(reason);
+            if(!wasUnfinished && pair->second.unfinished)++status.combinedUnfinished;
+        }
         auto group=trials.find(symbol);
         if(group!=trials.end()){
             for(auto &t:group->second){
@@ -482,6 +497,7 @@ struct Monitor {
         seenDashboard=false;
         retryAt=0;
         status.recording=u.record;
+        status.combinedEnabled=u.record && u.shadow;
         publishAt=0;
         history.clear();
         trialHistory.clear();
@@ -785,7 +801,7 @@ struct Monitor {
             }
             auto group=trials.find(symbol);
             auto pair=combined.find(symbol);
-            if(pair!=combined.end())pair->second.advance(gates,now,utc,source);
+            if(pair!=combined.end())pair->second.advance(gates,now,utc,source,&status);
             unsigned bit=4;
             if(group!=trials.end())for(auto &t:group->second){
                 t->local.halts.states[t->local.con]=halt;

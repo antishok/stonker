@@ -14,7 +14,7 @@ Read this list before the next replay or Shadow review. Keep an item here until 
 
 ### Combining Pullback and Squeeze · January 1, 2027 · 0.16.3 offline
 
-**Shipped for comparison in 0.16.4.** [Combined](SCANNER.md#combined-comparison-in-0164) uses first-fill ownership in Scanner Record + Shadow. Review paired closed net by date, interrupted positions and blocked winners alongside both standalone strategies. Leave handoffs in offline replay.
+**Shipped for comparison in 0.16.4.** As of 0.16.5, Trade history identifies the owner and shows Combined closed net and unfinished counts separately. [Combined](SCANNER.md#combined-comparison-in-0164) uses first-fill ownership in Scanner Record + Shadow. Review paired closed net by date, interrupted positions and blocked winners alongside both standalone strategies. Leave handoffs in offline replay.
 
 Keep Pullback primary. If trialling one combined policy in Shadow, start with the first strategy to fill keeping that ticker for the window. Keep the independent controls. On Ross windows alone allowing handoffs led in all eight feed and timing scenarios, so preserve it as a replay comparison.
 
