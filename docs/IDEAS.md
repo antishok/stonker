@@ -4,6 +4,24 @@ Use this page to decide what to try next and which experiments are worth repeati
 
 When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
 
+## Open experiments · reviewed January 1, 2027
+
+Read this list before the next replay or Shadow review. Keep an item here until a decision is recorded. These are offline candidates for comparison on fresh Warrior premarket sessions. No new rule is enabled.
+
+1. **Pullback buying volume.** Keep the existing entry as control. Count estimated buyer shares above the prevailing midpoint over the last second including the trigger, using quotes at most 2.5 seconds old. Test at least 10,000 shares with no pressure floor. Compare with 60% above-midpoint dollar volume over two seconds and with both 60% and 10,000 shares over two seconds. Keep the fixed threshold as a benchmark for price, liquidity and position-size adjustments.
+2. **Failed breakouts.** Compare the two-second exit below with and without the 10,000-share filter. Keep the older 18–20 second exit separate. That one needs bid below entry, peak below +0.25R and either a 0.5% bid drop in one second or less than 35% buying on at least $5,000 over two seconds.
+3. **Other comparisons.** Keep 10% vs 13% minimum run and the existing Squeeze vs Pullback comparison on the same fresh scanner activations. Check missed winners, later entries, overlapping losses and open positions. Keep depth research on hold pending incremental benefit over the same tape-only signal.
+
+### Exit and volume evidence · 0.16.1 offline
+
+472 historical premarket windows. Primary subset of 380 across 45 dates after excluding identified ETFs and applying the current Paper eligibility snapshot as a historical proxy. Report Ross and custom scanner results separately. Closed net dollars after fees at $50 risk, normal 180 ms / stressed 300 ms with one adverse cent per side. Reused data, no independent validation.
+
+- Pullback control +704/−327. One-second 10k +717/+353, including +424 Ross and −71 custom under stress. Removing the two best days leaves +37 stressed. Across all 472 the stressed result fell from +521 to +446. Two-second pressure alone +687/+78. Two-second pressure plus 10k +810/+283 on only 17 closes per model.
+- Tested 54 early exits and 26 tighter profit exits per strategy. Pullback +882/−118 if exiting from 2 to under 3 seconds after first fill when bid is at least 0.25R below average fill, peak bid stayed below +0.25R, and at most 35% of the last second's dollar volume traded above midpoint on at least $1,000 turnover. Improved 18 of 19 affected stressed windows, with one $128 setback. Also improved at 240 and 400 ms. No tighter profit exit improved all four models. One unfinished position excluded per primary model.
+- Squeeze control −685/−1,501. An exit from 1 to under 2 seconds with ask below fill and peak below +0.25R yielded −396/−826. Across all 472 stressed net fell from +2,380 to +601. Two stressed positions unfinished in both. Keep unchanged.
+
+- With the two-second exit, one-second 10k +749/+395 (seven stressed improvements, one setback on STAK), pressure alone +878/+247 (nine improvements), two-second pressure plus 10k +921/+386 (five improvements). Small samples. Keep separate controls and check whether early exits sacrifice recoveries.
+
 ## Shipped in 0.15.9
 
 The optional profit floor protects part of a run before or after a target sale. Automation → Exit → Profit floor defaults to off. In the December 30, 2026 offline 0.15.8 comparison across 34 matched and 426 custom scanner premarket windows, 10% minimum run with a 2.5R target returned $1,468. Activating at 2.5R with a 1.5R gap and taking 25% at 3R returned $1,981 at 10% run and $1,879 at 13%. Net includes fees and final bid marks. With 300 ms latency and one cent adverse slippage per side the three results were $810, $1,211 and $1,505. Existing exits at 13% returned $1,539 under stress. A separate regular-hours replay showed early protection can cut a large winner short. Compare both thresholds with and without protection on unseen recap and Warrior premarket data before considering a default change.
