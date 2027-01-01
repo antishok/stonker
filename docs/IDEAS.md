@@ -28,7 +28,23 @@ Tested five-second percentage rise and two-second dollar turnover pairs (2/100k,
 
 Control unfinished counts were 0/1 Ross, 0/1 custom and 1/1 Warrior. The 1% / $25k variant had 0/0, 2/2 and 3/3 respectively. Its Ross normal wins rose from 6/34 to 16/40, but stressed net excluding October 7 was −295. The Ross improvement also appeared on unfiltered prints. Relaxing only fill spread to 2% gave Ross +896 / +954 versus +750 / +515 on unfiltered prints. Two Warrior spread rejections avoided losses when admitted separately at 2.5% and 1.5%. A 60-second timeout saved one stressed early entry but weakened the control across both historical cohorts.
 
-Next compare the control, 1% / $25k and 1.5% / $75k at unchanged spread and 30 seconds on the next unseen Ross batch. Report outcomes by date, separate unfinished trades and retain Warrior as a separate selection test.
+#### November Ross follow-up · January 1, 2027 · 0.16.3 offline
+
+Decision: retain the 2% five-second rise and $100k two-second turnover. Stop pursuing either blanket reduction for now. Eight additional Ross selections over three premarket dates, clipped at 09:30 ET. Six overlap earlier custom scanner ticker-days, so the new batch is only partially independent. Preserve the original 472 and use one window per ticker-day when pooling. Historical windows begin at the selected recording time without Warrior selection history.
+
+Closed simulated net dollars, $50 risk, 1% spread, 30s no progress. Normal / stressed means 180 ms / 300 ms with one adverse cent in stress. First three dates and total exclude prints smaller than 100 shares. No unfinished positions in these windows.
+
+| Rise / turnover | Nov 4 | Nov 9 | Nov 13 | Eight total | All print sizes |
+|---|---:|---:|---:|---:|---:|
+| 2% / $100k | +84 / −28 | −16 / −25 | +107 / +105 | +175 / +52 | −1 / −28 |
+| 1% / $25k | −128 / −109 | +76 / +64 | −44 / −36 | −95 / −80 | −139 / −183 |
+| 1.5% / $75k | −94 / −108 | +43 / +57 | −25 / −3 | −76 / −54 | −51 / −61 |
+
+The control led all 14 paired comparisons across both feeds and seven fill assumptions, including 100, 180, 240, 400 and 500 ms with one adverse cent. These are repeated simulations on three dates. Removing its largest winner reduced the filtered control to +68 / −53. Both earlier variants caught one rapid winner but used their first fill on premature entries elsewhere. On the two entirely new ticker-days all three lost money in aggregate.
+
+Across all 54 Ross windows the filtered 1% / $25k still leads at +1,829 / +1,266 versus control +785 / +740. Excluding October 7 leaves stressed −375 versus −609. One stressed control position unfinished in the older set. Keep the more permissive rule as a historical benchmark only. Reconsider if it improves on independent Warrior mornings without relying on a single date.
+
+Pullback on the same eight windows using the 300s local high proxy was +53 / +37 with 10% minimum run and −31 / −39 with 13%. The one-second 10k buyer-share minimum skipped the main winner and returned −11 / −14. The two-second failed-breakout exit alone gave +69 / +51. Keep current controls and continue tracking the exit trial on fresh scanner sessions.
 
 ### Scanner opportunity review · January 1, 2027 · 0.16.3 offline
 
