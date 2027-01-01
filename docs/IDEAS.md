@@ -12,6 +12,26 @@ Read this list before the next replay or Shadow review. Keep an item here until 
 2. **Failed breakouts.** Compare the two-second exit below with and without the 10,000-share filter. Keep the older 18–20 second exit separate. That one needs bid below entry, peak below +0.25R and either a 0.5% bid drop in one second or less than 35% buying on at least $5,000 over two seconds.
 3. **Other comparisons.** Keep 10% vs 13% minimum run and the existing Squeeze vs Pullback comparison on the same fresh scanner activations. Check missed winners, later entries, overlapping losses and open positions. Keep depth research on hold pending incremental benefit over the same tape-only signal.
 
+### Combining Pullback and Squeeze · January 1, 2027 · 0.16.3 offline
+
+Keep Pullback primary. If trialling one combined policy in Shadow, start with the first strategy to fill keeping that ticker for the window. Keep the independent controls. On Ross windows alone allowing handoffs led in all eight feed and timing scenarios, so preserve it as a replay comparison.
+
+Tested 54 Ross and 426 custom premarket windows. Prefer the Ross window on six overlapping ticker-days for 474 distinct symbol-days on 45 dates. Historical Alpaca SIP, 20 ms dispatch, 300s local high proxy for Pullback, existing Squeeze signal and one filled Squeeze per window. A pending order reserves the symbol, simultaneous signals favor Pullback, missed orders release it. Shared $50 risk budget per trade, $500 cumulative loss cap per symbol window, 120s cooldown after losses, no same-candle re-entry. The comparison does not model portfolio constraints, feed rotation or actual Warrior membership.
+
+Closed net USD excluding prints below 100 shares, normal 180 ms / stressed 300 ms plus one adverse cent. Ross and custom columns overlap. Do not add them.
+
+| Policy | Ross | Custom | Deduplicated | Unfinished in pooled set |
+|---|---:|---:|---:|---:|
+| Pullback | 669 / 431 | 1,074 / 138 | 1,812 / 632 | 1 / 1 |
+| Squeeze | 785 / 740 | 3,287 / 1,692 | 3,890 / 2,367 | 0 / 2 |
+| First filled trade only | 1,112 / 967 | 3,327 / 1,592 | 4,282 / 2,520 | 0 / 1 |
+| First strategy keeps ticker | 1,244 / 1,035 | 3,905 / 2,129 | 5,025 / 3,148 | 0 / 2 |
+| Either may re-enter | 1,444 / 1,289 | 3,786 / 1,578 | 5,117 / 2,865 | 1 / 3 |
+
+Current tape and plan code replace the older historical Squeeze approximation here. Marking open trades at final bid less estimated fees leaves the 180/300 ms ranking unchanged. First-strategy retention led five of eight pooled comparisons across both feeds and 180/240/300/400 ms, handoffs led three. On the newest eight Ross windows handoffs earned +228 / +89 with no conflicts. Elsewhere a Squeeze loss blocked a +148 Pullback nine seconds later, while another ticker's open Pullback avoided a losing Squeeze and allowed a later profitable one.
+
+The three biggest dates (Oct 7, Nov 23, Nov 27) dominate. Without them, pooled normal / stressed net was +1,185 / +15 Pullback, +616 / −902 first-strategy retention and +736 / −1,185 handoffs. Both combinations were negative without those dates on both feeds at each adverse fill delay. Under 300 ms fills first-strategy retention had 14 green and 31 red dates. Reassess on independent Warrior mornings, tracking missed winners and interruption of comparison positions separately. No production change.
+
 ### Earlier Squeeze signals and spread checks · January 1, 2027 · 0.16.3 offline
 
 Keep the control. Replayed 46 Ross-selected windows on 22 dates, 426 custom scanner windows, and seven Warrior sessions with feeds on three mornings. Historical tests used Alpaca prints with and without sub-100 trades. The existing historical control matched on all 472 windows for both feeds and both execution assumptions. Warrior timing and eligibility were reconstructed on fixed subscriptions. All numbers below are simulated closed net dollars, normal / stressed (180 ms / 300 ms plus one cent adverse slippage). Unfinished positions excluded.
