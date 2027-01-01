@@ -12,6 +12,24 @@ Read this list before the next replay or Shadow review. Keep an item here until 
 2. **Failed breakouts.** Compare the two-second exit below with and without the 10,000-share filter. Keep the older 18–20 second exit separate. That one needs bid below entry, peak below +0.25R and either a 0.5% bid drop in one second or less than 35% buying on at least $5,000 over two seconds.
 3. **Other comparisons.** Keep 10% vs 13% minimum run and the existing Squeeze vs Pullback comparison on the same fresh scanner activations. Check missed winners, later entries, overlapping losses and open positions. Keep depth research on hold pending incremental benefit over the same tape-only signal.
 
+### Earlier Squeeze signals and spread checks · January 1, 2027 · 0.16.3 offline
+
+Keep the control. Replayed 46 Ross-selected windows on 22 dates, 426 custom scanner windows, and seven Warrior sessions with feeds on three mornings. Historical tests used Alpaca prints with and without sub-100 trades. The existing historical control matched on all 472 windows for both feeds and both execution assumptions. Warrior timing and eligibility were reconstructed on fixed subscriptions. All numbers below are simulated closed net dollars, normal / stressed (180 ms / 300 ms plus one cent adverse slippage). Unfinished positions excluded.
+
+Tested five-second percentage rise and two-second dollar turnover pairs (2/100k, 1/100k, 2/50k, 1/50k, 1/25k, 1.5/75k). Signal / fill spread limits in percent were 1/1, 1/1.5, 1/2, 1.5/1.5 and 2/2. Kept the chase limit fixed. Also checked 60 seconds instead of 30 for no progress. Selected results with 1% spread and the historical 100-share feed proxy follow.
+
+| Rise / turnover / timeout | Ross | Custom scanner | Warrior |
+|---|---:|---:|---:|
+| 2% / $100k / 30s | +610 / +688 | +3,307 / +1,714 | −99 / −110 |
+| 2% / $50k / 30s | +633 / +1,038 | +1,778 / +742 | −100 / −214 |
+| 2% / $50k / 60s | +643 / +988 | +1,630 / +835 | −103 / −125 |
+| 1% / $25k / 30s | +1,924 / +1,346 | +958 / +243 | −124 / −71 |
+| 1.5% / $75k / 30s | +1,269 / +997 | +2,006 / +1,363 | −121 / −150 |
+
+Control unfinished counts were 0/1 Ross, 0/1 custom and 1/1 Warrior. The 1% / $25k variant had 0/0, 2/2 and 3/3 respectively. Its Ross normal wins rose from 6/34 to 16/40, but stressed net excluding October 7 was −295. The Ross improvement also appeared on unfiltered prints. Relaxing only fill spread to 2% gave Ross +896 / +954 versus +750 / +515 on unfiltered prints. Two Warrior spread rejections avoided losses when admitted separately at 2.5% and 1.5%. A 60-second timeout saved one stressed early entry but weakened the control across both historical cohorts.
+
+Next compare the control, 1% / $25k and 1.5% / $75k at unchanged spread and 30 seconds on the next unseen Ross batch. Report outcomes by date, separate unfinished trades and retain Warrior as a separate selection test.
+
 ### Scanner opportunity review · January 1, 2027 · 0.16.3 offline
 
 Keep the current HOD window. Eight Warrior premarket sessions across December 29–31, roughly 6h38, seven with activations. Count each ticker once per day per screen. Measure the largest rise from a displayed top-seven price to a later displayed price within five minutes, breaking at gaps over five seconds. Displayed prices can lag and extrema are hindsight, not executable returns. Keep the filters in force at the start of each window.
