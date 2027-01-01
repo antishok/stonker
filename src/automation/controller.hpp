@@ -1,5 +1,6 @@
 #pragma once
 #include "automation/strategy.hpp"
+#include "automation/pullback_trial.hpp"
 #include <iomanip>
 #include <sstream>
 namespace autom {
@@ -50,6 +51,7 @@ struct Controller {
     const Market &market() const { return e.autoMarket(); }
     Display &d;
     explicit Controller(Engine &engine) : e(engine), d(e.automation) {}
+    PullbackTrial *trial = nullptr; // Owned by an isolated scanner slot.
     Strategy s;
     Ledger ledger;
     string directory, route;
@@ -77,7 +79,7 @@ struct Controller {
     function<void(const string &, const string &)> trace;
     void audit(const string &message) const {
         if (trace) trace("audit", message);
-        stonkerLog.add("Automation " + market().symbol + " " + message);
+        if (!trial) stonkerLog.add("Automation " + market().symbol + " " + message);
     }
     string activation() const {
         string line = "activation version=" + appVersion + " execution=";
@@ -153,7 +155,7 @@ struct Controller {
         lastReason = x;
         if (trace) trace("decision", d.status);
         d.haltAlert = false;
-        stonkerLog.add("Automation " + market().symbol + " " + d.status);
+        if (!trial) stonkerLog.add("Automation " + market().symbol + " " + d.status);
         time_t now = logTime();
         tm t{};
 #ifdef _WIN32
@@ -376,6 +378,7 @@ struct Controller {
                 trouble = "History backlog";
             return;
         }
+        if (trial && d.shadow) trial->print(now, px, v, market());
         lastTrade = now;
         if (t - t % s.entry.period != barTime) {
             signal = waitingPrint = false;
@@ -406,6 +409,12 @@ struct Controller {
                      fresh(now) && !e.halts.get(market().con).active();
             if (cooling(now))
                 signal = false;
+            if (signal && trial && d.shadow && !trial->accepts()) {
+                signal = false;
+                candidate.reason = "Buying volume or pressure below threshold";
+                audit("filter skip buyShares=" + fmt(trial->shares, 0) +
+                      " buyUSD=" + fmt(trial->bought, 2) + " totalUSD=" + fmt(trial->dollars, 2));
+            }
             // A small print keeps a valid crossing eligible until this candle ends.
             // Once confirmed, a smaller print in the same dispatch must not undo it.
             if (signal && !confirmed && v < s.cfg.v[kminPrint]) {
@@ -933,6 +942,9 @@ struct Controller {
                 log("Break skipped - book moved");
                 return;
             }
+            if (trial && d.shadow)
+                audit("filter pass buyShares=" + fmt(trial->shares, 0) +
+                      " buyUSD=" + fmt(trial->bought, 2) + " totalUSD=" + fmt(trial->dollars, 2));
             entryLog(p, forced);
             if (d.shadow && v[kshadowBook]) {
                 sim.buy = p;
@@ -1016,6 +1028,8 @@ struct Controller {
             log("Live bid restored");
         }
         peak = max(peak, market().bid);
+        if (trial && d.shadow && !closing && trial->failed(now, first, market().bid, avg, peak, risk))
+            closeFor("failed-breakout");
         if (v[kcross] && s.prev >= 0 && s.macd < s.signal)
             closeFor("macd-cross");
         int trim = s.cfg.trimShares(initial);

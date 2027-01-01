@@ -161,6 +161,11 @@ int main(){
         auto &slot=*mon.slots.at(f.symbol);
         assert(slot.bot.warm && slot.bot.lastTrade && slot.local.liveBook() && slot.local.tick==.01);
         assert(slot.bot.d.shadow && slot.bot.s.cfg.v[autom::kmode]==0);
+        assert(!slot.bot.trial && mon.trials.at(f.symbol).size()==7);
+        for(auto &t:mon.trials.at(f.symbol)){
+            assert(t->bot.d.shadow && t->bot.s.cfg.v[autom::kmode]==0 && t->bot.warm);
+            assert(t->rule.shares==100 && t->bot.trial==&t->rule);
+        }
     }
     assert(e.symbol=="TICKET" && e.con==30);
     auto &a=mon.slots.at("AA")->bot;
@@ -176,7 +181,11 @@ int main(){
     a.candidate.qty=10;a.candidate.stop=2.90;a.candidate.limit=3.05;
     a.candidate.trigger=3.01;a.candidate.perShare=.11;
     a.signal=true;
+    auto &trial=mon.trials.at("AA").front()->bot;
+    trial.signal=true;
+    trial.candidate=a.candidate;
     mon.cycle(145,wall+45);
+    assert(trial.d.exposed && trial.qty==10);
     assert(a.d.exposed && a.qty==10);
     mon.input.frame.rows[3].alert=wall+100;
     mon.input.frame.stamp=wall+100;
@@ -191,6 +200,9 @@ int main(){
     e.receive(1,i(1,a.market().feed)+i(2,1)+wire::d(3,2.85)+s(4,"500"),750);
     mon.cycle(755,wall+655);
     assert(!a.d.exposed && a.d.stats().trades==1);
+    assert(!trial.d.exposed && trial.d.stats().trades==1);
+    assert(mon.trials.at("AA")[1]->bot.d.stats().trades==0);
+    assert(!mon.trials.count("CC"));
     assert(mon.status.trades.size()==1 && mon.status.trades[0].shares==10);
     assert(abs(mon.status.net-(a.d.stats().realized-a.d.stats().fees))<1e-6);
     assert(mon.status.totals.at("AA").trades==1);
@@ -209,6 +221,7 @@ int main(){
     assert(mon.status.lines.front().find("Waiting for HOD")!=string::npos);
     assert(count(sent.begin(),sent.end(),3)==0 && count(sent.begin(),sent.end(),4)==0);
     mon.stop("manual");
+    assert(mon.trials.empty());
     assert(mon.status.trades.size()==1);
     for(int i=0;i<2000&&rec.d.busy;++i){
         rec.update(1000);
@@ -217,6 +230,8 @@ int main(){
     assert(!rec.d.busy&&!rec.tap&&!e.capture);
     ifstream events(root/"Recordings"/rec.d.folder/"scanner.tsv");
     string trace((istreambuf_iterator<char>(events)),{});
+    assert(trace.find("pb.0.early.audit")!=string::npos && trace.find("pb.25000.standard.audit")!=string::npos);
+    assert(trace.find("pb.0.early.decision")!=string::npos);
     assert(trace.find("SIM BUY")!=string::npos && trace.find("netUSD=")!=string::npos);
     assert(trace.find("1 AA [prewarm]")!=string::npos && trace.find("5 EE [Float unknown]")!=string::npos);
     assert(trace.find("4 DD [HOD]")!=string::npos && trace.find("1 AA [position]")!=string::npos);

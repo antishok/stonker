@@ -77,6 +77,24 @@ struct Run {
     }
 };
 int main() {
+    // Identical breakout through real tick decoding. The threshold includes the crossing print.
+    for (int shares : {9999,10000}) for (bool early : {false,true}) {
+        PullbackTrial rule{10000,early};
+        Run r(true);
+        r.c.trial=&rule;
+        r.history();
+        r.tick(4.94,utc,shares);
+        r.c.step(1020,utc);
+        assert(r.c.d.exposed==(shares==10000));
+        if (!r.c.d.exposed) continue;
+        r.book(4.89,3010);
+        r.in(99,i(1,r.c.ticks)+i(2,1)+s(3,i(1,utc)+d(3,4.89)+s(4,"500")),3010);
+        r.c.step(3019,utc);
+        assert(r.c.d.exposed);
+        r.c.step(3020,utc);
+        assert(r.c.d.exposed!=early && r.c.d.stats().trades==int(early));
+        assert(count(r.sent.begin(),r.sent.end(),3)==0);
+    }
     for(int mode : {0,1,2}){
         Run r(mode==0,false,{},false,mode==2);
         r.e.nt={"i69 restricted","NT / Microcap"};

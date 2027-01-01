@@ -95,3 +95,22 @@ Turn **Shadow** on and click **Start monitoring**. Pullback and Squeeze use the 
 After ten seconds of observation, Squeeze requires a 2% rise over five seconds and at least ten trades worth $100,000 combined in two seconds. A print of at least 100 shares must break the previous 30-second high by a cent, excluding the last second from that reference. Bid must support the level, spread must be at most 1%, the latest trade must be within 0.5% of the rolling high and within 2% of the high seen since attachment. The experimental price range is $0.90 to $20. Up to three attempts are spaced at least 30 seconds apart. One fill, including a partial, ends buying for that ticker.
 
 With **Record** on, filter scanner.tsv by events starting with `squeeze.`. The audit rows include signals, missed fills, stops and closed results. A signal skips if at least two warnings are present. The flags value sums 1 for fading above-midpoint buying, 2 for weak or unconfirmed bid support, 4 for accelerating turnover with weak price progress, 8 for shrinking advances between peaks and 16 for repeated momentum legs. A zero-quantity plan or a moved book can also produce a skip.
+
+### Pullback comparisons in 0.16.2
+
+Enable **Record** and **Shadow** together before starting the scanner. Seven extra Pullback simulations share each selected premarket feed. Your regular Pullback remains the control. Squeeze continues separately. No new feeds, controls or orders are required.
+
+In the recording folder, filter the event column of `scanner.tsv` by `pb.`. Each name ends in `.audit` or `.decision` for strategy events. Look for `filter pass` and `filter skip` for estimated buying, `SIM BUY` and `SIM SELL` for fills, and `closed` with `netUSD` for realized results after fees. Keep results separate by variant. The alternatives can trade the same liquidity.
+
+| Prefix | Additional entry condition |
+| --- | --- |
+| `pb.0.early.` | Current Pullback entry |
+| `pb.10000.` | At least 10,000 estimated buyer shares in one second |
+| `pb.17500.` | At least 17,500 estimated buyer shares and 60% buying pressure in two seconds |
+| `pb.25000.` | At least 25,000 estimated buyer shares and 60% buying pressure in two seconds |
+
+Each volume filter runs with `standard` and `early` exits. A print above the prevailing midpoint counts as estimated buying when both quotes are at most 2.5 seconds old. Pressure is that buying as a fraction of eligible trade dollars. Windows use receipt time and include the breakout print.
+
+The early exit checks from two seconds up to, but excluding, three seconds after the first fill. It exits on `failed-breakout` when the bid is down at least 0.25R from average fill, the best bid since entry stayed below +0.25R, and estimated buying is at most 35% of at least $1,000 traded in the last second. Existing stops still apply.
+
+Trials inherit the scanner’s Pullback eligibility and fill settings. Each keeps its own per-symbol losses and cooldown across feed changes in a monitoring session. Entries stop at 09:30 ET. Existing positions can exit while the feed remains available. Trials cannot retain a scanner slot. A removal, disconnect or stop can leave an `unfinished` position or a `cancelled` pending buy. Exclude those events from closed trade counts. The scanner’s Trade history and totals continue to show the original strategies only.

@@ -251,6 +251,17 @@ struct SqueezeSlot : Slot {
         account(out,local.symbol,utc,before,true);
     }
 };
+// Trial slots never participate in selection, pinning, account totals or UI history.
+struct TrialSlot : Slot {
+    autom::PullbackTrial rule;
+    string tag;
+    TrialSlot(int minimum, bool early) {
+        rule.minimum=minimum;
+        rule.early=early;
+        bot.trial=&rule;
+        tag="pb."+to_string(minimum)+(early?".early.":".standard.");
+    }
+};
 struct Monitor {
     Engine &source;
     recording::Recorder &rec;
@@ -261,7 +272,36 @@ struct Monitor {
     map<string,unique_ptr<Slot>> slots;
     map<string,unique_ptr<SqueezeSlot>> comparisons;
     map<string,SqueezeAttempts> attempts;
+    map<string,vector<unique_ptr<TrialSlot>>> trials;
+    map<pair<string,string>,pair<double,uint64_t>> trialHistory;
+    void startTrials(const recording::Feed &f,uint64_t now,autom::Stamp utc){
+        if(!input.record || !status.shadow || utc>=autom::opening(utc)+19800)return;
+        auto &group=trials[f.symbol];
+        for(int minimum:{0,10000,17500,25000})for(bool early:{false,true}){
+            if(!minimum && !early)continue; // Primary Pullback is the control.
+            auto &t=*group.emplace_back(make_unique<TrialSlot>(minimum,early));
+            t.bot.trace=[this,sym=f.symbol,tag=t.tag](const string &kind,const string &text){
+                if(kind=="audit" || text.find("SIM ")==0)
+                    rec.scannerEvent(sym,tag+kind,text);
+            };
+            auto saved=trialHistory[{f.symbol,t.tag}];
+            t.bot.ledger.lost=saved.first;
+            t.bot.cooldownUntil=saved.second;
+            t.attach(f,cfg,now,utc);
+        }
+    }
     void dropComparison(const string &symbol,const string &reason){
+        auto group=trials.find(symbol);
+        if(group!=trials.end()){
+            for(auto &t:group->second){
+                auto &b=t->bot;
+                trialHistory[{symbol,t->tag}]={b.ledger.lost,b.cooldownUntil};
+                if(b.d.exposed || b.d.pendingBuy)
+                    rec.scannerEvent(symbol,t->tag+(b.d.exposed?"unfinished":"cancelled"),
+                                     reason+" shares="+to_string(b.qty));
+            }
+            trials.erase(group);
+        }
         auto it=comparisons.find(symbol);
         if(it==comparisons.end())return;
         if(it->second->bot.d.exposed){
@@ -271,6 +311,7 @@ struct Monitor {
         comparisons.erase(it);
     }
     void endComparisons(const string &reason){
+        while(!trials.empty())dropComparison(trials.begin()->first,reason);
         while(!comparisons.empty())dropComparison(comparisons.begin()->first,reason);
     }
     uint64_t publishAt=0;
@@ -319,6 +360,7 @@ struct Monitor {
         status.recording=u.record;
         publishAt=0;
         history.clear();
+        trialHistory.clear();
         attempts.clear();
         loggedFrame=0;
         previousAlerts.clear();
@@ -346,6 +388,7 @@ struct Monitor {
                     rec.scannerEvent(sym,kind,text);
                 };
                 s.attach(f,cfg,now,utc);
+                startTrials(f,now,utc);
                 if(!attempts[f.symbol].filled && utc<autom::opening(utc)+19800){
                     auto &other=comparisons[f.symbol];
                     other=make_unique<SqueezeSlot>();
@@ -364,6 +407,12 @@ struct Monitor {
             if(cmp!=comparisons.end()){
                 cmp->second->local.halts.states[f.con]=source.halts.get(f.con);
                 cmp->second->receive(f,id,data,m,now,utc);
+            }
+            auto group=trials.find(f.symbol);
+            if(group!=trials.end())for(auto &t:group->second){
+                if(utc>=t->bot.session+19800 && !t->bot.d.exposed)continue;
+                t->local.halts.states[f.con]=source.halts.get(f.con);
+                t->input(f,id,data,m,now,utc);
             }
         };
         stonkerLog.add(string("Scanner monitoring")+(u.record?" + recording":"")+(u.shadow?" + Shadow":""));
@@ -573,6 +622,14 @@ struct Monitor {
                 auto &other=*cmp->second;
                 other.local.halts.states[other.local.con]=halt;
                 other.advance(qualified&&!halt.active(),now,source.broker.seconds(now),attempts[pair.first],status);
+            }
+            auto group=trials.find(pair.first);
+            if(group!=trials.end())for(auto &t:group->second){
+                auto utc=source.broker.seconds(now);
+                auto &b=t->bot;
+                t->local.halts.states[t->local.con]=halt;
+                t->cycle(allow && !halt.active() && utc<b.session+19800 &&
+                         b.ledger.lost<cfg.v[autom::kloss],now,utc);
             }
         }
         return refresh;

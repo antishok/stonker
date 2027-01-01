@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.16.2 (scanner branch preview)
+
+- Run seven independent premarket Pullback simulations during Record + Shadow, sharing existing feeds. Log buying filters, early exits, fills, net results and interruptions under `pb.` in scanner.tsv. Keep experimental trades out of scanner totals and feed selection.
+
 ## Changes in 0.16.1 (scanner branch preview)
 
 - Display IBKR account restrictions on the main ticket and block opening buys and additions. Closing orders and short covers remain available.
