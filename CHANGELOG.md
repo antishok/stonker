@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.16.8 (scanner branch preview)
+
+- Require a spread of at most one cent and at most 1% at the Squeeze signal, both standalone and within Combined. Record the signal spread in cents. Pullback, pending fills and exit rules are unchanged.
+
 ## Changes in 0.16.7 (scanner branch preview)
 
 - Add a one-click Skip box to Top Gainers. Block new Scanner entries per symbol for the session, preserve open exits and record changes in scanner.tsv.

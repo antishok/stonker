@@ -4,15 +4,27 @@ Use this page to decide what to try next and which experiments are worth repeati
 
 When suggesting a change, add or update its entry here. Include the question, status, evidence and next test. For simulations, include the date, version, sample, settings and comparison metric. Keep earlier conclusions visible when new evidence changes the decision.
 
-## Open experiments · reviewed January 1, 2027
+## Open experiments · reviewed January 2, 2027
 
 Read this list before the next replay or Shadow review. Keep an item here until a decision is recorded. Version 0.16.2 records seven parallel Shadow trials on fresh Warrior premarket sessions. See [Scanner comparisons](SCANNER.md#pullback-comparisons-in-0162). Compare each with the regular control, report unfinished trades separately and track results by morning. Production rules remain unchanged.
 
 1. **Pullback buying volume.** Keep the existing entry as control. Count estimated buyer shares above the prevailing midpoint over the last second including the trigger, using quotes at most 2.5 seconds old. Test at least 10,000 shares with no pressure floor. Compare with 60% above-midpoint dollar volume over two seconds and with both 60% and 10,000 shares over two seconds. Keep the one-second 10k benchmark. Track 17.5k and 25k over two seconds with 60% pressure, with and without the original early exit. Retain the two-second 10k comparison for offline replay. Defer adaptive sizing.
 2. **Failed breakouts.** Compare the two-second exit below with and without the 10,000-share filter. Keep the older 18–20 second exit separate. That one needs bid below entry, peak below +0.25R and either a 0.5% bid drop in one second or less than 35% buying on at least $5,000 over two seconds.
 3. **Other comparisons.** Keep 10% vs 13% minimum run and the existing Squeeze vs Pullback comparison on the same fresh scanner activations. Check missed winners, later entries, overlapping losses and open positions. Keep depth research on hold pending incremental benefit over the same tape-only signal.
-4. **Slower premarket setups.** Pending. Compare 1-minute and 5-minute first pullbacks and high breaks against the current 5-second baseline. Use only completed bars, the same observation window, trade-level entries and exits, realistic costs and an untouched chronological test set. Check sensitivity to quote timing and performance without the largest winners.
-5. **Systematic dataset expansion.** Pending. Collect consecutive premarket sessions with market-recorder using a fixed, documented screen. Include slow days, failures and no-trade windows. Rank only by data available at each observation. Preserve alert times and feed gaps, track ETF and dated broker eligibility separately, deduplicate symbol-days and reserve later dates before tuning. Keep recap selections, custom scans and actual Warrior sessions separate.
+4. **Slower premarket setups.** Tested January 2. Keep five seconds. One-minute and five-minute entries failed the robustness check below.
+5. **Systematic dataset expansion.** October through December tested January 2. Forward Warrior collection pending. Omit broker eligibility screens from strategy research until revisited. Collect consecutive premarket sessions with market-recorder using a fixed, documented screen. Include slow days, failures and no-trade windows. Rank only by data available at each observation. Preserve alert times and feed gaps, track ETF labels separately, deduplicate symbol-days and reserve later dates before tuning. Keep recap selections, custom scans and actual Warrior sessions separate.
+
+### Squeeze spread and strategy selection · 0.16.8 scanner preview · January 2, 2027
+
+Shipped the one-cent signal cap for Squeeze alone and within Combined. Keep the 1% ceiling too. Pullback remains primary. Keep standalone Squeeze as a diagnostic, and Combined as a Shadow comparison. No changes to order limits, exits, price filters or turnover thresholds.
+
+Across 584 non-ETF premarket windows on 64 dates, the cap improved Combined after fees in 12 of 12 paired timing and trade-size comparisons without extra entry gates. In the 100+ share replay at 300 ms plus one adverse cent a side, Combined moved from -177 to +615 USD. Removing the two exceptional squeezes reduced capped Combined to -1,170 versus -695 for Pullback. Excluding those spikes, Pullback beat capped Combined in 11 of 12 comparisons. The same mornings were reused. Simulated results alone do not establish live profitability.
+
+**Decision for the next 20 Warrior mornings.** Freeze the settings and versions for the next 20 consecutive trading mornings from the first 0.16.8 run. Use Scanner Record + Shadow from 06:00 to 09:30 ET. Use the same subscriptions, manual skips and fees for both arms. Count quiet days and report gaps. Combine restarts by date and do not replace weak or missing dates. Include only premarket entries and follow each exit. Report any unresolved position separately.
+
+Advance Combined to a supervised Paper evaluation only if all checks pass. Require complete matched observations on at least 18 mornings and at least ten dates with different fills. Require positive Combined net and a positive paired net difference versus Pullback both as recorded and under a replay with 300 ms delay and one adverse cent per side. In each run remove the date contributing the most to that difference and require both totals to remain positive. Require no larger peak-to-trough drawdown in cumulative end-of-day net than Pullback in either run, and no unresolved positions. A missing stress comparison fails the check.
+
+At morning 20, keep Pullback primary and shelve this Combined version if any check fails, including insufficient activity. If both lose, neither advances. Passing qualifies for Paper evaluation only. No automatic live switch. These are project decision criteria chosen before the new sample. They offer no statistical guarantee.
 
 ### Manual scanner veto · shipped in 0.16.7
 

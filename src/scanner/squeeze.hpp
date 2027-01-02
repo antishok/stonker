@@ -51,7 +51,9 @@ struct SqueezeTape {
     Signal take(uint64_t now,double bid,double ask){
         double printed=confirm;
         confirm=0;
-        if(!printed || quotes.empty() || !bid || ask<bid || ask>bid*1.01+1e-8 ||
+        // Both caps apply at the signal only. A rejected print stays consumed.
+        if(!printed || quotes.empty() || !bid || ask<bid ||
+           ask>bid*1.01+1e-8 || ask-bid>.01+1e-8 ||
            now>quotes.back().ms+500 || tape.empty() || tape.back().ms+500<now)return {};
         double px=tape.back().price;
         if(px<.90 || px>20 || px<peak*.98 || ask>px*1.01 || ask>20)return {};

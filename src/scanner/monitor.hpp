@@ -259,7 +259,8 @@ struct SqueezeSlot : Slot {
                     return;
                 }
                 bot.audit("signal flags="+to_string(trigger.warnings)+" move5="+fmt(trigger.gain,3)+
-                    " dollars2="+fmt(trigger.turnover,0)+" attempt="+to_string(a.tries+1));
+                    " dollars2="+fmt(trigger.turnover,0)+" attempt="+to_string(a.tries+1)+
+                    " spreadCents="+fmt((local.ask-local.bid)*100,4));
                 bot.candidate=p;
                 bot.signal=true;
                 ++a.tries;

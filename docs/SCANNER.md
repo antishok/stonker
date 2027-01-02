@@ -1,4 +1,4 @@
-# Scanner · 0.16.7 preview
+# Scanner · 0.16.8 preview
 
 ## Skip a ticker
 
@@ -106,7 +106,11 @@ Turn **Shadow** on and click **Start monitoring**. Pullback and Squeeze use the 
 - Squeeze keeps its feed while a buy is pending or a position is open. Losing a feed, disconnecting or stopping while holding marks that simulation unfinished. Unfinished results stay out of closed net. A returning feed starts fresh price history. The attempt count and one-fill limit persist until Scanner starts a new session.
 - Both use the saved risk budget, share and value caps, fee assumptions, Shadow fill settings and exits. Squeeze always sizes by risk, with a 3% stop from the signal and a 1% chase cap. The loss budgets are separate. The comparison assumes each strategy can use the displayed liquidity independently.
 
-After ten seconds of observation, Squeeze requires a 2% rise over five seconds and at least ten trades worth $100,000 combined in two seconds. A print of at least 100 shares must break the previous 30-second high by a cent, excluding the last second from that reference. Bid must support the level, spread must be at most 1%, the latest trade must be within 0.5% of the rolling high and within 2% of the high seen since attachment. The experimental price range is $0.90 to $20. Up to three attempts are spaced at least 30 seconds apart. One fill, including a partial, ends buying for that ticker.
+After ten seconds of observation, Squeeze requires a 2% rise over five seconds and at least ten trades worth $100,000 combined in two seconds. A print of at least 100 shares must break the previous 30-second high by a cent, excluding the last second from that reference. Bid must support the level, spread must be at most **one cent and 1% of the bid**, the latest trade must be within 0.5% of the rolling high and within 2% of the high seen since attachment. The experimental price range is $0.90 to $20. Up to three attempts are spaced at least 30 seconds apart. One fill, including a partial, ends buying for that ticker.
+
+Starting in 0.16.8 the same spread check applies to standalone Squeeze and to Squeeze within Combined. A $2.05 bid and $2.07 ask fail even though the spread is below 1%. A $0.97 bid and $0.98 ask fail the percentage check. A rejected print consumes no buy attempt. Tightening the quote later requires a new confirming print. Pullback keeps its own spread settings. Pending orders and exits use the existing rules. The signal spread does not guarantee a fill price.
+
+With **Record** and **Shadow** enabled, check the `signal flags=` rows in `squeeze.audit` and `combined.squeeze.audit`. The new `spreadCents` field reports the spread at the signal. One cent appears as `1.0000`.
 
 With **Record** on, filter scanner.tsv by events starting with `squeeze.`. The audit rows include signals, missed fills, stops and closed results. A signal skips if at least two warnings are present. The flags value sums 1 for fading above-midpoint buying, 2 for weak or unconfirmed bid support, 4 for accelerating turnover with weak price progress, 8 for shrinking advances between peaks and 16 for repeated momentum legs. A zero-quantity plan or a moved book can also produce a skip.
 

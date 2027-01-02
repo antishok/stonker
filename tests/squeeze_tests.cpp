@@ -18,6 +18,27 @@ int main(){
     auto sig=tape.take(12000,2.06,2.07);
     assert(sig.level==2.01&&!sig.warnings&&sig.turnover>100000);
     assert(!tape.take(12001,2.06,2.07).level);
+    // Two cents here passes the old 1% rule. A narrower quote alone
+    // cannot recycle the print rejected at the wider spread.
+    SqueezeTape wide;
+    burst(wide,12000);
+    wide.quote(12000,2.05,2.07);
+    assert(!wide.take(12000,2.05,2.07).level);
+    wide.quote(12001,2.06,2.07);
+    assert(!wide.take(12001,2.06,2.07).level);
+    wide.print(12002,2.07,100);
+    assert(wide.take(12002,2.06,2.07).level);
+    // Below a dollar even a one-cent spread can exceed 1%.
+    SqueezeTape cheap;
+    cheap.quote(6500,.92,.93);
+    cheap.print(6500,.93,500);
+    cheap.quote(10900,.93,.94);
+    cheap.quote(11900,.97,.98);
+    for(int j=0;j<10;++j)cheap.print(11900+j,.98,12000);
+    assert(!cheap.take(12000,.97,.98).level);
+    cheap.quote(12001,.975,.98);
+    cheap.print(12001,.98,100);
+    assert(cheap.take(12001,.975,.98).level);
     SqueezeTape weak;
     burst(weak,12000,true);
     weak.legs={2000,4000};

@@ -107,5 +107,22 @@ int main(){
     begin(interrupted);
     assert(!interrupted.pull && !interrupted.squeeze && interrupted.unfinished);
     assert(result.trades.size()==2);
+    Combined wide;
+    begin(wide);
+    ready(*wide.pull,12000);ready(*wide.squeeze,12000);
+    burst(wide,12000);
+    wide.squeeze->local.applyTick(1,2.05,12000,500);
+    wide.squeeze->tape.quote(12000,2.05,2.07);
+    wide.advance(both,12000,utc+11,source);
+    assert(!wide.squeeze->bot.d.pendingBuy && wide.attempts.tries==0);
+    assert(!wide.squeeze->tape.confirm && wide.owner==Combined::None);
+    // Pullback still uses its own spread limit.
+    wide.pull->bot.s.cfg.v[kspread]=1.5;
+    wide.pull->local.applyTick(1,2.05,12020,500);
+    signal(wide);
+    wide.advance(both,12020,utc+11,source);
+    assert(wide.pull->bot.d.pendingBuy && !wide.squeeze->bot.d.pendingBuy);
+    wide.advance(both,12120,utc+11,source);
+    assert(wide.owner==Combined::Pullback && !wide.squeeze);
     std::cout<<"Combined tests passed\n";
 }
