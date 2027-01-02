@@ -140,7 +140,63 @@ template <class Platform> class Trader {
     scanner::Monitor monitor{state,recorder};
     int brokerPort=0;
     bool scannerLive=false;
-    string scannerAccount;
+    string scannerAccount, scannerRoute;
+    map<string,uint64_t> scannerCooldown;
+    void disableTrade(string why) {
+        auto &st=monitor.status;
+        if(!st.trading)return;
+        st.trading=false;
+        st.brokerStatus=std::move(why);
+        recorder.scannerEvent("-","broker.off",st.brokerStatus);
+        if(!st.brokerSymbol.empty() && bot.d.active)bot.disarm(io.now());
+    }
+    void scannerEntry(const autom::Controller &from) {
+        auto &st=monitor.status;
+        if(!st.active || !st.trading || channel.quitting)return;
+        const auto &name=from.market().symbol;
+        auto now=io.now();
+        auto skip=[&](string why){
+            recorder.scannerEvent(name,"broker.skip",why);
+            if(st.brokerSymbol.empty())st.brokerStatus=name+" / "+why;
+        };
+        if(state.account!=scannerAccount || state.live!=scannerLive || !state.ready()){
+            disableTrade("Account changed"); return;
+        }
+        if(bot.d.active || !st.brokerSymbol.empty()){skip("Automation busy");return;}
+        if(channel.editingSettings || !state.broker.fresh(now) || st.skipped(name) ||
+           !monitor.input.frame.fresh(scanner::epochMs())){skip("Entry paused");return;}
+        if(now<scannerCooldown[name]){skip("Broker cooldown");return;}
+        if(!contains(from.market().venues,scannerRoute)){skip("Route unavailable");return;}
+        bot.directory=monitor.dir;
+        bot.trace=[this,name](const string &kind,const string &text){
+            if(monitor.status.active)recorder.scannerEvent(name,"broker."+kind,text);
+        };
+        channel.automating=true;
+        if(!bot.follow(from,scannerRoute,now,state.broker.seconds(now))){
+            bot.trace={};
+            channel.automating=false;
+            skip(bot.d.alarm ? bot.d.status : "Check book, route and risk");
+            return;
+        }
+        st.brokerSymbol=name;
+        st.brokerStatus=name+" / "+bot.d.status;
+        if(monitor.cfg.stopAfterTrade)st.trading=false;
+    }
+    void checkScannerOrder(){
+        auto &st=monitor.status;
+        if(st.brokerSymbol.empty())return;
+        st.brokerStatus=st.brokerSymbol+" / "+bot.d.status;
+        if(bot.d.active)return;
+        if(bot.initial){
+            bot.armed=io.now();
+            bot.setCooldown(-bot.loss-bot.d.stats().lastFees);
+            scannerCooldown[st.brokerSymbol]=bot.cooldownUntil;
+        }
+        bot.trace={};
+        st.brokerSymbol.clear();
+        if(bot.d.alarm || bot.failed || bot.ledger.pending || bot.d.stats().incomplete)
+            disableTrade("Entries off / "+st.brokerStatus);
+    }
     recording::AutoCapture autoRec{bot};
     uint64_t session = 0, lastSend = 0, lastPaint = 0, armedAt = 0;
     Command ticket;
@@ -195,6 +251,8 @@ template <class Platform> class Trader {
             state.notice = "Load the ticker with Enter and wait for it to resolve.";
             return;
         }
+        if(p.kind==CancelStonker || (state.managedContract(state.con) &&
+           (p.kind==ExitAll || p.kind==CancelTicker)))disableTrade("Entries stopped");
         if (bot.d.active && p.kind == CancelStonker) {
             bot.disarm(now);
             cancelMatching(state, true);
@@ -299,6 +357,17 @@ template <class Platform> class Trader {
             break;
         case Op::ScanStart:
             if(!monitor.status.active){
+                if(c.scan.trade && (channel.quitting || channel.editingSettings || bot.d.active ||
+                   !monitor.status.brokerSymbol.empty() || c.directory.empty() || c.route.empty() ||
+                   c.account.empty() || state.account!=c.account || state.live!=c.live ||
+                   io.now()-c.pressed>1000)){
+                    monitor.status.message="Trade unavailable / check Automation and account";
+                    break;
+                }
+                if(c.scan.trade){
+                    if(scannerAccount!=state.account)scannerCooldown.clear();
+                    scannerRoute=c.route;
+                }
                 scannerAccount=state.account;
                 scannerLive=state.live;
                 monitor.start(c.scan,c.config,c.directory);
@@ -308,9 +377,14 @@ template <class Platform> class Trader {
             if(monitor.status.active)monitor.input.frame=std::move(c.scan.frame);
             break;
         case Op::ScanSkip:
-            if(c.symbols.size()==1)monitor.toggleSkip(c.symbols.front());
+            if(c.symbols.size()==1){
+                auto &name=c.symbols.front();
+                monitor.toggleSkip(name);
+                if(monitor.status.skipped(name) && monitor.status.brokerSymbol==name)bot.disarm(io.now());
+            }
             break;
         case Op::ScanStop:
+            if(!monitor.status.brokerSymbol.empty())bot.disarm(io.now());
             monitor.stop("Stopped");
             break;
         case Op::RecordStart:
@@ -326,6 +400,9 @@ template <class Platform> class Trader {
             recorder.stop("manual");
             break;
         case Op::Watch:
+            if(monitor.status.trading || !monitor.status.brokerSymbol.empty()){
+                state.notice="Stop Scanner trading before starting Automation."; break;
+            }
             if (!channel.quitting && c.selection == state.selection &&
                 c.selection == channel.selection.load() && state.symbol == c.symbol &&
                 state.live == c.live && state.account == c.account && io.now() - c.pressed <= 1000 &&
@@ -342,6 +419,7 @@ template <class Platform> class Trader {
             }
             break;
         case Op::Unwatch:
+            disableTrade("Entries stopped");
             bot.disarm(io.now());
             break;
         case Op::BuyNow:
@@ -350,9 +428,11 @@ template <class Platform> class Trader {
                 bot.manual = true;
             break;
         case Op::AutoExit:
+            disableTrade("Exit requested");
             bot.disarm(io.now(), true);
             break;
         case Op::Release:
+            disableTrade("Manual control");
             if (bot.d.active) {
                 bot.end("Manual control - check orders and position in TWS");
                 bot.d.alarm = true;
@@ -478,6 +558,7 @@ template <class Platform> class Trader {
   public:
     Trader(Channel &ch, Platform &p)
         : channel(ch), io(p), state(p.e), bot(state), download(state), recorder(state) {
+        monitor.onEntry=[this](const autom::Controller &from){scannerEntry(from);};
         bot.logTime = [this] { return time_t(state.broker.seconds(io.now())); };
     }
     void run() {
@@ -540,6 +621,7 @@ template <class Platform> class Trader {
                     bot.step(now, state.broker.seconds(now), !channel.quitting);
                     dirty = true;
                 }
+                checkScannerOrder();
                 if (!bot.d.active) {
                     state.observe = {};
                     channel.automating = false;
@@ -549,6 +631,7 @@ template <class Platform> class Trader {
                 if (autoRec.update()) dirty = true;
                 if (recorder.update(io.now()))
                     dirty = true;
+                bool scanning=monitor.status.active;
                 if(monitor.status.active && monitor.checkStop(scanner::epochMs()))dirty=true;
                 if(monitor.retryAt && !io.active() && !channel.quitting && io.now()>=monitor.retryAt){
                     ++session;
@@ -557,6 +640,8 @@ template <class Platform> class Trader {
                     dirty=true;
                 }
                 if(monitor.status.active&&monitor.cycle(io.now(),scanner::epochMs()))dirty=true;
+                if(scanning && !monitor.status.active && !monitor.status.brokerSymbol.empty())
+                    bot.disarm(io.now());
                 state.checkConfirmation(io.now());
                 if (!channel.quitting.load() && state.retryStream(io.now())) {
 
@@ -579,11 +664,13 @@ template <class Platform> class Trader {
                 autoRec.stop("disconnect");
                 // Only an active scanner can request a reconnect. Never restart standalone
                 // automation, change accounts, or retry an explicit Close.
-                if(monitor.status.active && !bot.d.active && !exposed && brokerPort>0 &&
+                if(monitor.status.active && !monitor.input.trade && !bot.d.active && !exposed && brokerPort>0 &&
                    !scannerAccount.empty() && reason.find("Account mismatch")==string::npos)
                     monitor.interrupted(io.now());
                 else
                     monitor.stop("Disconnected",false);
+                monitor.status.brokerSymbol.clear();
+                bot.trace={};
                 recorder.stop("disconnect", false);
                 io.stop(ex.what());
                 channel.automating = false;

@@ -7,7 +7,7 @@ struct Layout {
     static constexpr int hodTitle=104, hodHeader=hodTitle+26, hodRows=hodHeader+22;
     int w,h;
     int inputStep() const {return (w-28)/11;}
-    int buttonStep() const {return (w-30)/5;}
+    int buttonStep() const {return (w-30)/6;}
     int buttonY() const {return h-51;}
     int statusY() const {return h-192;}
     int rowHeight() const {return std::clamp((h-402)/22,20,34);}

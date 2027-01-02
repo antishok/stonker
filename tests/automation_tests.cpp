@@ -77,6 +77,38 @@ struct Run {
     }
 };
 int main() {
+    // Real order encoder with an in-memory transport only. Scanner borrows Last
+    // and owns its L1 through an exit even if the recorder is stopped.
+    for(bool live:{false,true})for(bool delayed:{false,true}){
+        Run signal(true,false,{},delayed), broker(false,false,{},false,live);
+        auto &b=broker.c;
+        auto &e=broker.e;
+        b.end("reset");
+        e.symbol="OTHER";e.con=53;
+        int id=e.acquireLast(51,"ABC",18000);
+        broker.sent.clear();
+        int calls=0;
+        signal.c.accepted=[&](const Controller &from){
+            ++calls;
+            assert(!b.follow(from,"BAD",1020,utc));
+            assert(!b.follow(from,"SMART",9000,utc));
+            assert(b.follow(from,"SMART",1020,utc));
+            assert(!b.follow(from,"SMART",1020,utc));
+        };
+        signal.history(); signal.tick(4.94); signal.c.step(1020,utc);
+        assert(calls==1 && b.d.exposed && !b.d.shadow && b.d.mode==(live?2:1));
+        assert(b.ticks==id && e.lastFeeds[51].users==2 && e.pinned.con==51 && e.con==53);
+        assert(count(broker.sent.begin(),broker.sent.end(),3)==1);
+        assert(!count(signal.sent.begin(),signal.sent.end(),3));
+        assert(e.rows.back().symbol=="ABC" && e.rows.back().side=="BUY" && b.ledger.pending);
+        e.releaseLast(id);
+        b.disarm(1030);
+        assert(b.d.active && b.cancelling && e.lastFeeds[51].users==1);
+        broker.status(17,"Cancelled",0,0);
+        b.step(1040,utc);
+        b.step(4000,utc+3);
+        assert(!b.d.active && !e.pinned.con && !e.lastFeeds[51].users && !b.ledger.pending);
+    }
     // Identical breakout through real tick decoding. The threshold includes the crossing print.
     for (int shares : {9999,10000}) for (bool early : {false,true}) {
         PullbackTrial rule{10000,early};

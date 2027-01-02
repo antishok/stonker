@@ -143,6 +143,10 @@ struct Controller {
     vector<Bar> buffer;
     vector<int> orders;
     Plan candidate;
+    // A Scanner signal is consumed synchronously, before simulated fill handling.
+    function<void(const Controller &)> accepted;
+    string boundAccount;
+    bool boundLive=false;
     bool signal = false, waitingPrint = false;
     function<time_t()> logTime = [] { return time(nullptr); };
     string lastReason;
@@ -193,9 +197,11 @@ struct Controller {
                 return false;
         return e.holdingFor(market().con) == 0;
     }
-    void start(Config cfg, string venue, uint64_t now, Stamp utc) {
+    void start(Config cfg, string venue, uint64_t now, Stamp utc, const Controller *scanner=nullptr) {
         if (d.active)
             return;
+        boundAccount = scanner ? e.account : "";
+        boundLive = e.live;
         auto sessions = std::move(d.sessions);
         auto historyLog = std::move(d.log);
         d = Display{};
@@ -283,6 +289,19 @@ struct Controller {
 
         auto contract = wire::s(2, stock(market().symbol, "SMART", market().con));
         ticks = e.acquireLast(market().con, market().symbol, now);
+        if (scanner) {
+            s = scanner->s;
+            s.cfg = cfg;
+            warm = true;
+            hist = fine = -1;
+            lastTrade = scanner->lastTrade;
+            prior = scanner->prior;
+            barTime = scanner->barTime;
+            resumeBar = scanner->resumeBar;
+            candidate = scanner->candidate;
+            signal = true;
+            return;
+        }
         hist = ++e.seq;
         fine = ++e.seq;
 
@@ -292,6 +311,33 @@ struct Controller {
         };
         history(hist, "1 min", "2 D");
         history(fine, "5 secs", "3600 S");
+    }
+    // Use the normal account ledger, order IDs and exit manager. A separate L1
+    // subscription keeps exits working after Scanner releases the recorder.
+    bool follow(const Controller &from, const string &venue, uint64_t now, Stamp utc) {
+        const auto &m=from.market();
+        if (d.active || e.pinned.con || !from.d.shadow || !from.warm || !m.con ||
+            !from.candidate.reason.empty() || !from.candidate.qty || m.nt ||
+            !contains(m.venues,venue) || venue.empty() || !e.canArmMarket(m) ||
+            !from.fresh(now) || from.session!=opening(utc)) return false;
+        if (!e.subscribed || e.con!=m.con) {
+            e.pinned=m;
+            e.pinned.feed=++e.seq;
+            e.halts.watch(e.pinned.feed,m.con,m.symbol);
+            e.send(1,wire::i(1,e.pinned.feed)+wire::s(2,wire::stock(m.symbol,"SMART",m.con)));
+        }
+        auto cfg=from.s.cfg;
+        cfg.v[kmode]=1;
+        cfg.stopAfterTrade=true;
+        start(cfg,venue,now,utc,&from);
+        if (!d.active) { e.releasePinned(); return false; }
+        if (candidate.qty*candidate.perShare+ledger.lost > cfg.v[kloss]+1e-7) {
+            end("Scanner skipped - insufficient remaining daily risk");
+            return false;
+        }
+        step(now,utc);
+        if (d.active && !d.exposed) end("Scanner signal expired");
+        return d.active;
     }
     bool fresh(uint64_t now) const {
         return market().liveBook() && now - market().bt <= s.cfg.v[kage] &&
@@ -439,6 +485,11 @@ struct Controller {
     void submit(bool buy, int count, double px, uint64_t now) {
         if (d.shadow)
             return;
+        if (!boundAccount.empty() && (e.account!=boundAccount || e.live!=boundLive)) {
+            failed=true;
+            alarm("Connection changed - check orders in TWS");
+            return;
+        }
         order = e.next;
         sent = now;
         cancelling = false;
@@ -951,6 +1002,7 @@ struct Controller {
             if (trial && d.shadow)
                 audit("filter pass buyShares=" + fmt(trial->flow->shares, 0) +
                       " buyUSD=" + fmt(trial->flow->bought, 2) + " totalUSD=" + fmt(trial->flow->dollars, 2));
+            if (d.shadow && accepted && !forced) accepted(*this);
             entryLog(p, forced);
             if (d.shadow && v[kshadowBook]) {
                 sim.buy = p;

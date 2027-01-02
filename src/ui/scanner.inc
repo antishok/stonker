@@ -1,4 +1,4 @@
-// Included by recorder.cpp. Scanner uses the recorder slots, never the ticket.
+// Included by recorder.cpp. Scanner trades use the Automation controller.
 #include "scanner/bridge.hpp"
 #include "ui/scanner_layout.hpp"
 static scanui::Layout scannerLayout(HWND window){
@@ -42,13 +42,14 @@ string StonkerWindow::scanHelp(POINT pt){
     if(pt.y>=layout.buttonY() && pt.y<layout.buttonY()+36 && pt.x>=20){
         static const char *help[]={
             "Save market data and scanner decisions under Recordings beside stonker.exe. Turn off to monitor without writing a session.",
-            "Compare Pullback and Squeeze. Enable Record too for premarket Combined. See Trade history for separate results. No broker orders.",
-            "End Scanner monitoring, recording and any unfinished simulations.",
+            "Compare Pullback and Squeeze. Enable Record too for premarket Combined. Trade history shows simulations only. Trade controls broker orders separately.",
+            "Send Pullback orders to the connected account. One position at a time via Automation. Includes Record and Shadow. Resets after Start.",
+            "Stop new entries and cancel pending buys. Automation continues managing any open broker position.",
             "Open the recording folder for this session.",
             "Monitor qualifying stocks up to Max feeds. Set Record and Shadow before starting. You can start before the dashboard is online. Monitoring continues with this window closed. Stop cancels automatic broker retries."
         };
         int button=(pt.x-20)/layout.buttonStep();
-        if(button<5)return help[button];
+        if(button<6)return help[button];
     }
     return {};
 }
@@ -68,9 +69,10 @@ void StonkerWindow::resizeScan(){
     for(int i=0;i<16;++i){
         bool input=i<11;
         int step=input?layout.inputStep():layout.buttonStep();
-        MoveWindow(GetDlgItem(scanWin,400+i),20+step*(input?i:i-11),input?73:layout.buttonY(),
+        MoveWindow(GetDlgItem(scanWin,400+i),20+step*(input?i:i-11+(i>=13)),input?73:layout.buttonY(),
                    step-(input?12:10),input?28:36,TRUE);
     }
+    MoveWindow(GetDlgItem(scanWin,417),20+2*layout.buttonStep(),layout.buttonY(),layout.buttonStep()-10,36,TRUE);
     MoveWindow(GetDlgItem(scanWin,416),layout.w-174,105,154,24,TRUE);
     int width=GetSystemMetrics(SM_CXVSCROLL);
     MoveWindow(scanBar,layout.w-16-width,layout.hodRows,width,layout.bottom()-layout.hodRows,TRUE);
@@ -129,6 +131,10 @@ void StonkerWindow::showScan(){
             SendMessage(child,WM_SETFONT,(WPARAM)fonts[1],0);
             if(edit)SendMessage(child,EM_SETLIMITTEXT,12,0);
         }
+        auto trade=CreateWindowA("BUTTON","Trade OFF",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
+            0,0,154,36,scanWin,(HMENU)(INT_PTR)417,wc.hInstance,nullptr);
+        SendMessage(trade,WM_SETFONT,(WPARAM)fonts[1],0);
+        scanTrade=false;
         auto history=CreateWindowA("BUTTON","Trade history",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
             0,0,154,24,scanWin,(HMENU)(INT_PTR)416,wc.hInstance,nullptr);
         SendMessage(history,WM_SETFONT,(WPARAM)fonts[1],0);
@@ -153,7 +159,9 @@ void StonkerWindow::scanAction(int id){
     if(id==413){submit(Command(Op::ScanStop));return;}
     if(id==414){recAction(103);return;}
     if(view.scan.active)return;
+    if(id==417){scanTrade=!scanTrade;pollScan();return;}
     if(id==411 || id==412){
+        if(scanTrade)return;
         bool &flag=id==411?scanRecord:scanShadow;
         flag=!flag;
         pollScan();
@@ -165,8 +173,9 @@ void StonkerWindow::scanAction(int id){
     if(!c.scan.filters.valid())return;
     for(int i=0;i<11;++i)saveIni(string("scanner.")+scanKeys[i],scanValue(scanWin,i));
     c.scan.frame=scanFrame;
-    c.scan.record=scanRecord;
-    c.scan.shadow=scanShadow;
+    c.scan.trade=scanTrade;
+    c.scan.record=scanTrade||scanRecord;
+    c.scan.shadow=scanTrade||scanShadow;
     saveIni("scanner.lightWatch","1");
     saveIni("scanner.record",scanRecord?"1":"0");
     saveIni("scanner.shadow",scanShadow?"1":"0");
@@ -184,6 +193,22 @@ void StonkerWindow::scanAction(int id){
         }
         c.config.v[kmode]=0;
         c.config.stopAfterTrade=prefs.stopAfterTrade;
+    }
+    if(c.scan.trade){
+        auto session=view.session;
+        c.account=e.account;
+        c.live=e.live;
+        c.route=routeChoice;
+        string details=string("Send ")+(c.live?"LIVE":"PAPER")+" Pullback orders on "+c.account+
+            " via "+c.route+"?\n"+(c.config.stopAfterTrade?"Stop entries after one order attempt.":
+            "Continue taking signals, one broker position at a time.")+
+            "\nRisk $"+fmt(c.config.v[autom::krisk])+" / Daily loss cap $"+fmt(c.config.v[autom::kloss])+
+            "\nShadow comparisons run separately. Stops are managed by stonker.";
+        if(MessageBoxA(scanWin,details.c_str(),"Start Scanner trading",MB_YESNO|MB_DEFBUTTON2|
+            (c.live?MB_ICONWARNING:MB_ICONQUESTION))!=IDYES)return;
+        if(view.session!=session || e.live!=c.live || e.account!=c.account || !e.ready())return;
+        c.pressed=GetTickCount64();
+        scanTrade=false;
     }
     submit(std::move(c));
 }
@@ -211,8 +236,16 @@ void StonkerWindow::pollScan(){
         if(before!=title)SetWindowTextA(h,title.c_str());
         EnableWindow(h,!status.active);
     };
-    toggle(411,"Record",scanRecord);
-    toggle(412,"Shadow",scanShadow);
+    bool trade=status.active?status.trading:scanTrade;
+    toggle(411,"Record",status.active?status.recording:scanRecord||trade);
+    toggle(412,"Shadow",status.active?status.shadow:scanShadow||trade);
+    toggle(417,trade?(e.live?"Trade LIVE":"Trade Paper"):"Trade",trade);
+    if(trade){
+        EnableWindow(GetDlgItem(scanWin,411),FALSE);
+        EnableWindow(GetDlgItem(scanWin,412),FALSE);
+        ready=ready && !e.automation.active && !service.channel.automating;
+    }
+    SetDlgItemTextA(scanWin,415,trade?"Start trading":"Start monitoring");
     EnableWindow(GetDlgItem(scanWin,415),ready);
     EnableWindow(GetDlgItem(scanWin,414),!view.recordingInfo.folder.empty());
     EnableWindow(GetDlgItem(scanWin,413),status.active);
@@ -236,7 +269,10 @@ void StonkerWindow::paintScan(){
     label(20,10,210,34,"Scanner",white,3);
     label(220,10,411,34,online?"Firefox connected":"Waiting for dashboard",online?mint:gold,1);
     string mode=st.active?string("Monitoring")+(st.recording?" + Record":"")+(st.shadow?" + Shadow":""):"Preview";
-    label(488,10,width-508,34,mode,mint,1,DT_RIGHT);
+    bool sending=st.active?st.trading:scanTrade;
+    if(sending || !st.brokerSymbol.empty())
+        mode=string(sending?"Trade ":"Exits only ")+(e.live?"LIVE  ":"Paper  ")+e.account+"   /   Record + Shadow";
+    label(435,10,width-455,34,mode,sending&&e.live?red:mint,1,DT_RIGHT);
     const char *names[]={"Top N","Min $","Max $","Float M","Min RVOL","Min Vol M","Gain %","HOD sec","News 0/1","Max feeds","Stop ET"};
     for(int i=0;i<11;++i)label(20+layout.inputStep()*i,45,layout.inputStep()-6,26,names[i],muted,0);
     bool missingVolumeFeed=online && !scanFrame.hasVolume && rules.minVolume>0;
@@ -348,6 +384,8 @@ void StonkerWindow::paintScan(){
     box(16,statusY,width-32,131,panel);
     string msg=st.active?st.message:!e.ready()?"Connect to TWS or Gateway to monitor.":
         view.recordingInfo.busy?"Recorder busy.":st.message.empty()?"Set Record and Shadow independently, then start monitoring.":st.message;
+    if(!st.brokerStatus.empty() && (st.active || !st.brokerSymbol.empty()))msg=st.brokerStatus;
+    if(!st.active && scanTrade && e.automation.active)msg="Automation busy. Stop it before starting Trade.";
     if(!rules.valid())msg="Check scanner settings. Stop ET accepts 9:30 or 09:30, or leave blank.";
     else if(missingVolumeFeed)msg="Volume unavailable. Update Firefox extension to 0.4.4 or set Min Vol M to 0.";
     bool totals=st.shadow || !st.trades.empty() || st.unfinished || st.squeezeUnfinished || st.combinedUnfinished;
@@ -449,8 +487,8 @@ LRESULT CALLBACK StonkerWindow::scanProc(HWND h,UINT m,WPARAM w,LPARAM l){
             char title[48]{};
             GetWindowTextA(item->hwndItem,title,sizeof title);
             auto id=item->CtlID;
-            bool on=(id==411&&p->scanRecord)||(id==412&&p->scanShadow);
-            auto color=on?mint:item->itemState&ODS_DISABLED?muted:id==413?red:id==415?mint:white;
+            bool on=(id==411||id==412||id==417)&&string(title).find(" ON")!=string::npos;
+            auto color=on?(id==417&&p->e.live?red:mint):item->itemState&ODS_DISABLED?muted:id==413?red:id==415?mint:white;
             p->box(0,0,item->rcItem.right,item->rcItem.bottom,item->itemState&ODS_SELECTED?line:field);
             p->label(0,0,item->rcItem.right,item->rcItem.bottom,title,color,1,DT_CENTER);
             p->dc=prev;

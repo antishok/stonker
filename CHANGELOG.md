@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.17.0 (scanner branch preview)
+
+- Add Scanner Trade for Pullback on the connected Paper or Live account, with automatic Record and all three Shadow comparisons. The switch starts off and never rearms on reconnect. Automation manages one broker trade at a time and continues exits after Scanner stops.
+
 ## Changes in 0.16.8 (scanner branch preview)
 
 - Require a spread of at most one cent and at most 1% at the Squeeze signal, both standalone and within Combined. Record the signal spread in cents. Pullback, pending fills and exit rules are unchanged.

@@ -394,6 +394,27 @@ int main() {
     disconnect.session=view->session;
     assert(ch.push(disconnect));
     await([&](const Engine &){return !view->connected && !view->scan.active;});
+    // Explicit Trade is session-bound. A failed transport never rearms it.
+    open.session=view->session;
+    assert(ch.push(open));
+    await([](const Engine &e){return e.ready();});
+    startScan.session=view->session;
+    startScan.scan.record=startScan.scan.trade=true;
+    startScan.directory="./";
+    startScan.route="SMART";
+    startScan.account="DU999";
+    startScan.pressed=sim.armedClock.load();
+    assert(ch.push(startScan));
+    await([&](const Engine &){return view->scan.message.find("Trade unavailable")==0;});
+    assert(!view->scan.active && !view->scan.trading);
+    startScan.account="DU123";
+    startScan.pressed=sim.armedClock.load();
+    assert(ch.push(startScan));
+    await([&](const Engine &){return view->scan.trading && view->recordingInfo.running;});
+    assert(view->scan.combinedEnabled && view->scan.shadow);
+    sim.stage=8;
+    await([&](const Engine &){return !view->connected && !view->scan.active;});
+    assert(!view->scan.trading);
     ch.quitting = true;
     trader.join();
     assert(!sim.online && !sim.bound && sim.sent == 4 && sim.cancels == 2);

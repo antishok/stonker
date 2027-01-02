@@ -8,7 +8,7 @@ namespace scanner {
 struct Update {
     Frame frame;
     Filters filters;
-    bool shadow=false,record=true;
+    bool shadow=false,record=true,trade=false;
 };
 struct ClosedTrade {
     string symbol;
@@ -29,7 +29,8 @@ struct Status {
     bool active=false,shadow=false;
     string message;
     vector<string> lines;
-    bool recording=false;
+    bool recording=false, trading=false;
+    string brokerSymbol, brokerStatus;
     vector<string> pinned;
     vector<string> vetoes;
     bool skipped(const string &symbol) const {
@@ -99,6 +100,8 @@ inline int64_t nextStop(int64_t wall,int minute){
 }
 inline string reservation(const Engine &e,const string &name,const Status *state=nullptr){
     if(state && state->restricted.count(name))return state->restricted.at(name).label;
+    if(state && state->brokerSymbol==name && e.managedContract(e.autoMarket().con) &&
+       e.autoMarket().symbol==name)return {};
     if(e.automation.active && e.autoMarket().symbol==name)return "Automation";
     for(auto &p:e.portfolio)
         if(p.second.stockUSD && !p.second.closed && p.second.symbol==name)return "Account position";
@@ -144,7 +147,8 @@ struct Slot {
         local.con=f.con;
         local.feed=f.book;
         local.tick=f.increment;
-        local.venues="SMART";
+        local.venues=f.venues.empty()?"SMART":f.venues;
+        local.nt=f.nt;
         bot.session=autom::opening(utc);
         bot.ledger.day=bot.session;
         bot.route="SMART";
@@ -507,9 +511,11 @@ struct Monitor {
                 to_string(status.bands.count(r.symbol)?status.bands.at(r.symbol):-1));
     }
     map<string,pair<double,uint64_t>> history;
+    function<void(const autom::Controller &)> onEntry;
     Monitor(Engine &e,recording::Recorder &r):source(e),rec(r){}
     void start(const Update &u,autom::Config settings,string folder,int64_t wall=epochMs()){
         if(status.active || rec.d.busy || !source.ready() || !u.filters.valid())return;
+        if(u.trade && (!u.shadow || !u.record || !onEntry || source.automation.active))return;
         settings.v[autom::kmode]=0;
         if(u.shadow&&!settings.valid())return;
         auto skips=std::move(status.vetoes);
@@ -518,6 +524,7 @@ struct Monitor {
         watch={};
         seenDashboard=false;
         retryAt=0;
+        status.trading=u.trade;
         status.recording=u.record;
         status.combinedEnabled=u.record && u.shadow;
         publishAt=0;
@@ -551,6 +558,7 @@ struct Monitor {
                     rec.scannerEvent(sym,kind,text);
                 };
                 s.attach(f,cfg,now,utc);
+                if(input.trade && !f.venues.empty())s.bot.accepted=onEntry;
                 startTrials(f,now,utc);
                 if(!attempts[f.symbol].filled && utc<autom::opening(utc)+19800){
                     auto &other=comparisons[f.symbol];
@@ -628,6 +636,7 @@ struct Monitor {
         slots.clear();
         owned=false;
         status.restricted.clear();
+        status.trading=false;
         status.active=status.recording=status.shadow=false;
         status.vetoes.clear();
         status.pinned.clear();
@@ -643,6 +652,7 @@ struct Monitor {
         return true;
     }
     bool needsFeed(const string &symbol) const {
+        if(status.brokerSymbol==symbol)return true;
         bool skip=status.skipped(symbol);
         auto busy=[skip](const auto &slot){return slot && (slot->bot.d.exposed || (!skip && slot->bot.d.pendingBuy));};
         // Veto must never abandon a simulated exit, including recording-only trials.

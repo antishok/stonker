@@ -163,6 +163,15 @@ int main(){
     autom::Config cfg;
     cfg.v[autom::kmode]=1;
     cfg.v[autom::kshadowBook]=0;
+    int accepted=0;
+    u.trade=true;
+    mon.start(u,cfg,root.string());
+    assert(!mon.status.active); // No order manager installed.
+    mon.onEntry=[&](const autom::Controller &signal){
+        assert(signal.market().symbol=="AA" && signal.market().venues=="SMART,ISLAND");
+        assert(signal.candidate.qty==10 && !signal.d.exposed && signal.d.shadow);
+        ++accepted;
+    };
     mon.toggleSkip("DD");
     mon.start(u,cfg,root.string());
     assert(mon.status.skipped("DD"));
@@ -172,7 +181,7 @@ int main(){
     assert(!mon.status.skipped("DD"));
     int con=100;
     for(auto &f:rec.d.feeds){
-        e.receive(10,i(1,f.lookup)+s(2,stock(f.symbol,"SMART",con++))+s(3,s(2,"0.01")),110);
+        e.receive(10,i(1,f.lookup)+s(2,stock(f.symbol,"SMART",con++))+s(3,s(2,"0.01")+s(4,"SMART,ISLAND")),110);
         e.receive(52,i(1,f.lookup),115);
         e.receive(58,i(1,f.book)+i(2,1),118);
         e.receive(1,i(1,f.book)+i(2,1)+wire::d(3,3.0)+s(4,"500"),120);
@@ -218,7 +227,7 @@ int main(){
     auto &a=mon.slots.at("AA")->bot;
     a.signal=true;
     mon.cycle(132,wall+32);
-    assert(!a.signal && !a.d.exposed);
+    assert(!a.signal && !a.d.exposed && !accepted);
     assert(mon.status.feedStates.size()==3);
     assert(mon.status.feedStates.at(0).second.find("Waiting for HOD")==0);
     assert(mon.status.lines.at(0).find("Waiting for HOD")!=string::npos);
@@ -238,7 +247,7 @@ int main(){
     mon.cycle(145,wall+45);
     assert(joint.owner==scanner::Combined::Pullback && !joint.squeeze && joint.pull->bot.qty==10);
     assert(trial.d.exposed && trial.qty==10);
-    assert(a.d.exposed && a.qty==10);
+    assert(a.d.exposed && a.qty==10 && accepted==1); // Neither trial nor Combined sent a signal.
     mon.toggleSkip("AA");
     assert(mon.needsFeed("AA"));
     mon.input.frame.rows[3].alert=wall+100;
@@ -332,6 +341,7 @@ int main(){
     assert(trace.find("4 DD [HOD]")!=string::npos && trace.find("1 AA [position]")!=string::npos);
     events.close();
     std::filesystem::remove_all(root);
+    u.trade=false;
     for(bool shadow:{false,true}){
         u.shadow=shadow;
         u.record=false;

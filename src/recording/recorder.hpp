@@ -21,6 +21,7 @@ struct Feed {
     wire::Restriction nt;
     LastPrint print;
     int64_t brokerMs=0;
+    string venues;
     string state() const {
         if (!issue.empty())
             return issue;
@@ -157,6 +158,7 @@ class Recorder {
                 ++f.matches;
                 if (c.t(2) == f.symbol && c.t(3) == "STK" && c.t(10) == "USD")
                     f.con = c.n(1);
+                f.venues=wire::Msg(m.t(3)).t(4);
                 f.nt=wire::restriction(m.t(3));
                 f.increment=decimal(wire::Msg(m.t(3)).t(2),0);
             }

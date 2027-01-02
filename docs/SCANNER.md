@@ -1,4 +1,18 @@
-# Scanner · 0.16.8 preview
+# Scanner · 0.17.0 preview
+
+## Trade on the connected account
+
+**Trade** starts off. With Trade off, Shadow off means monitoring only, plus recording if selected. Turning Shadow off never enables broker orders.
+
+1. Connect to Paper or Live. Set the route and save the desired Automation settings. Check **Stop after trade** if you want entries to switch off after the first order attempt.
+2. Click **Trade**. Record and Shadow turn on for this session. Click **Start trading** and review the account, route and risk settings. The saved standalone Automation execution mode has no effect on Scanner.
+3. Scanner sends only primary Pullback signals. **Automation** handles the broker order and exits. Use Automation and the main order list for broker fills. Scanner trade history and totals show simulations. Squeeze, Combined and the comparison trials never send orders.
+
+The broker attempt starts when the primary Pullback simulation accepts a signal, before its simulated fill delay. The simulated position, cooldown and per-symbol loss cap affect which signals occur. The broker also checks actual positions, open orders, account risk remaining, cooldown, route and live book. It skips signals while busy and never queues them. Broker trading and standalone Automation share one manager. Manual trading on other symbols remains available.
+
+**Skip** cancels an outstanding buy on that ticker. **Stop** and **Stop ET** stop new entries and monitoring. Automation keeps managing an open broker position while connected, even after recording ends. A disconnect ends the trading session and local stops. Check outstanding orders and positions in TWS. Starting again requires another explicit Trade selection. Closing only the Scanner window leaves it running.
+
+While recording, compare broker.decision, broker.audit and broker.skip in scanner.tsv with order events in actions.tsv. A stop can end the recording before the last broker exit. Check Automation and the broker order history for any remaining fills.
 
 ## Skip a ticker
 
@@ -49,7 +63,7 @@ Among eligible stocks without fresh HOD priority, Scanner estimates turnover fro
 
 Active standalone Automation or a nonzero US stock position reserves the ticker. Arming the main window and submitting an unfilled order both leave Scanner monitoring in place. Even a partial fill reserves the ticker once the broker reports a position. Scanner releases that feed and can admit the next qualifying stock. Any open scanner simulation for a reserved symbol ends unfinished with no invented fill. Normal selection resumes after the reservation clears. This does not reserve an extra broker subscription for another ticker.
 
-## Monitor, record and simulate
+## Monitor, record and simulate with Trade off
 
 Choose **Record** and **Shadow** independently before pressing **Start monitoring**. Both are initially off. Stop to change the filters or switches. The choices save on start.
 
@@ -66,7 +80,7 @@ IBKR limits simultaneous tick-by-tick subscriptions. A 100-line allowance suppor
 
 The manual recorder retains its three-symbol limit. Stop manual recording before starting Scanner. Hiding Scanner keeps it running. **Stop** ends monitoring and any simulations, including unfinished ones. Main-ticket Automation remains separate. Choosing Disconnect ends monitoring. Browser data older than four seconds freezes selection and pauses new Shadow entries while existing feeds and simulated exits continue. Browser heartbeat alone cannot verify upstream data freshness.
 
-Pullback loads saved Automation settings at start and forces simulation on a local engine for each symbol. It requires live quotes, fresh trades, broker time and warm history. Scanner has no order transport. Manual orders and separately started Automation retain their own execution settings. Each ticker has its own loss budget and cooldown. **Waiting for HOD** replaces the previous setup message when the HOD window closes. The feed and candles still update. A countdown shows how long new entries are allowed. Open simulations continue to manage exits.
+Pullback loads saved Automation settings at start and forces simulation on a local engine for each symbol. It requires live quotes, fresh trades, broker time and warm history. With Trade off, simulations cannot send orders. Manual orders and separately started Automation retain their own execution settings. Each ticker has its own loss budget and cooldown. **Waiting for HOD** replaces the previous setup message when the HOD window closes. The feed and candles still update. A countdown shows how long new entries are allowed. Open simulations continue to manage exits.
 
 ### Scanner trade history
 
@@ -80,7 +94,7 @@ Click **Trade history** next to High of Day Momentum to view closed trades in th
 
 Connect stonker to TWS or Gateway, set **Record** and **Shadow**, then click **Start monitoring**. With Record on, the folder opens immediately. **Waiting for dashboard / monitoring active** means the scanner is running with no fresh rows yet. Keep the PC awake and leave Firefox and the dashboard open. Selection begins when fresh scanner data arrives. A Firefox bridge connection alone is insufficient.
 
-If the broker connection drops unexpectedly while Scanner runs on its own, stonker closes the old segment and retries the same API port, mode and account every 30 seconds. TWS or Gateway must be running and logged in. A login prompt can require user action. Once broker sync completes, Record starts another folder. Keep all segments for analysis. Missing intervals are not backfilled.
+If the broker connection drops unexpectedly while Scanner runs on its own with Trade off, stonker closes the old segment and retries the same API port, mode and account every 30 seconds. TWS or Gateway must be running and logged in. A login prompt can require user action. Once broker sync completes, Record starts another folder. Keep all segments for analysis. Missing intervals are not backfilled.
 
 Shadow carries forward per-symbol losses and cooldowns. Open simulations at disconnect are unfinished. New subscriptions warm up again. Scanner recovery does not re-arm the ticket or restart separate Automation. Active standalone Automation at disconnect or a mismatched account prevents scanner recovery. **Stop**, manual **Disconnect** or quitting ends the run and cancels future retries.
 

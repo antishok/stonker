@@ -30,7 +30,7 @@ class StonkerWindow {
     struct ITaskbarList3 *taskbar = nullptr;
     void expandDownload(bool expand);
     void showRecorder();
-    bool scanRecord=false,scanShadow=false,scanTrades=false;
+    bool scanTrade=false,scanRecord=false,scanShadow=false,scanTrades=false;
     std::map<std::string,int64_t> scanObserved;
     int scanScroll=0,scanWheel=0;
     HWND scanBar=nullptr;
