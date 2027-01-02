@@ -32,7 +32,7 @@ string StonkerWindow::scanHelp(POINT pt){
         if(pt.x>=layout.column(656))
             return "Shows the first failed filter using current Top Gainers values. A fresh HOD alert only prioritizes stocks that pass all filters. Light watch uses dashboard data only. After fresh HODs, estimated 30s turnover ($500k, then $100k) precedes rank.";
     }
-    if(pt.y>=layout.statusY() && pt.y<layout.statusY()+27)return "Closed net P&L after fees. * indicates unfinished positions. Combined runs with Record + Shadow. Each simulation has its own total. Per-symbol stats below are Pullback only.";
+    if(pt.y>=layout.statusY() && pt.y<layout.statusY()+27)return "Closed net P&L after fees. * indicates unfinished positions. Combined runs with Shadow. Each simulation has its own total. Per-symbol stats below are Pullback only.";
     if(pt.y>=layout.statusY()+27 && pt.y<layout.statusY()+127 && pt.x>=27 && pt.x<layout.w-27){
         const auto &lines=view.scan.lines;
         int column=(lines.size()>5 && pt.x>=27+(layout.w-44)/2)?1:0;
@@ -42,8 +42,8 @@ string StonkerWindow::scanHelp(POINT pt){
     if(pt.y>=layout.buttonY() && pt.y<layout.buttonY()+36 && pt.x>=20){
         static const char *help[]={
             "Save market data and scanner decisions under Recordings beside stonker.exe. Turn off to monitor without writing a session.",
-            "Compare Pullback and Squeeze. Enable Record too for premarket Combined. Trade history shows simulations only. Trade controls broker orders separately.",
-            "Send Pullback orders to the connected account. One position at a time via Automation. Includes Record and Shadow. Resets after Start.",
+            "Compare Pullback, Squeeze and premarket Combined. Trade history shows simulations only. Trade controls broker orders separately.",
+            "Send Pullback orders to the connected account. One position at a time via Automation. Record and Shadow are optional. Resets after Start.",
             "Stop new entries and cancel pending buys. Automation continues managing any open broker position.",
             "Open the recording folder for this session.",
             "Monitor qualifying stocks up to Max feeds. Set Record and Shadow before starting. You can start before the dashboard is online. Monitoring continues with this window closed. Stop cancels automatic broker retries."
@@ -161,7 +161,6 @@ void StonkerWindow::scanAction(int id){
     if(view.scan.active)return;
     if(id==417){scanTrade=!scanTrade;pollScan();return;}
     if(id==411 || id==412){
-        if(scanTrade)return;
         bool &flag=id==411?scanRecord:scanShadow;
         flag=!flag;
         pollScan();
@@ -174,13 +173,13 @@ void StonkerWindow::scanAction(int id){
     for(int i=0;i<11;++i)saveIni(string("scanner.")+scanKeys[i],scanValue(scanWin,i));
     c.scan.frame=scanFrame;
     c.scan.trade=scanTrade;
-    c.scan.record=scanTrade||scanRecord;
-    c.scan.shadow=scanTrade||scanShadow;
+    c.scan.record=scanRecord;
+    c.scan.shadow=scanShadow;
     saveIni("scanner.lightWatch","1");
     saveIni("scanner.record",scanRecord?"1":"0");
     saveIni("scanner.shadow",scanShadow?"1":"0");
     c.directory=ini.substr(0,ini.find_last_of("\\/")+1);
-    if(c.scan.shadow){
+    if(c.scan.shadow || c.scan.trade){
         using namespace autom;
         bool valid=true;
         for(int i=0;i<autom::tabs[4];++i){
@@ -203,7 +202,8 @@ void StonkerWindow::scanAction(int id){
             " via "+c.route+"?\n"+(c.config.stopAfterTrade?"Stop entries after one order attempt.":
             "Continue taking signals, one broker position at a time.")+
             "\nRisk $"+fmt(c.config.v[autom::krisk])+" / Daily loss cap $"+fmt(c.config.v[autom::kloss])+
-            "\nShadow comparisons run separately. Stops are managed by stonker.";
+            "\nShadow "+(c.scan.shadow?"ON":"OFF")+" / Record "+(c.scan.record?"ON":"OFF")+
+            "\nStops are managed by stonker.";
         if(MessageBoxA(scanWin,details.c_str(),"Start Scanner trading",MB_YESNO|MB_DEFBUTTON2|
             (c.live?MB_ICONWARNING:MB_ICONQUESTION))!=IDYES)return;
         if(view.session!=session || e.live!=c.live || e.account!=c.account || !e.ready())return;
@@ -237,12 +237,10 @@ void StonkerWindow::pollScan(){
         EnableWindow(h,!status.active);
     };
     bool trade=status.active?status.trading:scanTrade;
-    toggle(411,"Record",status.active?status.recording:scanRecord||trade);
-    toggle(412,"Shadow",status.active?status.shadow:scanShadow||trade);
+    toggle(411,"Record",status.active?status.recording:scanRecord);
+    toggle(412,"Shadow",status.active?status.shadow:scanShadow);
     toggle(417,trade?(e.live?"Trade LIVE":"Trade Paper"):"Trade",trade);
     if(trade){
-        EnableWindow(GetDlgItem(scanWin,411),FALSE);
-        EnableWindow(GetDlgItem(scanWin,412),FALSE);
         ready=ready && !e.automation.active && !service.channel.automating;
     }
     SetDlgItemTextA(scanWin,415,trade?"Start trading":"Start monitoring");
@@ -271,7 +269,8 @@ void StonkerWindow::paintScan(){
     string mode=st.active?string("Monitoring")+(st.recording?" + Record":"")+(st.shadow?" + Shadow":""):"Preview";
     bool sending=st.active?st.trading:scanTrade;
     if(sending || !st.brokerSymbol.empty())
-        mode=string(sending?"Trade ":"Exits only ")+(e.live?"LIVE  ":"Paper  ")+e.account+"   /   Record + Shadow";
+        mode=string(sending?"Trade ":"Exits only ")+(e.live?"LIVE  ":"Paper  ")+e.account+
+            ((st.active?st.recording:scanRecord)?" + Record":"")+((st.active?st.shadow:scanShadow)?" + Shadow":"");
     label(435,10,width-455,34,mode,sending&&e.live?red:mint,1,DT_RIGHT);
     const char *names[]={"Top N","Min $","Max $","Float M","Min RVOL","Min Vol M","Gain %","HOD sec","News 0/1","Max feeds","Stop ET"};
     for(int i=0;i<11;++i)label(20+layout.inputStep()*i,45,layout.inputStep()-6,26,names[i],muted,0);

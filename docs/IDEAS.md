@@ -14,6 +14,10 @@ Read this list before the next replay or Shadow review. Keep an item here until 
 4. **Slower premarket setups.** Tested January 2. Keep five seconds. One-minute and five-minute entries failed the robustness check below.
 5. **Systematic dataset expansion.** October through December tested January 2. Forward Warrior collection pending. Omit broker eligibility screens from strategy research until revisited. Collect consecutive premarket sessions with market-recorder using a fixed, documented screen. Include slow days, failures and no-trade windows. Rank only by data available at each observation. Preserve alert times and feed gaps, track ETF labels separately, deduplicate symbol-days and reserve later dates before tuning. Keep recap selections, custom scans and actual Warrior sessions separate.
 
+### Independent Scanner switches · 0.17.1 · January 2, 2027
+
+Trade evaluates Pullback separately so a simulated fill or cooldown cannot suppress an account signal. Shadow includes premarket Combined without saving a recording. Synthetic checks exercise a broker signal while simulated Pullback is holding, plus Trade alone. On the next recorded Paper session compare accepted signals, busy skips and fills against Shadow. Keep the version boundary in the forward results.
+
 ### Scanner orders alongside Shadow · 0.17.0 · January 2, 2027
 
 Shipped **Trade** for the connected account. Compare each accepted Pullback signal with the account order, including unfilled orders, late fills, fees, rejected orders and busy skips. The broker and simulation share the Pullback signal stream, so a simulated position or cooldown can suppress later entries. One Automation controller serializes broker trades and keeps the account risk reservation. Combined and Squeeze remain simulations. Synthetic transport tests cover both account modes and disconnect handling. Next check a complete Paper session against scanner.tsv and actions.tsv. Keep broker outcomes separate from the three Shadow comparisons over the forward sample.

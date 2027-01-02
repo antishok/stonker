@@ -145,6 +145,7 @@ struct Controller {
     Plan candidate;
     // A Scanner signal is consumed synchronously, before simulated fill handling.
     function<void(const Controller &)> accepted;
+    bool signalsOnly=false;
     string boundAccount;
     bool boundLive=false;
     bool signal = false, waitingPrint = false;
@@ -1003,6 +1004,7 @@ struct Controller {
                 audit("filter pass buyShares=" + fmt(trial->flow->shares, 0) +
                       " buyUSD=" + fmt(trial->flow->bought, 2) + " totalUSD=" + fmt(trial->flow->dollars, 2));
             if (d.shadow && accepted && !forced) accepted(*this);
+            if (signalsOnly) return; // No simulated fill, position, cooldown or P&L.
             entryLog(p, forced);
             if (d.shadow && v[kshadowBook]) {
                 sim.buy = p;

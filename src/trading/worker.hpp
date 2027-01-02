@@ -191,6 +191,16 @@ template <class Platform> class Trader {
             bot.armed=io.now();
             bot.setCooldown(-bot.loss-bot.d.stats().lastFees);
             scannerCooldown[st.brokerSymbol]=bot.cooldownUntil;
+            auto slot=monitor.slots.find(st.brokerSymbol);
+            if(slot!=monitor.slots.end()){
+                auto &entry=slot->second->entrySlot().bot;
+                entry.cooldownUntil=bot.cooldownUntil;
+                entry.s.lastTradeLost=bot.loss+bot.d.stats().lastFees>1e-8;
+                auto utc=state.broker.seconds(bot.armed);
+                auto period=entry.s.entry.period;
+                if(period>0)entry.resumeBar=utc-utc%period+period;
+                entry.signal=entry.waitingPrint=false;
+            }
         }
         bot.trace={};
         st.brokerSymbol.clear();

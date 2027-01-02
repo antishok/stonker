@@ -88,6 +88,7 @@ int main() {
         int id=e.acquireLast(51,"ABC",18000);
         broker.sent.clear();
         int calls=0;
+        signal.c.signalsOnly=true;
         signal.c.accepted=[&](const Controller &from){
             ++calls;
             assert(!b.follow(from,"BAD",1020,utc));
@@ -96,12 +97,29 @@ int main() {
             assert(!b.follow(from,"SMART",1020,utc));
         };
         signal.history(); signal.tick(4.94); signal.c.step(1020,utc);
+        assert(!signal.c.d.exposed && !signal.c.d.pendingBuy);
         assert(calls==1 && b.d.exposed && !b.d.shadow && b.d.mode==(live?2:1));
         assert(b.ticks==id && e.lastFeeds[51].users==2 && e.pinned.con==51 && e.con==53);
         assert(count(broker.sent.begin(),broker.sent.end(),3)==1);
         assert(!count(signal.sent.begin(),signal.sent.end(),3));
         assert(e.rows.back().symbol=="ABC" && e.rows.back().side=="BUY" && b.ledger.pending);
         e.releaseLast(id);
+        if(delayed){
+            int n=e.rows.front().qty;
+            broker.status(17,"Filled",n,4.94);
+            broker.pos(n);
+            b.step(1030,utc);
+            assert(b.qty==n);
+            e.pinned.bid=4.80;e.pinned.ask=4.81;
+            b.observeBid(4.80);
+            b.step(1050,utc);
+            assert(e.rows.size()==2 && e.rows.back().side=="SELL" && e.rows.back().qty==n);
+            broker.status(18,"Filled",n,4.80);
+            broker.pos(0);
+            b.step(1100,utc);
+            assert(!b.d.active && !b.ledger.pending && b.ledger.lost>0 && !e.pinned.con);
+            continue;
+        }
         b.disarm(1030);
         assert(b.d.active && b.cancelling && e.lastFeeds[51].users==1);
         broker.status(17,"Cancelled",0,0);

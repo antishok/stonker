@@ -237,6 +237,10 @@ int main(){
     a.candidate.qty=10;a.candidate.stop=2.90;a.candidate.limit=3.05;
     a.candidate.trigger=3.01;a.candidate.perShare=.11;
     a.signal=true;
+    auto &orderSignal=mon.slots.at("AA")->entrySlot().bot;
+    assert(&orderSignal!=&a && orderSignal.signalsOnly && !a.accepted);
+    orderSignal.signal=true;
+    orderSignal.candidate=a.candidate;
     auto &trial=mon.trials.at("AA").front()->bot;
     trial.signal=true;
     trial.candidate=a.candidate;
@@ -248,6 +252,10 @@ int main(){
     assert(joint.owner==scanner::Combined::Pullback && !joint.squeeze && joint.pull->bot.qty==10);
     assert(trial.d.exposed && trial.qty==10);
     assert(a.d.exposed && a.qty==10 && accepted==1); // Neither trial nor Combined sent a signal.
+    assert(!orderSignal.d.exposed && !orderSignal.d.pendingBuy);
+    orderSignal.signal=true;
+    mon.cycle(146,wall+46);
+    assert(accepted==2 && a.d.exposed && !orderSignal.d.exposed);
     mon.toggleSkip("AA");
     assert(mon.needsFeed("AA"));
     mon.input.frame.rows[3].alert=wall+100;
@@ -341,6 +349,34 @@ int main(){
     assert(trace.find("4 DD [HOD]")!=string::npos && trace.find("1 AA [position]")!=string::npos);
     events.close();
     std::filesystem::remove_all(root);
+    u.shadow=false;
+    u.record=false;
+    e.broker.sampled=25000;
+    mon.start(u,cfg,root.string(),wall);
+    mon.cycle(25000,wall);
+    {
+        auto &f=rec.d.feeds.front();
+        e.receive(10,i(1,f.lookup)+s(2,stock(f.symbol,"SMART",con++))+s(3,s(2,"0.01")+s(4,"SMART,ISLAND")),25010);
+        e.receive(52,i(1,f.lookup),25011);
+        e.receive(58,i(1,f.book)+i(2,1),25012);
+        e.receive(1,i(1,f.book)+i(2,1)+wire::d(3,3.0)+s(4,"500"),25013);
+        e.receive(1,i(1,f.book)+i(2,2)+wire::d(3,3.01)+s(4,"500"),25014);
+        auto &entry=mon.slots.at("AA")->bot;
+        assert(entry.signalsOnly && entry.accepted && mon.status.trading);
+        entry.warm=entry.signal=true;
+        entry.lastTrade=25014;entry.s.latest=wall/1000;
+        entry.candidate.qty=10;entry.candidate.stop=2.90;entry.candidate.limit=3.05;
+        entry.candidate.trigger=3.01;entry.candidate.perShare=.11;
+        mon.input.frame.rows[0].alert=wall+15;
+        mon.input.frame.stamp=wall+15;
+        mon.cycle(25015,wall+15);
+        assert(accepted==3 && !entry.d.exposed && !entry.d.pendingBuy);
+        assert(mon.trials.empty() && mon.comparisons.empty() && mon.combined.empty());
+        assert(mon.status.trades.empty() && mon.status.totals.empty() && !mon.status.recording);
+    }
+    mon.stop("manual");
+    assert(!std::filesystem::exists(root));
+    e.broker.sampled=100;
     u.trade=false;
     for(bool shadow:{false,true}){
         u.shadow=shadow;
@@ -356,7 +392,7 @@ int main(){
         e.receive(52,i(1,f.lookup),now+11);
         e.receive(58,i(1,f.book)+i(2,1),now+12);
         assert(mon.slots.at(f.symbol)->attached==shadow);
-        assert(mon.combined.empty() && !mon.status.combinedEnabled);
+        assert(mon.combined.empty()==!shadow && mon.status.combinedEnabled==shadow && mon.trials.empty());
         rec.update(now+20);
         mon.input.frame.rows[3].alert=wall;
         mon.cycle(now+300,wall+300);

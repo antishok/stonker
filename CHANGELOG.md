@@ -1,5 +1,9 @@
 # Changelog
 
+## Changes in 0.17.1 (scanner branch preview)
+
+- Select Trade, Shadow and Record independently. Broker Pullback uses its own signal state and shares the market feed. Shadow includes premarket Combined even with Record off.
+
 ## Changes in 0.17.0 (scanner branch preview)
 
 - Add Scanner Trade for Pullback on the connected Paper or Live account, with automatic Record and all three Shadow comparisons. The switch starts off and never rearms on reconnect. Automation manages one broker trade at a time and continues exits after Scanner stops.

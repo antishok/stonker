@@ -1,14 +1,14 @@
-# Scanner · 0.17.0 preview
+# Scanner · 0.17.1 preview
 
 ## Trade on the connected account
 
 **Trade** starts off. With Trade off, Shadow off means monitoring only, plus recording if selected. Turning Shadow off never enables broker orders.
 
 1. Connect to Paper or Live. Set the route and save the desired Automation settings. Check **Stop after trade** if you want entries to switch off after the first order attempt.
-2. Click **Trade**. Record and Shadow turn on for this session. Click **Start trading** and review the account, route and risk settings. The saved standalone Automation execution mode has no effect on Scanner.
+2. Select **Trade**, **Record** and **Shadow** independently before starting. Trade alone sends Pullback orders without running simulations or creating a recording folder. Shadow adds Pullback, Squeeze and premarket Combined. Record saves the session. Click **Start trading** and review the account, route and risk settings. The saved standalone Automation execution mode has no effect on Scanner.
 3. Scanner sends only primary Pullback signals. **Automation** handles the broker order and exits. Use Automation and the main order list for broker fills. Scanner trade history and totals show simulations. Squeeze, Combined and the comparison trials never send orders.
 
-The broker attempt starts when the primary Pullback simulation accepts a signal, before its simulated fill delay. The simulated position, cooldown and per-symbol loss cap affect which signals occur. The broker also checks actual positions, open orders, account risk remaining, cooldown, route and live book. It skips signals while busy and never queues them. Broker trading and standalone Automation share one manager. Manual trading on other symbols remains available.
+The broker evaluates Pullback on the same market feed with its own entry state. Simulated fills, cooldowns and simulated loss limits do not block broker signals. The broker checks actual positions, open orders, account risk remaining, cooldown, route and live book. It skips signals while busy and never queues them. Broker trading and standalone Automation share one manager. Manual trading on other symbols remains available.
 
 **Skip** cancels an outstanding buy on that ticker. **Stop** and **Stop ET** stop new entries and monitoring. Automation keeps managing an open broker position while connected, even after recording ends. A disconnect ends the trading session and local stops. Check outstanding orders and positions in TWS. Starting again requires another explicit Trade selection. Closing only the Scanner window leaves it running.
 
@@ -130,7 +130,7 @@ With **Record** on, filter scanner.tsv by events starting with `squeeze.`. The a
 
 ### Combined comparison in 0.16.4
 
-Enable **Record** and **Shadow** and click **Start monitoring**. Combined uses the same premarket feeds as standalone Pullback and Squeeze. It adds no subscriptions or orders. In 0.16.5 the status strip shows three separate net results after fees. **Trade history** shows closed counts and labels each Combined trade **Combined / Pullback** or **Combined / Squeeze** according to its owner. An asterisk flags unfinished positions, with the count shown in the history header. Only closed trades contribute to net. Compare the three results separately. Adding them would double-count overlapping trades. Per-ticker results still follow Pullback.
+Enable **Shadow** and click **Start monitoring**. Record is optional as of 0.17.1. Combined uses the same premarket feeds as standalone Pullback and Squeeze. It adds no subscriptions or orders. In 0.16.5 the status strip shows three separate net results after fees. **Trade history** shows closed counts and labels each Combined trade **Combined / Pullback** or **Combined / Squeeze** according to its owner. An asterisk flags unfinished positions, with the count shown in the history header. Only closed trades contribute to net. Compare the three results separately. Adding them would double-count overlapping trades. Per-ticker results still follow Pullback.
 
 Each ticker starts with both strategies eligible under their own rules. A pending simulated buy reserves the ticker while it resolves. Pullback gets priority on a simultaneous signal. A missed or cancelled order releases the reservation. Only the first positive fill, including a partial fill, chooses the owner. The other strategy sits out that ticker for the rest of the monitoring session.
 
